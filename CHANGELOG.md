@@ -9,6 +9,17 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Fixed
+
+- **`overlay commit` describes the index, not the working tree.** The
+  generated message and the "Staged files" listing read `git status` with the
+  worktree column folded into the index one, so a change left unstaged counted
+  as staged. On 2026-11-28, after `git restore --staged sys-apps/flatpak
+  metadata/md5-cache/sys-apps/flatpak-1.18.4`, both `--dry-run` and the real
+  commit message still said `del(sys-apps/flatpak-1.18.4)` and named the
+  md5-cache entry, although the commit did not delete them. Both now list
+  exactly what `git diff --cached` holds.
+
 ## [0.49.0] - 2026-11-28
 
 ### Added

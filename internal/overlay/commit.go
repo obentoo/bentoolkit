@@ -647,7 +647,9 @@ func CommitWithExecutor(ctx context.Context, cfg *config.Config, message string,
 	return executor.Commit(ctx, message, user, email)
 }
 
-// GetStagedChanges returns the list of changes from staged files
+// GetStagedChanges returns the list of changes staged in the index, which is
+// exactly what a commit would record. A change present only in the working
+// tree is not among them.
 func GetStagedChanges(ctx context.Context, cfg *config.Config) ([]Change, error) {
 	overlayPath, err := cfg.GetOverlayPath()
 	if err != nil {
@@ -655,18 +657,9 @@ func GetStagedChanges(ctx context.Context, cfg *config.Config) ([]Change, error)
 	}
 
 	runner := git.NewGitRunner(overlayPath)
-	entries, err := runner.Status(ctx)
+	stagedEntries, err := runner.StagedStatus(ctx)
 	if err != nil {
 		return nil, err
-	}
-
-	// Filter to only staged entries (those with index status)
-	var stagedEntries []git.StatusEntry
-	for _, e := range entries {
-		status := strings.TrimSpace(e.Status)
-		if len(status) > 0 && status[0] != ' ' && status != "??" {
-			stagedEntries = append(stagedEntries, e)
-		}
 	}
 
 	return AnalyzeChanges(stagedEntries), nil
