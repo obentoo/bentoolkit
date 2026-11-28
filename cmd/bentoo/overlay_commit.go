@@ -74,19 +74,15 @@ func runCommit(cmd *cobra.Command, args []string) error {
 	runner := git.NewGitRunner(overlayPath)
 	// The process-wide context (func commandContext): overlay commit is
 	// cancellable, so the first SIGINT, SIGTERM or SIGHUP cancels this git call.
-	entries, err := runner.Status(commandContext(cmd))
+	//
+	// The message and the listing describe the index, which is what git commit
+	// records: StagedStatus keeps each entry's index column only. A change left
+	// in the working tree (a deletion unstaged with `git restore --staged`) is
+	// not in the commit, so it is not in the message either.
+	stagedEntries, err := runner.StagedStatus(commandContext(cmd))
 	if err != nil {
 		log.Error("getting status: failed", "err", err)
 		return exitWith(1)
-	}
-
-	// Filter to only staged entries
-	var stagedEntries []git.StatusEntry
-	for _, e := range entries {
-		status := strings.TrimSpace(e.Status)
-		if len(status) > 0 && status[0] != ' ' && status != "??" {
-			stagedEntries = append(stagedEntries, e)
-		}
 	}
 
 	if len(stagedEntries) == 0 {
