@@ -9,6 +9,18 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Fixed
+
+- **A `--repair` re-validation no longer fails to fetch a distfile the cache
+  already holds.** The forced staged manifest seeded its private distdir with
+  symlinks into the distfiles cache. Under `--force` pkgcore checks each
+  distdir entry against the Manifest's size with `lstat`, so a symlink read as
+  a few dozen bytes, pkgdev re-fetched and failed with `failed fetching file`
+  even though the cached file was correct (seen with `dev-util/breakpad` and
+  `sys-firmware/edk2` on 2026-11-28). The forced run now copies the cached
+  files in, as a reflink where the filesystem supports it; the ordinary
+  manifest keeps its symlinks.
+
 ## [0.49.1] - 2026-11-28
 
 ### Fixed

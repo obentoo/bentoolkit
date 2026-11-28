@@ -1120,6 +1120,10 @@ manifest fixer is not called.
 A staged manifest also links the published Manifest's version-free distfiles
 (a Rust package's crates, a data archive every release shares) from the
 distfiles cache or the host DISTDIR, so a bump downloads only what changed.
+A forced staged manifest (the `--repair` re-validation) copies every cached
+distfile instead of linking it: under `--force` pkgcore checks the size of the distdir entry
+itself, and a symlink's size is the length of its target path. On btrfs and
+XFS the copy is a reflink and takes no space.
 
 #### What `--check --llm` prints while it builds
 
