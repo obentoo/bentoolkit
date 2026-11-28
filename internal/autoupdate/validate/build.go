@@ -358,6 +358,11 @@ func RunBuildGates(ctx context.Context, req BuildRequest, deps BuildDeps) ([]Gat
 		cmd.Env = withSrcTestDisabled(cmd.Env)
 	}
 
+	// No gate signs: see SigningDisabledUSE. Every phase gets it, unlike -test
+	// above, because secureboot_pkg_setup asks for the key in pkg_setup, before
+	// the shallowest gate's first marker.
+	cmd.Env = WithSigningDisabled(cmd.Env)
+
 	// The resolved distdir is ASSIGNED, not allow-listed, and the two are
 	// different mechanisms on purpose: the filter above exists so the parent's
 	// environment cannot leak in, while this is an input THIS RUN computed. With
@@ -417,6 +422,7 @@ func RunBuildGates(ctx context.Context, req BuildRequest, deps BuildDeps) ([]Gat
 		runErr:       runErr,
 		fidelityNote: IsolationFidelityNote(isolated, isolationReason),
 		distdirNote:  DistdirEvidenceNote(req.Distdir),
+		signingNote:  SigningDisabledNote(),
 	}
 	if runErr != nil {
 		run.logNote = retainedLogNote(req.LogDir, atom, version, output)
@@ -512,18 +518,67 @@ func withSrcTestDisabled(env []string) []string {
 // withFeatureDisabled returns env with feature subtracted from FEATURES, as
 // exactly one assignment; see withSrcTestDisabled for why it is composed.
 func withFeatureDisabled(env []string, feature string) []string {
-	const key = "FEATURES="
+	return withIncrementalSubtracted(env, "FEATURES", feature)
+}
+
+// SigningDisabledUSE are the USE flags every build gate turns off, so that no
+// gate signs anything: `secureboot` (secureboot.eclass, which signs EFI
+// binaries with SECUREBOOT_SIGN_KEY) and `modules-sign` (linux-mod-r1 and
+// kernel-build, which sign modules with MODULES_SIGN_KEY).
+//
+// Signing proves nothing about whether a bump builds, and the key it needs is
+// the host's private Secure Boot or module key, which an unprivileged gate
+// cannot and must not read. Both eclasses return at once from every signing
+// step when their flag is off (`use secureboot || return`), pkg_setup's key
+// lookup included, so the flag is the switch that reaches the ebuild; clearing
+// SECUREBOOT_SIGN_KEY alone would not, because the eclass then probes the
+// usual key locations itself.
+var SigningDisabledUSE = []string{"secureboot", "modules-sign"}
+
+// WithSigningDisabled returns env with every flag in SigningDisabledUSE
+// subtracted from USE, as exactly one assignment.
+//
+// USE given in the environment is incremental, like FEATURES, and it outranks
+// both make.conf and package.use (Portage's USE_ORDER puts env first; measured
+// with `USE=-secureboot emerge -pv sys-apps/systemd` on a host whose
+// package.use enables secureboot for systemd), so the rest of the host's USE
+// survives and a per-package enable cannot turn signing back on. A flag a
+// package does not declare in IUSE is ignored by Portage, so the subtraction
+// is inert for every package that does not sign.
+//
+// It is exported because the dependency probe and the container backend must
+// resolve with the same USE the build uses: a probe that kept secureboot would
+// demand sbsigntools for a build that never runs it.
+func WithSigningDisabled(env []string) []string {
+	return withIncrementalSubtracted(env, "USE", SigningDisabledUSE...)
+}
+
+// SigningDisabledNote is the sentence a PASS carries about signing, so a READY
+// never reads as proof that signed artifacts were built.
+func SigningDisabledNote() string {
+	return fmt.Sprintf("; signing was disabled for this proof (USE=%q), so no Secure Boot or module signing ran and the pass says nothing about signed artifacts",
+		"-"+strings.Join(SigningDisabledUSE, " -"))
+}
+
+// withIncrementalSubtracted returns env with each token subtracted from the
+// incremental variable key (FEATURES, USE), as exactly one assignment; see
+// withSrcTestDisabled for why it is composed rather than appended.
+func withIncrementalSubtracted(env []string, key string, tokens ...string) []string {
+	prefix := key + "="
 
 	value, found := "", false
 	for _, kv := range env {
-		if after, ok := strings.CutPrefix(kv, key); ok {
+		if after, ok := strings.CutPrefix(kv, prefix); ok {
 			value, found = after, true
 		}
 	}
 
+	for _, token := range tokens {
+		value += " -" + token
+	}
 	// TrimSpace so a parent carrying no value yields `FEATURES=-test` rather
 	// than `FEATURES= -test`, whose empty first token is a value nobody wrote.
-	composed := key + strings.TrimSpace(value+" -"+feature)
+	composed := prefix + strings.TrimSpace(value)
 
 	out := make([]string, 0, len(env)+1)
 	if !found {
@@ -534,7 +589,7 @@ func withFeatureDisabled(env []string, feature string) []string {
 	// parent carried is dropped: the contract is "exactly one".
 	replaced := false
 	for _, kv := range env {
-		if !strings.HasPrefix(kv, key) {
+		if !strings.HasPrefix(kv, prefix) {
 			out = append(out, kv)
 			continue
 		}
@@ -867,6 +922,10 @@ type buildRun struct {
 	// all. One invocation has ONE distdir, so — like fidelityNote — it is
 	// computed once here rather than per gate.
 	distdirNote string
+
+	// signingNote is the sentence a PASS carries saying signing was off for
+	// this run (SigningDisabledUSE); like distdirNote it is never empty.
+	signingNote string
 }
 
 // gateFor derives one gate's outcome from the run's markers, and is the ONE
@@ -889,6 +948,7 @@ func (r buildRun) gateFor(gate string, phase buildPhase) GateResult {
 		// first for that caveat to have an antecedent.
 		result.Reason += r.distdirNote
 		result.Reason += r.fidelityNote
+		result.Reason += r.signingNote
 	}
 
 	result.Reason = r.label.clean(result.Reason)

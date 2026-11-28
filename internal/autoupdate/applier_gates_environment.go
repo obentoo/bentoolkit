@@ -20,6 +20,7 @@ package autoupdate
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -28,6 +29,7 @@ import (
 	"syscall"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate/fetch"
+	"github.com/obentoo/bentoolkit/internal/autoupdate/validate"
 )
 
 // buildPhaseReport matches Portage's own "which phase died" line, e.g.
@@ -384,7 +386,11 @@ func (a *Applier) unmetPrecondition(pkg string) (string, bool) {
 	if !ok || rec.Path == "" {
 		return "", false
 	}
-	if !buildUserCanRead(rec.Path) {
+	// A record from before gates stopped signing says only that a SIGNING
+	// build failed on the path; the gate no longer signs, so it is no evidence
+	// the next build fails, and it is dropped exactly as a satisfied one is.
+	stale := !rec.SigningDisabled
+	if !stale && !buildUserCanRead(rec.Path) {
 		return rec.Path, true
 	}
 
@@ -398,7 +404,47 @@ func (a *Applier) unmetPrecondition(pkg string) (string, bool) {
 		return "", false
 	}
 
+	if stale {
+		a.logger().Info("the precondition was recorded by a gate that still signed; gates build with signing disabled now, so the record is cleared and the build gate runs",
+			"package", pkg, "precondition", rec.Path)
+		return "", false
+	}
 	a.logger().Info("the precondition is readable by the build user again; the record is cleared and the build gate runs",
 		"package", pkg, "precondition", rec.Path)
 	return "", false
+}
+
+// privateKeyMarkers are path fragments that mark a file as key material: a
+// private signing key, or a file stored beside one. Matched lowercased.
+var privateKeyMarkers = []string{
+	".key", ".pem", ".p12", ".pfx", ".p8", ".der",
+	"/keys/", "/private/", "secret", "sbctl", "signing",
+}
+
+// looksLikePrivateKey reports whether path is plausibly key material, whose
+// permissions must never be suggested to be widened. It errs towards yes: the
+// cost of a false yes is advice that does not name chmod, while a false no
+// would tell an operator to open a private key to the portage group.
+func looksLikePrivateKey(path string) bool {
+	lower := strings.ToLower(path)
+	for _, marker := range privateKeyMarkers {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// preconditionDeclineReason is the reason a gate declined on a recorded unmet
+// precondition carries. For key material it never suggests widening the
+// file's permissions: the gate already builds with signing disabled, so a
+// build that still reads the key signs unconditionally, and the way forward
+// is a build environment that holds its own key, not an opened private key.
+func preconditionDeclineReason(path, pkg, version string) string {
+	head := fmt.Sprintf("%s is not readable by the build user, so no build phase was run for %s-%s: the last build failed on it and this run declines rather than buy the same failure again", path, pkg, version)
+	if looksLikePrivateKey(path) {
+		return head + fmt.Sprintf("; it looks like private key material, so keep its permissions as they are: the gate already builds with signing disabled (USE=%q), so this ebuild reads it regardless of those flags — prove the bump in a lab VM (autoupdate.build.backend: vm), whose build signs with its own key or none, or make the ebuild's signing depend on its USE flag",
+			"-"+strings.Join(validate.SigningDisabledUSE, " -"))
+	}
+	return head + fmt.Sprintf("; make it readable by the %s group and the gate runs on the next run, with no flag to set and nothing to wait for", portageGroupName)
 }

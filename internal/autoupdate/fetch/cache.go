@@ -58,6 +58,12 @@ type PreconditionRecord struct {
 	// record that timed out on a clock would simply restore the wasteful retry
 	// loop it exists to stop. What ends a record is the path becoming readable.
 	RecordedAt time.Time `json:"recorded_at"`
+	// SigningDisabled reports that the failure was observed by a gate that
+	// built with signing turned off (validate.SigningDisabledUSE). Every record
+	// SetPrecondition writes carries it; one without it was written before
+	// gates stopped signing, so the key it names may be one the gate no longer
+	// reads, and the applier drops it and builds again instead of declining.
+	SigningDisabled bool `json:"signing_disabled,omitempty"`
 }
 
 // cacheFile represents the JSON structure stored on disk
@@ -284,8 +290,9 @@ func (c *Cache) SetPrecondition(pkg, path string) error {
 		c.Preconditions = make(map[string]PreconditionRecord)
 	}
 	c.Preconditions[pkg] = PreconditionRecord{
-		Path:       path,
-		RecordedAt: c.nowFunc(),
+		Path:            path,
+		RecordedAt:      c.nowFunc(),
+		SigningDisabled: true,
 	}
 
 	return c.saveUnsafe()

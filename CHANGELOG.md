@@ -9,6 +9,18 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Fixed
+
+- **Build gates no longer need the host's Secure Boot signing key.** On a
+  host with `USE=secureboot`, an ebuild such as `sys-firmware/edk2` asked for
+  `/var/lib/sbctl/keys/db/db.key` in `pkg_setup`, the unprivileged gate could
+  not read it, and the bump stayed WAIT. Every gate now builds with
+  `USE="-secureboot -modules-sign"` (the dependency resolve too), and a PASS
+  says signing was disabled for the proof. A decline on an unreadable key no
+  longer advises making it readable by the `portage` group; it points to a
+  lab VM instead. A decline recorded by an earlier release, while gates still
+  signed, is dropped and the gate builds again on the next run.
+
 ## [0.49.2] - 2026-11-28
 
 ### Fixed

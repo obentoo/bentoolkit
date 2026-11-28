@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+
+	"github.com/obentoo/bentoolkit/internal/autoupdate/validate"
 )
 
 // PrepareRequest is what one build needs inside the environment.
@@ -71,8 +73,10 @@ func (s *Session) Prepare(ctx context.Context, req PrepareRequest) error {
 	}
 	// --with-bdeps=y because --onlydeps alone leaves the build dependencies
 	// out, and those are the ones a build gate needs.
-	if out, err := s.runLocked(ctx, []string{"emerge", "-1", "--onlydeps", "--with-bdeps=y", "--getbinpkg",
-		"--quiet", "--color=n", req.Atom}, nil); err != nil {
+	// With the build's own signing opt-out, so the resolve does not install
+	// sbsigntools and the like for a build that never signs.
+	if out, err := s.runLockedEnv(ctx, []string{"emerge", "-1", "--onlydeps", "--with-bdeps=y", "--getbinpkg",
+		"--quiet", "--color=n", req.Atom}, validate.WithSigningDisabled(nil), nil); err != nil {
 		return fmt.Errorf("%w: installing the build dependencies of %s: %w%s", ErrEnvironment, req.Atom, err, tail(out))
 	}
 	return nil
@@ -196,7 +200,12 @@ func (s *Session) shipLocked(ctx context.Context, paths []string) error {
 }
 
 func (s *Session) runLocked(ctx context.Context, argv []string, stdin io.Reader) ([]byte, error) {
-	cmd := s.t.Command(ctx, argv, nil, "/")
+	return s.runLockedEnv(ctx, argv, nil, stdin)
+}
+
+// runLockedEnv is runLocked with env as the command's whole environment.
+func (s *Session) runLockedEnv(ctx context.Context, argv, env []string, stdin io.Reader) ([]byte, error) {
+	cmd := s.t.Command(ctx, argv, env, "/")
 	cmd.Stdin = stdin
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out

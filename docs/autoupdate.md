@@ -959,6 +959,29 @@ The sandbox covers the build gates of `overlay autoupdate`, `overlay validate`
 and `overlay compare`. It does not cover `pkgdev manifest` (which fetches the
 distfiles and needs the network) or the generation of a Go vendor tarball.
 
+##### Build gates never sign
+
+Every build gate, on every backend, builds with `USE="-secureboot
+-modules-sign"`. Signing says nothing about whether a bump builds, and the
+key it needs is the host's private Secure Boot or module signing key
+(`/var/lib/sbctl/keys/db/db.key`, `MODULES_SIGN_KEY`), which an
+unprivileged gate cannot read and should not. Both eclasses
+(`secureboot`, `linux-mod-r1`/`kernel-build`) skip every signing step,
+key lookup included, when the flag is off. USE from the environment outranks
+`make.conf` and `package.use`, so a host-wide `USE=secureboot` does not reach
+the gate; the dependency resolve uses the same USE. Every PASS says so —
+`signing was disabled for this proof` — so a READY never means signed
+artifacts were built.
+
+When a build still fails in `pkg_setup` on a file it cannot read, the next
+run declines the gate and names the path instead of paying for the same
+failure. For a plain file the advice is to make it readable by the `portage`
+group. For anything that looks like key material it never is: the ebuild then
+signs regardless of its USE flag, so prove the bump in a lab VM
+(`autoupdate.build.backend: vm`), or make the signing depend on the flag. A
+record written by an earlier release, whose gates still signed,
+is dropped on the next run and the gate builds again.
+
 ##### The container backend
 
 ```yaml
