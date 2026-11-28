@@ -741,9 +741,7 @@ func (a *Applier) runBuildGates(ctx context.Context, cand candidatePaths, pkg, v
 	// host could not measure rather than as an errored one, without the tally
 	// logic learning a new case.
 	if path, unmet := a.unmetPrecondition(pkg); unmet {
-		return hostDeclinedGates(depth, fmt.Sprintf(
-			"%s is not readable by the build user, so no build phase was run for %s-%s: the last build failed on it and this run declines rather than buy the same failure again; make it readable by the %s group and the gate runs on the next run, with no flag to set and nothing to wait for",
-			path, pkg, version, portageGroupName)), nil
+		return hostDeclinedGates(depth, preconditionDeclineReason(path, pkg, version)), nil
 	}
 
 	deps := a.buildDeps(nil)

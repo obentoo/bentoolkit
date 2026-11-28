@@ -843,7 +843,9 @@ func TestRunBuildGates_CompileEnvIsUntouchedByTheInstallRule(t *testing.T) {
 				}
 			}
 
-			want := allowedBuildEnv(os.Environ())
+			// The signing opt-out applies to every depth, so it is part of the
+			// baseline; what this pins is that the install rule adds nothing.
+			want := WithSigningDisabled(allowedBuildEnv(os.Environ()))
 			spy := &buildSpy{}
 			if _, err := RunBuildGates(context.Background(), buildRequestFor(t, DepthCompile), buildSeam(spy, compiledLog, nil)); err != nil {
 				t.Fatalf("RunBuildGates: %v", err)

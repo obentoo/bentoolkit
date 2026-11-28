@@ -280,7 +280,9 @@ func unsatisfiedDependencies(ctx context.Context, stagedRoot, atom, version stri
 	// the atoms would make the answer depend on whether stdout looked like a
 	// terminal to Portage.
 	cmd := deps.commandFactory()(ctx, "emerge", "-p", "--quiet", "--color=n", spec)
-	cmd.Env = append(os.Environ(), portageRepositoriesVar+"="+repositories)
+	// The build's own signing opt-out, so the resolve answers for the USE the
+	// build will use (see WithSigningDisabled).
+	cmd.Env = WithSigningDisabled(append(os.Environ(), portageRepositoriesVar+"="+repositories))
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
