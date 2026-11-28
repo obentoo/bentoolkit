@@ -21,8 +21,8 @@ import (
 // It is not runManifest with another cmd.Dir: runManifest's LockFetch,
 // Quarantine and RecordFetchScope guard a distdir the whole machine shares, and
 // Quarantine would move aside the HOST'S distfiles a staged Manifest does not
-// name yet. A private distdir has nothing for them to guard; only
-// PrepopulateFromCache stays, re-pointed to read the shared directories only.
+// name yet. A private distdir has nothing for them to guard; only the cache
+// seeding stays (seedStagedDistdir), re-pointed to read the shared directories only.
 //
 // suppliedDistdir "" creates a private distdir under fixSandboxRoot (not
 // os.TempDir: /tmp may be a tmpfs, landing distfiles in RAM). A non-empty one —
@@ -80,7 +80,7 @@ func (s *sweeper) runStagedManifestIn(ctx context.Context, suppliedDistdir, stag
 		expected := s.stagedExpectedDistfiles(pkg, version)
 		if len(expected) > 0 {
 			for _, src := range s.stagedDistfileSources(ctx, distdir) {
-				s.reportPrepopulated(pkg, src, distfiles.PrepopulateFromCache(distdir, src, expected))
+				s.reportPrepopulated(pkg, src, s.seedStagedDistdir(pkg, version, distdir, src, expected))
 			}
 		}
 	}
@@ -194,6 +194,31 @@ func (s *sweeper) runStagedManifestIn(ctx context.Context, suppliedDistdir, stag
 	return distdir, nil
 }
 
+// seedStagedDistdir puts the expected distfiles src holds into the private
+// distdir and returns how many it placed. Failures are logged, never fatal:
+// pkgdev downloads whatever is missing.
+//
+// A forced run gets regular-file COPIES, an ordinary run symlinks. Under
+// --force pkgcore keeps the Manifest's size and verifies the distdir entry
+// against it, and snakeoil measures size with lstat: a symlink reads as the
+// length of its target path, "file is too small", so pkgcore re-fetches and
+// fails even though the target is the right file. An ordinary run never
+// verifies an entry the Manifest already lists, and digests a new one through
+// the link. A copy, not a hardlink: protected_hardlinks refuses portage-owned
+// cache files, and a shared inode would let a resumed wget write into the
+// cache. CopyFromSources uses copy_file_range, a reflink on btrfs and XFS.
+func (s *sweeper) seedStagedDistdir(pkg, version, distdir, src string, expected []string) int {
+	if !s.forceManifest {
+		return distfiles.PrepopulateFromCache(distdir, src, expected)
+	}
+	copied, failures := distfiles.CopyFromSources(distdir, []string{src}, expected)
+	for _, f := range failures {
+		s.log.Warn("could not copy a cached distfile into the staged distdir; pkgdev will download it",
+			"package", pkg, "version", version, "file", f.Name, "source", f.Source, "error", f.Err)
+	}
+	return copied
+}
+
 // stagedExpectedDistfiles names the distfiles a staged candidate of pkg at
 // version is expected to need. It asks expectedDistfiles of the PUBLISHED
 // package directory, never of the staged one: validate.Stage carries the
@@ -266,8 +291,8 @@ func versionFreeDistNames(names, olds []string) []string {
 // --distfiles-cache first, because an operator named it, then the host's own
 // DISTDIR.
 //
-// Every entry is a source and never a destination — PrepopulateFromCache links
-// FROM these INTO distdir — so the host DISTDIR is read through the cache and
+// Every entry is a source and never a destination — seedStagedDistdir links or
+// copies FROM these INTO distdir — so the host DISTDIR is read through the cache and
 // never written. distfiles.Locate is the accessor that
 // makes the read-only part true rather than merely intended: unlike Resolve it
 // creates no directory and proves nothing writable by writing into it, and it
