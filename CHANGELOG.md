@@ -20,6 +20,18 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   md5-cache entry, although the commit did not delete them. Both now list
   exactly what `git diff --cached` holds.
 
+- **`overlay commit` no longer kills a pre-commit hook that is still working,
+  and leaves none behind when it does stop one.** On 2026-11-28 `bentoo
+  overlay commit -y` failed with `git commit timed out after 1m0s`: the
+  overlay's hook resolves the profile matrix whenever `profiles/` is staged,
+  which took about 75 s, and the commit had the one-minute limit of every
+  local git step. The hook kept running after git was killed. The commit now
+  has its own limit, `overlay.commit_timeout` in seconds (default 1800 = 30
+  minutes); when it fires, the error names that key, and git, the hook and
+  every process below it get SIGTERM, then SIGKILL 5 s later. Git still runs
+  in the terminal's foreground group, so a signing or passphrase prompt
+  works as before.
+
 ## [0.49.0] - 2026-11-28
 
 ### Added

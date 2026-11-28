@@ -23,6 +23,9 @@
 //     terminal's foreground group, so a password or passphrase prompt keeps
 //     working. On cancel, SIGTERM goes to the direct child only; if it is still
 //     running GracePeriod later, os/exec SIGKILLs it.
+//   - ForegroundTree: Foreground, and on Linux the child's descendants, listed
+//     from /proc, get the same SIGTERM and, GracePeriod later, SIGKILL. For a
+//     child that may prompt and also runs helpers: git and its hooks.
 //   - KillGroupNow: overlay manifest's original behaviour — its own group,
 //     SIGKILL to the whole group at once, no grace.
 //

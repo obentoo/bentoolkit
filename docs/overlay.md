@@ -85,6 +85,13 @@ Package variants (like `-bin` packages) are grouped with nested braces:
 up(app-misc/{hello{,-bin}-1.0 -> 2.0})
 ```
 
+The overlay's pre-commit hook runs inside `git commit`, and it can take more
+than a minute when `profiles/` is staged (it resolves the profile matrix). The
+commit therefore has its own time limit, `overlay.commit_timeout` in seconds
+(default 1800 = 30 minutes), not the one-minute limit of the other local git
+steps. When the limit fires, git, the hook and everything the hook started
+get SIGTERM, and SIGKILL 5 s later, so nothing keeps running behind the error.
+
 #### Push Changes
 
 Push committed changes to the remote repository:

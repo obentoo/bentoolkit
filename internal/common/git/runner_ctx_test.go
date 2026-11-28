@@ -134,7 +134,8 @@ func TestRunnerCancelStopsGit(t *testing.T) {
 	}
 }
 
-// R5.3 / R5.4: network ops get a 5-minute bound, local ops a 1-minute one.
+// R5.3 / R5.4: network ops get a 5-minute bound, local ops a 1-minute one,
+// and Commit, which runs the hooks, CommitTimeout.
 // Both directions are hostile: a local op must not get 5 min, nor a network
 // op 1 min. The bound is read from the context each git child receives.
 func TestRunnerTimeoutNamesTheBound(t *testing.T) {
@@ -154,7 +155,7 @@ func TestRunnerTimeoutNamesTheBound(t *testing.T) {
 		{"Status", local, func(c context.Context, r *GitRunner) error { _, err := r.Status(c); return err }},
 		{"StagedStatus", local, func(c context.Context, r *GitRunner) error { _, err := r.StagedStatus(c); return err }},
 		{"Add", local, func(c context.Context, r *GitRunner) error { return r.Add(c, "f.txt") }},
-		{"Commit", local, func(c context.Context, r *GitRunner) error { return r.Commit(c, "m", "u", "u@e.invalid") }},
+		{"Commit", CommitTimeout, func(c context.Context, r *GitRunner) error { return r.Commit(c, "m", "u", "u@e.invalid") }},
 		{"Merge", local, func(c context.Context, r *GitRunner) error { return r.Merge(c, "b") }},
 		{"MergeFFOnly", local, func(c context.Context, r *GitRunner) error { return r.MergeFFOnly(c, "b") }},
 		{"Rebase", local, func(c context.Context, r *GitRunner) error { return r.Rebase(c, "b") }},

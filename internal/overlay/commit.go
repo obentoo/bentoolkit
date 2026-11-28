@@ -2,6 +2,8 @@ package overlay
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"sort"
 	"strings"
 
@@ -626,15 +628,21 @@ func formatPackageVersion(c Change, ct ChangeType) string {
 	return c.Package + "-" + c.Version
 }
 
-// Commit executes a git commit with the given message
+// Commit executes a git commit with the given message, bounded by
+// overlay.commit_timeout (git.CommitTimeout when unset). When that bound
+// stops the commit, the error names the key that raises it.
 func Commit(ctx context.Context, cfg *config.Config, message string) error {
 	overlayPath, err := cfg.GetOverlayPath()
 	if err != nil {
 		return err
 	}
 
-	runner := git.NewGitRunner(overlayPath)
-	return CommitWithExecutor(ctx, cfg, message, runner)
+	runner := git.NewGitRunner(overlayPath, git.WithCommitTimeout(cfg.GetCommitTimeout()))
+	err = CommitWithExecutor(ctx, cfg, message, runner)
+	if err != nil && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Errorf("%w (raise overlay.commit_timeout, in seconds, if the overlay's pre-commit hook needs longer)", err)
+	}
+	return err
 }
 
 // CommitWithExecutor executes a git commit using the provided GitExecutor.

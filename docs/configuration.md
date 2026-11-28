@@ -43,6 +43,7 @@ autoupdate:
 | Option | Description | Required |
 |--------|-------------|----------|
 | `overlay.path` | Path to your local Bentoo overlay repository | Yes |
+| `overlay.commit_timeout` | Seconds `overlay commit` lets `git commit` run, the overlay's pre-commit hook included (default 1800 = 30 minutes). When it fires, git and every process below it are stopped: SIGTERM, then SIGKILL 5 s later | No |
 | `git.user` | Git username for commits (fallback if not in ~/.gitconfig) | No |
 | `git.email` | Git email for commits (fallback if not in ~/.gitconfig) | No |
 | `repositories.<name>` | Custom repository definitions for the compare command | No |
