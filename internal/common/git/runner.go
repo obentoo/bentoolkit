@@ -28,13 +28,21 @@ var (
 
 // Every git operation is bounded, on top of the context its caller passes.
 // NetworkTimeout bounds the ones that talk to a remote: Push, PushDryRun and
-// Fetch. LocalTimeout bounds every other one: status, add, commit,
-// merge, rebase, rev-parse and rev-list. An operation that runs
-// past its bound is stopped; its error wraps context.DeadlineExceeded and reads
+// Fetch. CommitTimeout bounds Commit, unless WithCommitTimeout sets another
+// bound. LocalTimeout bounds every other one: status, add, merge, rebase,
+// rev-parse and rev-list. An operation that runs past its bound is stopped;
+// its error wraps context.DeadlineExceeded and reads
 // "git <op> timed out after <bound>".
+//
+// Commit has its own bound because it runs the repository's hooks, whose
+// length is theirs: the bentoo overlay's pre-commit resolves its profile
+// matrix whenever profiles/ is staged, 75 s on 2026-11-28, against the minute
+// that killed it. The bound is wall clock, not a stall timeout, because a
+// hook may print nothing until it ends, and a signing prompt prints nothing.
 const (
 	NetworkTimeout = 5 * time.Minute
 	LocalTimeout   = 1 * time.Minute
+	CommitTimeout  = 30 * time.Minute
 )
 
 // networkTimeout and localTimeout are the bounds the runner applies. They are
@@ -60,9 +68,12 @@ type GitRunner struct {
 	// substitute the subprocess. Defaults to exec.CommandContext. It
 	// receives the bounded context of the run, and the command it returns must
 	// be created by exec.CommandContext on that context: the runner sets the
-	// command's Cancel (procgroup.Foreground), which os/exec refuses to start
-	// on a command that has no context.
+	// command's Cancel (procgroup.ForegroundTree), which os/exec refuses to
+	// start on a command that has no context.
 	execCommand func(ctx context.Context, name string, arg ...string) *exec.Cmd
+	// commitTimeout bounds Commit; CommitTimeout unless WithCommitTimeout set
+	// a positive bound.
+	commitTimeout time.Duration
 }
 
 // GitRunnerOption configures a GitRunner at construction time.
@@ -73,9 +84,10 @@ type GitRunnerOption func(*GitRunner)
 // existing no-arg callers are unaffected.
 func NewGitRunner(workDir string, opts ...GitRunnerOption) *GitRunner {
 	g := &GitRunner{
-		workDir:     workDir,
-		reporter:    tui.Noop(),
-		execCommand: exec.CommandContext,
+		workDir:       workDir,
+		reporter:      tui.Noop(),
+		execCommand:   exec.CommandContext,
+		commitTimeout: CommitTimeout,
 	}
 	for _, opt := range opts {
 		opt(g)
@@ -107,6 +119,16 @@ func WithGitExecCommand(fn func(ctx context.Context, name string, arg ...string)
 	}
 }
 
+// WithCommitTimeout sets the bound of Commit, hooks included. A zero or
+// negative d keeps CommitTimeout, so an unset config key means the default.
+func WithCommitTimeout(d time.Duration) GitRunnerOption {
+	return func(g *GitRunner) {
+		if d > 0 {
+			g.commitTimeout = d
+		}
+	}
+}
+
 // staged runs fn between a TaskStage(op) and a TaskDone event, keeping the
 // stage/done wiring DRY across mutating ops.
 func (g *GitRunner) staged(op string, fn func() error) error {
@@ -127,11 +149,12 @@ func (g *GitRunner) WorkDir() string {
 // explain with the output git printed.
 //
 // The run is bounded by timeout on top of ctx, and git stays in the terminal's
-// foreground process group (procgroup.Foreground): it may prompt there for an
-// ssh passphrase, https credentials or a gpg pinentry, and a child in a
+// foreground process group (procgroup.ForegroundTree): it may prompt there for
+// an ssh passphrase, https credentials or a gpg pinentry, and a child in a
 // background group would be stopped by SIGTTIN at its first read. When either
-// context is done git gets SIGTERM, and SIGKILL procgroup.GracePeriod later if
-// it is still running.
+// context is done git and every process below it (a hook and its checks, an
+// ssh transport) get SIGTERM, and SIGKILL procgroup.GracePeriod later if still
+// running, so a stopped commit leaves no hook behind.
 func (g *GitRunner) run(ctx context.Context, timeout time.Duration, stdout, stderr io.Writer, args ...string) error {
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -140,7 +163,7 @@ func (g *GitRunner) run(ctx context.Context, timeout time.Duration, stdout, stde
 	cmd.Dir = g.workDir
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
-	procgroup.Foreground(cmd)
+	procgroup.ForegroundTree(cmd)
 
 	err := procgroup.Result(cmd, cmd.Run())
 	if err == nil {
@@ -436,7 +459,9 @@ func (g *GitRunner) validateAndAddPath(ctx context.Context, path string) error {
 	return err
 }
 
-// Commit creates a git commit with the specified message and author
+// Commit creates a git commit with the specified message and author. It is
+// bounded by the runner's commit timeout (CommitTimeout by default), not by
+// LocalTimeout: the repository's hooks run inside it.
 func (g *GitRunner) Commit(ctx context.Context, message, user, email string) error {
 	return g.staged("commit", func() error {
 		args := []string{"commit", "-m", message}
@@ -447,7 +472,7 @@ func (g *GitRunner) Commit(ctx context.Context, message, user, email string) err
 			args = append(args, "--author", author)
 		}
 
-		_, _, err := g.runCommand(ctx, localTimeout, args...)
+		_, _, err := g.runCommand(ctx, g.commitTimeout, args...)
 		return err
 	})
 }

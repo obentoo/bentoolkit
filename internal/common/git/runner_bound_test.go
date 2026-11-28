@@ -24,6 +24,9 @@ type ctxOp struct {
 	call    func(context.Context, *GitRunner) error
 }
 
+// commitOp reports whether op is bounded by the commit timeout.
+func (op ctxOp) commitOp() bool { return op.name == "Commit" }
+
 func ctxOps() []ctxOp {
 	return []ctxOp{
 		{"Push", "push", true, func(c context.Context, r *GitRunner) error { return r.Push(c) }},
@@ -44,7 +47,7 @@ func ctxOps() []ctxOp {
 
 // stalledRunner returns a runner whose git child explains itself on both
 // streams, as a conflicting merge does, and then never answers.
-func stalledRunner(t *testing.T) *GitRunner {
+func stalledRunner(t *testing.T, opts ...GitRunnerOption) *GitRunner {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "f.txt"), nil, 0o644); err != nil {
@@ -53,7 +56,7 @@ func stalledRunner(t *testing.T) *GitRunner {
 	seam := func(ctx context.Context, _ string, _ ...string) *exec.Cmd {
 		return exec.CommandContext(ctx, "sh", "-c", "echo explained-on-stdout; echo explained-on-stderr >&2; exec sleep 30")
 	}
-	return NewGitRunner(dir, WithGitExecCommand(seam))
+	return NewGitRunner(dir, append([]GitRunnerOption{WithGitExecCommand(seam)}, opts...)...)
 }
 
 // assertStoppedByContext fails unless err is a context's report rather than
@@ -73,9 +76,10 @@ func assertStoppedByContext(t *testing.T, err, want error, took time.Duration) {
 
 // S054-R5.5: past its bound an op fails with context.DeadlineExceeded and the
 // text "git <sub> timed out after <bound>". The two bounds are shortened to
-// different values, so the text also shows which bound each op got.
+// different values, so the text also shows which bound each op got. Commit
+// has its own bound, set here through WithCommitTimeout.
 func TestRunnerBoundExpiryNamesOperationAndBound(t *testing.T) {
-	const network, local = 300 * time.Millisecond, 200 * time.Millisecond
+	const network, local, commit = 300 * time.Millisecond, 200 * time.Millisecond, 400 * time.Millisecond
 	savedNetwork, savedLocal := networkTimeout, localTimeout
 	networkTimeout, localTimeout = network, local
 	t.Cleanup(func() { networkTimeout, localTimeout = savedNetwork, savedLocal })
@@ -83,11 +87,16 @@ func TestRunnerBoundExpiryNamesOperationAndBound(t *testing.T) {
 	for _, op := range ctxOps() {
 		t.Run(op.name, func(t *testing.T) {
 			bound := local
-			if op.network {
+			var opts []GitRunnerOption
+			switch {
+			case op.network:
 				bound = network
+			case op.commitOp():
+				bound = commit
+				opts = append(opts, WithCommitTimeout(commit))
 			}
 			start := time.Now()
-			err := op.call(context.Background(), stalledRunner(t))
+			err := op.call(context.Background(), stalledRunner(t, opts...))
 			assertStoppedByContext(t, err, context.DeadlineExceeded, time.Since(start)-bound)
 			want := "git " + op.sub + " timed out after " + bound.String()
 			if err != nil && !strings.Contains(err.Error(), want) {

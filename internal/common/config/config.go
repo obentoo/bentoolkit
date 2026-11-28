@@ -75,6 +75,19 @@ type UIConfig struct {
 type OverlayConfig struct {
 	Path   string `yaml:"path"`
 	Remote string `yaml:"remote"`
+	// CommitTimeout bounds `overlay commit`'s git commit, the repository's
+	// hooks included, in SECONDS. Unset or non-positive means the default
+	// documented by git.CommitTimeout (30 minutes).
+	CommitTimeout int `yaml:"commit_timeout,omitempty"`
+}
+
+// GetCommitTimeout returns overlay.commit_timeout as a duration. Zero means
+// unset: the git runner then applies its own default.
+func (c *Config) GetCommitTimeout() time.Duration {
+	if c.Overlay.CommitTimeout <= 0 {
+		return 0
+	}
+	return time.Duration(c.Overlay.CommitTimeout) * time.Second
 }
 
 // GitConfig holds git user settings
