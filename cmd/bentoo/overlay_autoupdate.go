@@ -1069,6 +1069,7 @@ func (ar *autoupdateRun) runCheck(ctx context.Context, overlayPath, configDir st
 		validated, planPrinted := ar.runPendingValidation(ctx, overlayPath, configDir, checked, llmCfg)
 		single := checkReport(ar.log(), checked, validated)
 		ar.presentCheckReport(single, planPrinted)
+		ar.reportMirrors(overlayPath, checked, pkg)
 		ar.offerRepairs(ctx, overlayPath, configDir, cfg.Autoupdate, validated)
 		return nil
 	}
@@ -1147,6 +1148,7 @@ func (ar *autoupdateRun) runCheck(ctx context.Context, overlayPath, configDir st
 	// state it once, from one place.
 	joined := checkReport(ar.log(), scannedWithFailures(result), validated)
 	ar.presentCheckReport(joined, planPrinted)
+	ar.reportMirrors(overlayPath, result.Items, "")
 
 	// The bumps left to the maintainer, offered a repair session each, after
 	// the report they appear in and before the reconciliation below, whose
@@ -1520,6 +1522,9 @@ func (ar *autoupdateRun) runLint(overlayPath string) error {
 	for _, issue := range issues {
 		output.Error.Println("  " + issue.String())
 	}
+	// The mirror guard lives in profiles/package.mask, not in packages.toml, so
+	// --fix never touches it; a stale line fails a plain --lint.
+	guard := lintMirrorGuard(ar.log(), overlayPath)
 	if err != nil {
 		// --fix adds nothing on this path: a file that does not load cannot be
 		// repaired either, and RepairPackagesConfig refuses to start on one.
@@ -1537,9 +1542,12 @@ func (ar *autoupdateRun) runLint(overlayPath string) error {
 		return ar.runLintFix(overlayPath, issues)
 	}
 
-	if len(issues) == 0 {
+	if len(issues) == 0 && guard == 0 {
 		output.Success.Println(i18n.T("packages.toml: record model OK"))
 		return nil
+	}
+	if len(issues) == 0 {
+		return failWith(1, fmt.Errorf("profiles/package.mask: %d stale mirror guard line(s)", guard))
 	}
 	return failWith(1, fmt.Errorf("packages.toml: %d issue(s)", len(issues)))
 }

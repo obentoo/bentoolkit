@@ -31,6 +31,7 @@ import (
 	"github.com/obentoo/bentoolkit/internal/common/github"
 	"github.com/obentoo/bentoolkit/internal/common/logging"
 	"github.com/obentoo/bentoolkit/internal/common/provider"
+	"github.com/obentoo/bentoolkit/internal/gentoo/mirror"
 	"github.com/sony/gobreaker"
 )
 
@@ -117,6 +118,13 @@ type CheckResult struct {
 	// record's series: the entry needs a maintainer to move it. Nothing is
 	// queued, and the package does not count as a failure of the scan.
 	ManualPromotion string
+	// Mirror is the record's line measured against ::gentoo, when its current
+	// ebuild lists python3_15 and ::gentoo carries the same SLOT; nil
+	// otherwise, and when no ::gentoo tree was configured.
+	Mirror *mirror.Assessment
+	// Remirror is set when ::gentoo overtook that mirror and the check queued
+	// ::gentoo's version in its place (UpstreamVersion).
+	Remirror bool
 }
 
 // RequirementState is whether the version a bump requires is available yet.
@@ -868,11 +876,12 @@ func (c *Checker) CheckPackage(ctx context.Context, pkg string, force bool) (*Ch
 	// Check cache first (unless force is true)
 	if !force {
 		if cachedVersion, ok := c.cache.Get(pkg); ok {
-			return c.checkCached(ctx, pkg, &pkgConfig, currentVersion, cachedVersion, result)
+			return c.considerRemirror(pkg, &pkgConfig, c.checkCached(ctx, pkg, &pkgConfig, currentVersion, cachedVersion, result), nil)
 		}
 	}
 
-	return c.checkUpstream(ctx, pkg, &pkgConfig, currentVersion, result)
+	res, err := c.checkUpstream(ctx, pkg, &pkgConfig, currentVersion, result)
+	return c.considerRemirror(pkg, &pkgConfig, res, err)
 }
 
 // dropStalePending removes pkg's pending entry when the tree already holds
@@ -1063,7 +1072,7 @@ func (c *Checker) pinnedToTrackedCommit(pkg, currentVersion, base, sha string) b
 }
 
 // checkCached is CheckPackage answered from the cached upstream version.
-func (c *Checker) checkCached(ctx context.Context, pkg string, pkgConfig *registry.PackageConfig, currentVersion, cachedVersion string, result *CheckResult) (*CheckResult, error) {
+func (c *Checker) checkCached(ctx context.Context, pkg string, pkgConfig *registry.PackageConfig, currentVersion, cachedVersion string, result *CheckResult) *CheckResult {
 	result.UpstreamVersion = cachedVersion
 	result.FromCache = true
 	hasUpdate, comparable := c.compareVersions(cachedVersion, currentVersion)
@@ -1078,7 +1087,7 @@ func (c *Checker) checkCached(ctx context.Context, pkg string, pkgConfig *regist
 		}
 	}
 
-	return result, nil
+	return result
 }
 
 // checkUpstream is CheckPackage answered by a fresh upstream fetch.

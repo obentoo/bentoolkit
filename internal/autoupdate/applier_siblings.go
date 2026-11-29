@@ -5,7 +5,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/obentoo/bentoolkit/internal/autoupdate/ebuilds"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/parse"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/validate"
 	"github.com/obentoo/bentoolkit/internal/common/ebuild"
@@ -87,7 +86,7 @@ func (a *Applier) siblingCandidate(update PendingUpdate) (validate.SiblingCandid
 	if !ebuild.IsValidVersion(version) {
 		return validate.SiblingCandidate{}, false
 	}
-	version = ebuilds.ApplyRevision(version, a.configs[pkg].Revision)
+	version = a.candidateVersion(pkg, version, &update)
 	current, err := a.resolveCurrentVersion(pkg)
 	if err != nil {
 		a.logger().Debug("not staged as a sibling: no current ebuild", "package", pkg, "err", err)
@@ -101,6 +100,12 @@ func (a *Applier) siblingCandidate(update PendingUpdate) (validate.SiblingCandid
 	if err != nil {
 		a.logger().Debug("not staged as a sibling: the current ebuild could not be read", "package", pkg, "path", path, "err", err)
 		return validate.SiblingCandidate{}, false
+	}
+	if update.Remirror {
+		if body, err = a.remirrorBody(pkg, current, version); err != nil {
+			a.logger().Debug("not staged as a sibling: the re-mirror could not be built", "package", pkg, "err", err)
+			return validate.SiblingCandidate{}, false
+		}
 	}
 	return validate.SiblingCandidate{Key: pkg, Version: version, EbuildBytes: body}, true
 }

@@ -265,6 +265,24 @@ the version and the condition, in the terminal and in the `--export` JSON. It
 is a finding only: the verdict, the schema and the exit status are unchanged.
 An API provider has no content to read and never produces it.
 
+**python3_15 mirrors ::gentoo overtook.** With the same local tree, compare
+measures every SLOT whose best overlay ebuild lists `python3_15` against
+::gentoo's best `amd64`/`~amd64`, unmasked version in the **same SLOT**. When
+::gentoo's is higher (version or revision) and lacks `python3_15`, Portage
+installs it and a python3_15 profile loses the package: the row gets a
+`mirror-overtaken` finding and the verdict becomes `needs-rebase`, whatever
+the version columns say. A declared mirror (the "Mirrored from ::gentoo" or
+"Based on ::gentoo's" header, or the registry's `patched` text) that ::gentoo
+caught up with — it lists `python3_15` at our version or above — gets a
+`mirror-redundant` finding when our ebuild carries nothing else (no line
+beyond `PYTHON_COMPAT`, `KEYWORDS` and comments, no `files/` entry that is not
+::gentoo's bytes): the mirror can be retired. When it does carry more, the
+finding is `mirror-kept` ("python3_15 now in ::gentoo; the mirror is kept
+for: ..."): update the header and tags, never remove it. A newer version in
+another SLOT is not an overtake. `bentoo overlay autoupdate --check` reports
+the same and queues the re-mirror (see
+[When ::gentoo overtakes a mirror](autoupdate.md#when-gentoo-overtakes-a-mirror)).
+
 **Options:**
 
 | Flag | Description | Default |
@@ -471,6 +489,14 @@ unknown or retired key, a redundant `enabled = true`, fields out of the
 canonical order, or an entry tracking commits with no `base_from` (whose base
 version can freeze unnoticed). It exits non-zero, so it doubles as a pre-commit
 gate on the registry.
+
+It also reads the mirror guard block of `profiles/package.mask` (`# BEGIN
+bentoo-mirror-guard` … `# END bentoo-mirror-guard`) and fails on a stale line:
+a package or SLOT the overlay no longer mirrors (the mask hides ::gentoo's
+versions with nothing of ours in their place), a mirror that no longer lists
+`python3_15`, a bound below our current mirror, a line not qualified
+`::gentoo`, or one not of the form `>cat/pkg-PVR:SLOT::gentoo`. `--fix` never
+edits the block.
 
 `--fix` repairs the deviations that have one right answer: the retired `binary`
 key becomes `type = "bin"` (or is dropped where `type` is already there), a

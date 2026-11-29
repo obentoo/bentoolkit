@@ -140,7 +140,7 @@ func rewritePinnedAtoms(src []byte, atom, pin, version string) ([]byte, int, err
 // requirement". A presence scan that cannot read a directory is returned as is.
 func (a *Applier) unmetRequirements(pkg string, update *PendingUpdate) ([]string, error) {
 	cfg, ok := a.configs[pkg]
-	if !ok || len(cfg.Requires) == 0 {
+	if !ok || len(cfg.Requires) == 0 || update.Remirror {
 		return nil, nil
 	}
 	var waiting []string

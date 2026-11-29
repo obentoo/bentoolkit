@@ -1605,8 +1605,20 @@ msgstr[1] "Пометить %d записи как disabled_by = \"auto\"? (%d �
 msgstr[2] "Пометить %d записей как disabled_by = \"auto\"? (%d исключено, приведённый выше план представляет собой все изменения)"
 
 #: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "Mirror:  move the guard line, the re-mirror is above it — %s"
+msgstr "Зеркало: передвиньте строку защиты, новое зеркало выше неё — %s"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
 msgid "Mirror:  this bump is past ::gentoo; its header comment and registry `patched` text still describe a same-version mirror — rewrite them"
 msgstr "Зеркало: это обновление опережает ::gentoo; комментарий в заголовке и текст `patched` в реестре всё ещё описывают зеркало той же версии — перепишите их"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "Mirror:  this bump is past ::gentoo; its header comment still describes a same-version mirror — rewrite it"
+msgstr "Зеркало: это обновление опережает ::gentoo; комментарий в заголовке всё ещё описывает зеркало той же версии — перепишите его"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "Mirror:  this bump is past ::gentoo; its registry `patched` text still describes a same-version mirror — rewrite it"
+msgstr "Зеркало: это обновление опережает ::gentoo; текст `patched` в реестре всё ещё описывает зеркало той же версии — перепишите его"
 
 #: cmd/bentoo/overlay_autoupdate_mirror.go
 msgid "Mirror:  KEYWORDS not rewritten (not a single-line value) — set it to ~amd64 by hand"
@@ -1615,6 +1627,62 @@ msgstr "Зеркало: KEYWORDS не переписан (значение не 
 #: cmd/bentoo/overlay_autoupdate_mirror.go
 msgid "Note: no local ::gentoo tree could be read (set BENTOO_GENTOO_REPO), so no bump was checked for leaving ::gentoo behind"
 msgstr "Примечание: не удалось прочитать локальное дерево ::gentoo (задайте BENTOO_GENTOO_REPO), поэтому ни одно обновление не проверено на опережение ::gentoo"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%d mirror(s) overtaken by ::gentoo: python3_15 profiles get ::gentoo's version, which lacks python3_15"
+msgid_plural "%d mirror(s) overtaken by ::gentoo: python3_15 profiles get ::gentoo's version, which lacks python3_15"
+msgstr[0] "%d зеркало обогнал ::gentoo: профили python3_15 получают версию ::gentoo без python3_15"
+msgstr[1] "%d зеркала обогнал ::gentoo: профили python3_15 получают версию ::gentoo без python3_15"
+msgstr[2] "%d зеркал обогнал ::gentoo: профили python3_15 получают версию ::gentoo без python3_15"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%s:%s  ours %s, ::gentoo %s — %s"
+msgstr "%s:%s  наша %s, ::gentoo %s — %s"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%d mirror(s) ::gentoo made redundant: it lists python3_15 at or above our version"
+msgid_plural "%d mirror(s) ::gentoo made redundant: it lists python3_15 at or above our version"
+msgstr[0] "%d зеркало стало ненужным из-за ::gentoo: он указывает python3_15 в нашей версии или выше"
+msgstr[1] "%d зеркала стали ненужными из-за ::gentoo: он указывает python3_15 в нашей версии или выше"
+msgstr[2] "%d зеркал стали ненужными из-за ::gentoo: он указывает python3_15 в нашей версии или выше"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%s:%s  ours %s, ::gentoo %s — retire the mirror"
+msgstr "%s:%s  наша %s, ::gentoo %s — уберите зеркало"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%d mirror(s) kept although ::gentoo lists python3_15: they diverge from ::gentoo otherwise, so update their header and BENTOO-DIVERGENCE tags instead of retiring them"
+msgid_plural "%d mirror(s) kept although ::gentoo lists python3_15: they diverge from ::gentoo otherwise, so update their header and BENTOO-DIVERGENCE tags instead of retiring them"
+msgstr[0] "%d зеркало сохранено, хотя ::gentoo указывает python3_15: оно расходится с ::gentoo в другом, поэтому обновите его заголовок и теги BENTOO-DIVERGENCE, а не убирайте его"
+msgstr[1] "%d зеркала сохранены, хотя ::gentoo указывает python3_15: они расходятся с ::gentoo в другом, поэтому обновите их заголовок и теги BENTOO-DIVERGENCE, а не убирайте их"
+msgstr[2] "%d зеркал сохранено, хотя ::gentoo указывает python3_15: они расходятся с ::gentoo в другом, поэтому обновите их заголовок и теги BENTOO-DIVERGENCE, а не убирайте их"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%s:%s  ours %s, ::gentoo %s — python3_15 now in ::gentoo; the mirror is kept for: %s"
+msgstr "%s:%s  наша %s, ::gentoo %s — python3_15 теперь есть в ::gentoo; зеркало сохранено из-за: %s"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%d stale line(s) in the mirror guard block of profiles/package.mask"
+msgid_plural "%d stale line(s) in the mirror guard block of profiles/package.mask"
+msgstr[0] "%d устаревшая строка в блоке защиты зеркал в profiles/package.mask"
+msgstr[1] "%d устаревшие строки в блоке защиты зеркал в profiles/package.mask"
+msgstr[2] "%d устаревших строк в блоке защиты зеркал в profiles/package.mask"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "re-mirror queued from ::gentoo's ebuild"
+msgstr "новое зеркало поставлено в очередь из ebuild ::gentoo"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "no registry record, so nothing was queued: re-mirror it by hand"
+msgstr "нет записи в реестре, ничего не поставлено в очередь: обновите зеркало вручную"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "not queued: the record says %s"
+msgstr "не поставлено в очередь: в записи указано %s"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "not queued by this run: check the record, or upstream's own bump is above ::gentoo"
+msgstr "не поставлено в очередь этим запуском: проверьте запись, или собственное обновление upstream выше ::gentoo"
 
 #: cmd/bentoo/overlay_autoupdate_repair.go
 msgid "No session started; the bundle and the staged tree are unchanged."
@@ -2411,13 +2479,11 @@ msgstr "Это действует на уже замаскированные в�
 
 #: cmd/bentoo/overlay_cooldown_set.go
 msgid "cooldown_with group: also editing %s (a group is released whole, so its members share one wait)\n"
-msgstr ""
-"группа cooldown_with: также изменяется %s (группа снимается целиком, поэтому её члены разделяют одно ожидание)\n"
+msgstr "группа cooldown_with: также изменяется %s (группа снимается целиком, поэтому её члены разделяют одно ожидание)\n"
 
 #: cmd/bentoo/overlay_cooldown_set.go
 msgid "note: %s leaves %s as they are (name them too, or pass --all-lines)\n"
-msgstr ""
-"примечание: %s оставляет %s как есть (укажите их тоже или передайте --all-lines)\n"
+msgstr "примечание: %s оставляет %s как есть (укажите их тоже или передайте --all-lines)\n"
 
 #: cmd/bentoo/overlay_cooldown_set.go
 msgid "(block's days)"

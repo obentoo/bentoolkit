@@ -96,6 +96,11 @@ func (a *Applier) stagedInputsFor(pkg, currentVersion string, update *PendingUpd
 	if err != nil {
 		return stagedInputs{}, fmt.Errorf("reading the source ebuild %s of %s to digest what would be staged: %w", srcPath, pkg, err)
 	}
+	if update != nil && update.Remirror {
+		if body, err = a.remirrorBody(pkg, currentVersion, update.NewVersion); err != nil {
+			return stagedInputs{}, err
+		}
+	}
 
 	published := filepath.Join(filepath.Dir(srcPath), "Manifest")
 	distfile, err := publishedDistfileDigest(published)

@@ -776,7 +776,10 @@ mechanical half:
 - a `# BENTOO-DIVERGENCE: KEYWORDS - ~amd64 only: …` tag is added beside the
   other divergence tags, unless a KEYWORDS tag is already there.
 
-The prose half is left to you, and the apply summary says so:
+The prose half is left to you, and the apply summary says so — naming only
+the prose that exists (a header comment that says "Mirrored from ::gentoo",
+a registry `patched` text that does), and staying silent for a bump of a
+package that has neither:
 
 ```text
     Mirror:  this bump is past ::gentoo; its header comment and registry `patched` text still describe a same-version mirror — rewrite them
@@ -789,6 +792,61 @@ alone. The decision needs the local ::gentoo tree (`BENTOO_GENTOO_REPO`); when
 it cannot be read, nothing is converted and the run says so once.
 `bentoo overlay compare` reports copies already in this state (see
 [Compare with Upstream](overlay.md#compare-with-upstream)).
+
+#### When ::gentoo overtakes a mirror
+
+About 90 overlay ebuilds exist only to add `python3_15` to ::gentoo's
+`PYTHON_COMPAT`. Upstream's version says nothing about them: when ::gentoo
+publishes a higher version or revision in the same SLOT without
+`python3_15` (dev-debug/gdb 18.1-r2 → -r3 and app-editors/vim 9.2.1373 →
+9.2.1421 on 2026-11-28), Portage installs ::gentoo's and a python3_15 profile
+loses the package, while upstream still reports ours up to date.
+
+`--check` therefore measures each checked record's current ebuild, when it
+lists `python3_15`, against ::gentoo's best `amd64`/`~amd64`, unmasked version
+in the same SLOT (`BENTOO_GENTOO_REPO`; md5-cache first for SLOT and
+KEYWORDS):
+
+- **overtaken** — ::gentoo is higher and lacks `python3_15`. The check queues a
+  **re-mirror** at ::gentoo's exact version, revision included, unless
+  upstream's own candidate is already above ::gentoo's (that bump overtakes it
+  back). A record with `hold = true` or `enabled = false` is not queued; the
+  report still lists it and says why.
+- **redundant** — a declared mirror (header or `patched` text) whose ::gentoo
+  version lists `python3_15` at ours or above, and whose ebuild does not
+  diverge from ::gentoo's beyond `PYTHON_COMPAT`, `KEYWORDS` and comments:
+  retire the mirror. Nothing is queued. The divergence is read like a
+  re-mirror's refusal — against ::gentoo's copy of our exact version when it
+  has one, else as a line of ours no ::gentoo ebuild of the package has — and
+  every `files/` entry our ebuild uses must be byte-identical in ::gentoo's.
+- **kept** — the same, except ours still diverges (dev-debug/rr-5.10.0 installs
+  an OpenRC initd ::gentoo's lacks). The mirror stays; the report says
+  `python3_15 now in ::gentoo; the mirror is kept for: <divergence>` so its
+  header and `BENTOO-DIVERGENCE` tags can be updated. Nothing is queued.
+
+The candidate of a re-mirror is **::gentoo's new ebuild**, never our copy
+carried forward: its `PYTHON_COMPAT` widened with what ours adds, and our
+comment lines (the mirror header, `BENTOO-DIVERGENCE` tags) carried to the
+same place. KEYWORDS stay ::gentoo's. It then runs the normal gates, and the
+cooldown exempts it as the same version ::gentoo ships. It is refused — the
+bump is HUMAN, nothing is published, and the reason names ::gentoo's ebuild
+and our divergence — when our copy differs from ::gentoo's beyond
+`PYTHON_COMPAT`, `KEYWORDS` and comments (vim's `USE_RUBY`, a skipped test):
+against ::gentoo's copy of our version when it still has one, else when a tag
+declares another axis or a line of ours is in no ::gentoo ebuild of the
+package. It is also refused when ::gentoo's ebuild uses a `files/` entry ours
+lacks or holds with other bytes. The new version's md5-cache entry is deleted
+and regenerated, never renamed.
+
+After the check's report, a sweep of the whole overlay lists every overtaken,
+redundant and kept mirror, with what the check did about each, and the stale lines
+of the mirror guard block (see [`--lint`](overlay.md)). A published re-mirror
+does not edit the guard; the apply summary names the line whose bound must
+move:
+
+```text
+    Mirror:  move the guard line, the re-mirror is above it — profiles/package.mask:4: mirror-guard: >dev-debug/gdb-18.1-r2:0::gentoo: the bound 18.1-r2 is below our mirror dev-debug/gdb-18.1-r3: move it to our version or drop the line
+```
 
 #### When ::gentoo already digested the same archive
 

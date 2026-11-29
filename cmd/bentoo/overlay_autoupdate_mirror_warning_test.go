@@ -220,11 +220,12 @@ func s103Block(stdout, atom string) string {
 	return ""
 }
 
-// s103IsProseWarning: does text tell the operator the header comment and the
-// registry `patched` text still need rewriting?
+// s103IsProseWarning: does text tell the operator the header comment or the
+// registry `patched` text still need rewriting? The warning names only the
+// prose that exists, so either one counts.
 func s103IsProseWarning(text string) bool {
 	l := strings.ToLower(text)
-	return strings.Contains(l, "header") && strings.Contains(l, "patched")
+	return strings.Contains(l, "same-version mirror") && (strings.Contains(l, "header") || strings.Contains(l, "patched"))
 }
 
 // s103Warned: did the run warn about atom (R1.2) — either in the package's own
