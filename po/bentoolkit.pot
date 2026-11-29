@@ -1385,7 +1385,19 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "Mirror:  move the guard line, the re-mirror is above it — %s"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
 msgid "Mirror:  this bump is past ::gentoo; its header comment and registry `patched` text still describe a same-version mirror — rewrite them"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "Mirror:  this bump is past ::gentoo; its header comment still describes a same-version mirror — rewrite it"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "Mirror:  this bump is past ::gentoo; its registry `patched` text still describes a same-version mirror — rewrite it"
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate_mirror.go
@@ -1394,6 +1406,48 @@ msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate_mirror.go
 msgid "Note: no local ::gentoo tree could be read (set BENTOO_GENTOO_REPO), so no bump was checked for leaving ::gentoo behind"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%d mirror(s) overtaken by ::gentoo: python3_15 profiles get ::gentoo's version, which lacks python3_15"
+msgid_plural "%d mirror(s) overtaken by ::gentoo: python3_15 profiles get ::gentoo's version, which lacks python3_15"
+msgstr[0] ""
+msgstr[1] ""
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%s:%s  ours %s, ::gentoo %s — %s"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%d mirror(s) ::gentoo made redundant: it lists python3_15 at or above our version"
+msgid_plural "%d mirror(s) ::gentoo made redundant: it lists python3_15 at or above our version"
+msgstr[0] ""
+msgstr[1] ""
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%s:%s  ours %s, ::gentoo %s — retire the mirror"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%d stale line(s) in the mirror guard block of profiles/package.mask"
+msgid_plural "%d stale line(s) in the mirror guard block of profiles/package.mask"
+msgstr[0] ""
+msgstr[1] ""
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "re-mirror queued from ::gentoo's ebuild"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "no registry record, so nothing was queued: re-mirror it by hand"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "not queued: the record says %s"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "not queued by this run: check the record, or upstream's own bump is above ::gentoo"
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate_repair.go

@@ -1,21 +1,39 @@
 package main
 
 import (
+	"fmt"
+	"log/slog"
+
 	"github.com/obentoo/bentoolkit/internal/autoupdate"
+	"github.com/obentoo/bentoolkit/internal/autoupdate/ebuilds"
 	"github.com/obentoo/bentoolkit/internal/common/i18n"
 	"github.com/obentoo/bentoolkit/internal/common/output"
+	"github.com/obentoo/bentoolkit/internal/gentoo/mirror"
 )
 
 // displayMirrorConversion warns about the half of a mirror conversion the
 // applier cannot do: the header comment and the registry `patched` text are
 // prose that still describes a same-version mirror. It prints nothing for a
-// bump that did not leave ::gentoo behind.
+// bump that did not leave ::gentoo behind, and names only the prose that
+// exists: a bump of a package that never was a mirror (no header, no
+// `patched` text) gets no such line. It also names the mirror guard lines a
+// re-mirror left behind.
 func displayMirrorConversion(result *autoupdate.ApplyResult) {
+	for _, g := range result.MirrorGuard {
+		output.Warning.Printf("    "+i18n.T("Mirror:  move the guard line, the re-mirror is above it — %s")+"\n", g.String())
+	}
 	conv := result.MirrorConversion
 	if conv == nil {
 		return
 	}
-	output.Warning.Println("    " + i18n.T("Mirror:  this bump is past ::gentoo; its header comment and registry `patched` text still describe a same-version mirror — rewrite them"))
+	switch {
+	case conv.HeaderDescribesMirror && conv.PatchedDescribesMirror:
+		output.Warning.Println("    " + i18n.T("Mirror:  this bump is past ::gentoo; its header comment and registry `patched` text still describe a same-version mirror — rewrite them"))
+	case conv.HeaderDescribesMirror:
+		output.Warning.Println("    " + i18n.T("Mirror:  this bump is past ::gentoo; its header comment still describes a same-version mirror — rewrite it"))
+	case conv.PatchedDescribesMirror:
+		output.Warning.Println("    " + i18n.T("Mirror:  this bump is past ::gentoo; its registry `patched` text still describes a same-version mirror — rewrite it"))
+	}
 	if conv.KeywordsNotRewritten {
 		output.Warning.Println("    " + i18n.T("Mirror:  KEYWORDS not rewritten (not a single-line value) — set it to ~amd64 by hand"))
 	}
@@ -31,4 +49,98 @@ func (ar *autoupdateRun) noteUnknownGentooTree(result *autoupdate.ApplyResult) {
 	}
 	ar.gentooNoticeShown = true
 	output.Info.Println(i18n.T("Note: no local ::gentoo tree could be read (set BENTOO_GENTOO_REPO), so no bump was checked for leaving ::gentoo behind"))
+}
+
+// reportMirrors prints, after a check's report, the python3_15 mirrors
+// ::gentoo overtook (Portage installs ::gentoo's version without python3_15)
+// or made redundant, and the stale lines of the mirror guard block. only
+// narrows it to one registry key's package, "" reports the whole overlay.
+// Every finding is also a structured log record. It is best-effort: a sweep
+// that fails is logged and the check's exit code is not touched.
+func (ar *autoupdateRun) reportMirrors(overlayPath string, checked []autoupdate.CheckResult, only string) {
+	sweep, err := autoupdate.SweepMirrors(overlayPath, gentooRepoPath(), loadPackagesConfigForApply(ar.log(), overlayPath))
+	if err != nil {
+		ar.log().Warn("mirror: the overlay's mirrors could not be measured against ::gentoo", "err", err)
+		return
+	}
+	queued := map[string]bool{}
+	for _, c := range checked {
+		if c.Remirror {
+			queued[c.Package] = true
+		}
+	}
+	atom, _ := ebuilds.SplitPkgSlot(only)
+	keep := func(f autoupdate.MirrorFinding) bool { return only == "" || f.Package == atom }
+
+	var overtaken, redundant []autoupdate.MirrorFinding
+	for _, f := range sweep.Overtaken {
+		if keep(f) {
+			overtaken = append(overtaken, f)
+			ar.log().Warn("mirror: overtaken by ::gentoo", "package", f.Package, "slot", f.Slot, "ours", f.Ours,
+				"gentoo", f.Gentoo, "record", f.Record, "queued", queued[f.Record], "refused", f.Refused)
+		}
+	}
+	for _, f := range sweep.Redundant {
+		if keep(f) {
+			redundant = append(redundant, f)
+			ar.log().Info("mirror: redundant, ::gentoo lists python3_15", "package", f.Package, "slot", f.Slot, "ours", f.Ours, "gentoo", f.Gentoo)
+		}
+	}
+	var guard []string
+	if only == "" {
+		for _, g := range sweep.Guard {
+			guard = append(guard, g.String())
+			ar.log().Warn("mirror: stale guard entry", "line", g.Line, "entry", g.Text, "reason", g.Reason)
+		}
+	}
+	if quiet || len(overtaken)+len(redundant)+len(guard) == 0 {
+		return
+	}
+
+	fmt.Println()
+	if len(overtaken) > 0 {
+		output.Error.Printf(i18n.TCount("%d mirror(s) overtaken by ::gentoo: python3_15 profiles get ::gentoo's version, which lacks python3_15", len(overtaken))+"\n", len(overtaken))
+		for _, f := range overtaken {
+			output.Warning.Printf("  "+i18n.T("%s:%s  ours %s, ::gentoo %s — %s")+"\n", f.Package, f.Slot, f.Ours, f.Gentoo, mirrorDisposition(f, queued))
+		}
+	}
+	if len(redundant) > 0 {
+		output.Info.Printf(i18n.TCount("%d mirror(s) ::gentoo made redundant: it lists python3_15 at or above our version", len(redundant))+"\n", len(redundant))
+		for _, f := range redundant {
+			output.Info.Printf("  "+i18n.T("%s:%s  ours %s, ::gentoo %s — retire the mirror")+"\n", f.Package, f.Slot, f.Ours, f.Gentoo)
+		}
+	}
+	if len(guard) > 0 {
+		output.Warning.Printf(i18n.TCount("%d stale line(s) in the mirror guard block of profiles/package.mask", len(guard))+"\n", len(guard))
+		for _, line := range guard {
+			output.Warning.Println("  " + line)
+		}
+	}
+}
+
+// mirrorDisposition says what the check did about an overtaken mirror.
+func mirrorDisposition(f autoupdate.MirrorFinding, queued map[string]bool) string {
+	switch {
+	case queued[f.Record]:
+		return i18n.T("re-mirror queued from ::gentoo's ebuild")
+	case f.Refused == autoupdate.MirrorNoRecord:
+		return i18n.T("no registry record, so nothing was queued: re-mirror it by hand")
+	case f.Refused != "":
+		return fmt.Sprintf(i18n.T("not queued: the record says %s"), f.Refused)
+	}
+	return i18n.T("not queued by this run: check the record, or upstream's own bump is above ::gentoo")
+}
+
+// lintMirrorGuard prints the stale lines of the mirror guard block for
+// --lint and returns how many there were.
+func lintMirrorGuard(log *slog.Logger, overlayPath string) int {
+	issues, err := mirror.StaleGuard(overlayPath)
+	if err != nil {
+		log.Warn("mirror: the guard block could not be read", "err", err)
+		return 0
+	}
+	for _, g := range issues {
+		output.Error.Println("  " + g.String())
+	}
+	return len(issues)
 }

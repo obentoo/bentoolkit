@@ -268,6 +268,13 @@ const (
 	// FindingMirrorAhead is an overlay version ahead of ::gentoo that still
 	// carries ::gentoo's keywords or the mirror header. It informs only.
 	FindingMirrorAhead
+	// FindingMirrorOvertaken is a slot whose best ebuild lists python3_15 while
+	// ::gentoo carries a higher version there without it: Portage installs
+	// ::gentoo's, so the package needs a re-mirror.
+	FindingMirrorOvertaken
+	// FindingMirrorRedundant is a declared mirror ::gentoo caught up with: it
+	// lists python3_15 at our version or above, so the mirror can be retired.
+	FindingMirrorRedundant
 )
 
 // String returns the finding's stable word, used in a report and in an export.
@@ -283,6 +290,10 @@ func (k FindingKind) String() string {
 		return "stale-declaration"
 	case FindingMirrorAhead:
 		return "mirror-ahead"
+	case FindingMirrorOvertaken:
+		return "mirror-overtaken"
+	case FindingMirrorRedundant:
+		return "mirror-redundant"
 	case FindingUndeclaredDivergence:
 		return "undeclared-divergence"
 	case FindingDeclaredDivergence:

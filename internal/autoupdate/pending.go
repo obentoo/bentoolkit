@@ -84,6 +84,11 @@ type PendingUpdate struct {
 	// the field existed — the applier treats that absence on a record that does
 	// declare requires as "not captured", never as "no requirement".
 	Requires map[string]string `json:"requires,omitempty"`
+	// Remirror marks a python3_15 mirror ::gentoo overtook: NewVersion is
+	// ::gentoo's version, revision included, and the candidate is ::gentoo's
+	// ebuild with our PYTHON_COMPAT and comments re-applied, never our copy
+	// carried forward.
+	Remirror bool `json:"remirror,omitempty"`
 	// Status is the current status of this update
 	Status UpdateStatus `json:"status"`
 	// DetectedAt is when this update was first detected

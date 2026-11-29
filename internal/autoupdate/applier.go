@@ -36,6 +36,7 @@ import (
 	"github.com/obentoo/bentoolkit/internal/common/logging"
 	"github.com/obentoo/bentoolkit/internal/common/secrets"
 	"github.com/obentoo/bentoolkit/internal/common/tui"
+	"github.com/obentoo/bentoolkit/internal/gentoo/mirror"
 )
 
 // fixSandboxRoot is the seam the LLM manifest fixer's private distdir is created
@@ -196,6 +197,13 @@ type ApplyResult struct {
 	// package's metadata/md5-cache entries after the bump. Empty on success,
 	// and when the overlay keeps no md5-cache.
 	MetadataCacheWarning string
+	// Remirrored is set when the bump is a re-mirror: ::gentoo's ebuild with
+	// our python3_15 change re-applied, in place of a mirror ::gentoo overtook.
+	Remirrored bool
+	// MirrorGuard lists, after a published re-mirror, the lines of the
+	// overlay's mirror guard block (profiles/package.mask) that still mask the
+	// re-mirrored SLOT below the new version: the bound has to move by hand.
+	MirrorGuard []mirror.GuardIssue
 	// Obsolete indicates the pending entry no longer corresponds to anything to
 	// apply: the package was removed from the overlay, or the overlay is already
 	// at/beyond the target version. The entry is pruned from pending.json and
@@ -1294,6 +1302,7 @@ func (r *applyRun) preflight() (*ApplyResult, error) {
 	r.update = update
 
 	r.result.OldVersion = update.CurrentVersion
+	r.result.Remirrored = update.Remirror
 
 	if err := r.resolveTarget(); err != nil {
 		return r.fail(err)
@@ -1367,7 +1376,7 @@ func (r *applyRun) resolveTarget() error {
 	// manifest, compile, clean — has to run against the decorated version from
 	// here on. Validation stays on the bare upstream value above; the suffix is
 	// well-formed by construction.
-	r.newVersion = ebuilds.ApplyRevision(newVersion, r.a.configs[r.pkg].Revision)
+	r.newVersion = r.a.candidateVersion(r.pkg, newVersion, r.update)
 	r.result.NewVersion = r.newVersion
 	return nil
 }
@@ -1678,6 +1687,7 @@ func (r *applyRun) promoteRetained(ctx context.Context, reuse stagedReuse) (*App
 
 	r.result.Success = true
 	r.a.noteMirrorConversion(r.pkg, r.result)
+	r.a.noteMirrorGuard(r.pkg, r.result)
 	// Retention's other direction, exactly as on the validating path: the
 	// retained tree is a failure's evidence, and there is no failure here.
 	r.result.StagedPath = ""
@@ -1782,6 +1792,7 @@ func (r *applyRun) gateAndPromote(ctx context.Context) (*ApplyResult, error) {
 
 	result.Success = true
 	a.noteMirrorConversion(pkg, result)
+	a.noteMirrorGuard(pkg, result)
 
 	// Retention, the other direction: the retained tree is a FAILURE's evidence, so the
 	// path is dropped the moment there is no failure to explain. Cleared here and
@@ -1950,6 +1961,14 @@ func (a *Applier) completeApply(ctx context.Context, pkg, newVersion string, res
 		}
 	}
 
+	// A re-mirror's entry is regenerated from nothing: an entry already under
+	// the new name would keep its _md5_ for a byte-identical ebuild and with it
+	// a SRC_URI nobody computed for this file.
+	if result.Remirrored {
+		if err := removeMetadataCacheEntry(a.overlayPath, pkg, newVersion); err != nil {
+			a.logger().Warn("md5-cache: could not drop the entry before regenerating it", "package", pkg, "version", newVersion, "err", err)
+		}
+	}
 	// Last, so it sees the directory as --clean left it: the new version gets
 	// its md5-cache entry and every removed version loses its own.
 	if err := a.regenMetadataCache(ctx, pkg, newVersion); err != nil {
@@ -2048,15 +2067,20 @@ func (a *Applier) writeRepairBundle(pkg string, result *ApplyResult) {
 // the previous version's COMMIT=, with no Manifest entry and no md5-cache — and,
 // because this overlay auto-commits and pushes, published in that state.
 func (a *Applier) prepareInOverlay(pkg, currentVersion, newVersion string, update *PendingUpdate) (candidatePaths, publishedUndo, error) {
-	if err := a.copyEbuild(pkg, currentVersion, newVersion); err != nil {
-		return candidatePaths{}, nil, fmt.Errorf("failed to copy ebuild: %w", err)
+	if update.Remirror {
+		if err := a.publishRemirror(pkg, currentVersion, newVersion); err != nil {
+			return candidatePaths{}, nil, err
+		}
+	} else {
+		if err := a.copyEbuild(pkg, currentVersion, newVersion); err != nil {
+			return candidatePaths{}, nil, fmt.Errorf("failed to copy ebuild: %w", err)
+		}
+		// The rename just happened. This is the moment the ::gentoo copy stops
+		// being consulted, so it is the moment to say so. Advisory only: it never
+		// returns an error and never blocks the bump.
+		a.warnIfGentooDiverges(pkg, currentVersion)
+		a.warnIfFilesNameOldVersion(pkg, currentVersion, newVersion)
 	}
-
-	// The rename just happened. This is the moment the ::gentoo copy stops
-	// being consulted, so it is the moment to say so. Advisory only: it never
-	// returns an error and never blocks the bump.
-	a.warnIfGentooDiverges(pkg, currentVersion)
-	a.warnIfFilesNameOldVersion(pkg, currentVersion, newVersion)
 
 	cand, err := publishedCandidate(a.overlayPath, pkg, newVersion)
 	if err != nil {
@@ -2106,6 +2130,11 @@ func (a *Applier) prepareInStagingTree(pkg, currentVersion, newVersion string, u
 	case err != nil:
 		return candidatePaths{}, fmt.Errorf("failed to read source ebuild %s: %w", srcPath, err)
 	}
+	if update.Remirror {
+		if body, err = a.remirrorBody(pkg, currentVersion, newVersion); err != nil {
+			return candidatePaths{}, err
+		}
+	}
 
 	// The refusal copyEbuild makes, taken here so that a bump which can never be
 	// published does not first spend a manifest run and a build proving itself. It
@@ -2141,9 +2170,12 @@ func (a *Applier) prepareInStagingTree(pkg, currentVersion, newVersion string, u
 	result.StagedEbuild = cand.ebuildPath
 	// The same advisory prepareInOverlay gives, on the path --apply and --check
 	// actually take once a staging root is configured; wired into the overlay
-	// path alone it never reached a real bump.
-	a.warnIfGentooDiverges(pkg, currentVersion)
-	a.warnIfFilesNameOldVersion(pkg, currentVersion, newVersion)
+	// path alone it never reached a real bump. A re-mirror starts from
+	// ::gentoo's copy, so it has nothing to warn about.
+	if !update.Remirror {
+		a.warnIfGentooDiverges(pkg, currentVersion)
+		a.warnIfFilesNameOldVersion(pkg, currentVersion, newVersion)
+	}
 	if err := a.applySubstitutions(cand.ebuildPath, pkg, update); err != nil {
 		return candidatePaths{}, err
 	}
@@ -2169,6 +2201,12 @@ func (a *Applier) prepareInStagingTree(pkg, currentVersion, newVersion string, u
 func (a *Applier) applySubstitutions(ebuildPath, pkg string, update *PendingUpdate) error {
 	if err := checkUpstreamValues(pkg, update); err != nil {
 		return err
+	}
+	// A re-mirror is ::gentoo's ebuild already rebuilt by remirrorBody: no
+	// upstream value was captured for it, and nothing of our old copy's pins
+	// applies to ::gentoo's.
+	if update.Remirror {
+		return nil
 	}
 	// Snapshot packages tracked by commit (track="commit"): point SRC_URI's
 	// commit-hash variable at the correct tarball.

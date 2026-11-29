@@ -9,6 +9,37 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Added
+
+- **python3_15 mirrors that ::gentoo overtakes are detected and re-mirrored.**
+  On 2026-11-28 ::gentoo published dev-debug/gdb-18.1-r3 (ours -r2) and
+  app-editors/vim-9.2.1421 (ours 9.2.1373) without python3_15; Portage picked
+  them and `emerge @world` broke on python3_15 profiles while `autoupdate
+  --check` and `compare` reported both up to date. `--check` now measures each
+  mirror against ::gentoo's best version in the same SLOT and queues a
+  re-mirror at ::gentoo's version: ::gentoo's new ebuild with our
+  `PYTHON_COMPAT` change, header and `BENTOO-DIVERGENCE` tags re-applied,
+  proven by the normal gates. A copy that diverges beyond `PYTHON_COMPAT`,
+  `KEYWORDS` and comments (vim's `USE_RUBY`) is HUMAN, naming ::gentoo's
+  ebuild and the divergence. A mirror ::gentoo made redundant is reported for
+  retirement; held and disabled records are reported, never queued. `compare`
+  marks an overtaken mirror `needs-rebase` with a `mirror-overtaken` finding
+  (`mirror-redundant` for the other case).
+- **Stale mirror guard lines are reported.** `--check` and `--lint` read the
+  `bentoo-mirror-guard` block of `profiles/package.mask` and report a line
+  for a package no longer mirrored (it hides ::gentoo entirely), a bound below
+  our current mirror, or a malformed line; `--lint` fails on them. A published
+  re-mirror names the guard line whose bound must move.
+
+### Fixed
+
+- **`--apply` no longer tells you to rewrite mirror prose that does not
+  exist.** The "this bump is past ::gentoo" warning fired for every bump that
+  left ::gentoo behind, including dev-util/breakpad-2026.07.24 and
+  sys-firmware/edk2-202611, which carry no "Mirrored from ::gentoo" header and
+  no `patched` text. It now names only the header or the `patched` text that
+  says so, and is silent when neither does.
+
 ## [0.49.3] - 2026-11-28
 
 ### Fixed

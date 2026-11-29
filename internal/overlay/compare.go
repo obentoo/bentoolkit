@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/obentoo/bentoolkit/internal/gentoo/mirror"
 	"github.com/obentoo/bentoolkit/internal/gentoo/repo"
 
 	udiff "github.com/aymanbagabas/go-udiff"
@@ -186,6 +187,9 @@ type CompareResult struct {
 	// MirrorAhead lists the overlay versions ahead of ::gentoo still shaped as
 	// ::gentoo mirrors. Read only by EstablishFindings; it decides nothing.
 	MirrorAhead []MirrorAhead
+	// Mirrors are the slots whose best ebuild lists python3_15 and that
+	// ::gentoo overtook (Verdict becomes needs-rebase) or made redundant.
+	Mirrors []mirror.Assessment
 }
 
 // CompareStatus indicates the comparison result
@@ -890,6 +894,7 @@ func EstablishFindings(report *CompareReport) {
 	findings = append(findings, compareFindings(report.Results)...)
 	findings = append(findings, baselineResultsFindings(report.Results)...)
 	findings = append(findings, mirrorAheadFindings(report.Results)...)
+	findings = append(findings, mirrorStateFindings(report.Results)...)
 	report.Findings = findings
 }
 
@@ -950,6 +955,14 @@ func comparePackageWithProvider(ctx context.Context, pkg repo.PackageInfo, prov 
 		result.PatchedReason = div.Reason
 	}
 	result.Verdict = deriveVerdict(result.Status, div, known)
+	// An overtaken mirror is broken for users whatever the version columns or
+	// the registry say: ::gentoo's newer ebuild, without python3_15, is what
+	// Portage installs. Needs-rebase recommends no removal, so the rule that an
+	// unknown package is never called redundant still holds.
+	result.Mirrors = mirrorStates(pkg, prov, opts.OverlayPath, div.Reason)
+	if mirrorOvertaken(result.Mirrors) {
+		result.Verdict = VerdictNeedsRebase
+	}
 
 	return result
 }

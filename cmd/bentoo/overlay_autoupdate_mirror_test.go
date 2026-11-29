@@ -1,0 +1,116 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/obentoo/bentoolkit/internal/autoupdate"
+	"github.com/obentoo/bentoolkit/internal/gentoo/mirror"
+)
+
+func writeMirrorFile(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const mirrorTestRecord = `["dev-debug/gdb"]
+hold = true
+url = "https://sourceware.org/pub/gdb/releases/"
+parser = "regex"
+pattern = 'gdb-([0-9.]+)\.tar\.xz'
+comments = """
+gdb — fixture.
+"""
+# END
+`
+
+// mirrorTestOverlay is an overlay whose gdb mirror ::gentoo overtook, with a
+// guard block holding one stale line, and the ::gentoo tree beside it.
+func mirrorTestOverlay(t *testing.T) (overlay, gentoo string) {
+	t.Helper()
+	root := t.TempDir()
+	overlay, gentoo = filepath.Join(root, "overlay"), filepath.Join(root, "gentoo")
+	body := "EAPI=8\nPYTHON_COMPAT=( python3_{11..14} )\nSLOT=\"0\"\nKEYWORDS=\"~amd64\"\n"
+	writeMirrorFile(t, filepath.Join(overlay, "dev-debug", "gdb", "gdb-18.1-r2.ebuild"),
+		"# Mirrored from ::gentoo only to add python3_15.\n"+strings.Replace(body, "{11..14}", "{11..15}", 1))
+	writeMirrorFile(t, filepath.Join(gentoo, "dev-debug", "gdb", "gdb-18.1-r3.ebuild"), body)
+	writeMirrorFile(t, filepath.Join(overlay, ".autoupdate", "packages.toml"), mirrorTestRecord)
+	writeMirrorFile(t, filepath.Join(overlay, "profiles", "package.mask"),
+		mirror.GuardBegin+"\n>dev-debug/gdb-18.1-r2:0::gentoo\n>dev-python/gone-1.0:0::gentoo\n"+mirror.GuardEnd+"\n")
+	return overlay, gentoo
+}
+
+// TestRunLint_StaleMirrorGuardFails: a registry with no issue still fails the
+// lint on a stale guard line, and the line is named.
+func TestRunLint_StaleMirrorGuardFails(t *testing.T) {
+	overlay, _ := mirrorTestOverlay(t)
+	var code int
+	out := captureStdout(t, func() {
+		code = exitCodeFor(testAutoupdateRun(testAutoupdateOptions()).runLint(overlay))
+	})
+	if code != 1 || !strings.Contains(out, "profiles/package.mask:3: mirror-guard: >dev-python/gone-1.0:0::gentoo") {
+		t.Errorf("exit %d, output:\n%s", code, out)
+	}
+	if strings.Contains(out, "gdb-18.1-r2:0::gentoo") {
+		t.Errorf("a guard line that still guards our mirror was reported:\n%s", out)
+	}
+}
+
+// TestReportMirrors_PrintsOvertakenHeldAndGuard: the footer of a check names
+// the overtaken mirror, why it was not queued (its hold), and the stale guard.
+func TestReportMirrors_PrintsOvertakenHeldAndGuard(t *testing.T) {
+	overlay, gentoo := mirrorTestOverlay(t)
+	t.Setenv("BENTOO_GENTOO_REPO", gentoo)
+	out := captureStdout(t, func() {
+		testAutoupdateRun(testAutoupdateOptions()).reportMirrors(overlay, nil, "")
+	})
+	for _, want := range []string{"1 mirror(s) overtaken by ::gentoo", "dev-debug/gdb:0  ours 18.1-r2, ::gentoo 18.1-r3", "hold = true", "1 stale line(s)", "dev-python/gone"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	scoped := captureStdout(t, func() {
+		testAutoupdateRun(testAutoupdateOptions()).reportMirrors(overlay, nil, "dev-libs/other")
+	})
+	if strings.TrimSpace(scoped) != "" {
+		t.Errorf("a single-package check of another package printed:\n%s", scoped)
+	}
+}
+
+func TestMirrorDisposition(t *testing.T) {
+	f := autoupdate.MirrorFinding{Record: "a/b"}
+	for want, c := range map[string]struct {
+		refused string
+		queued  bool
+	}{
+		"re-mirror queued":   {queued: true},
+		"no registry record": {refused: autoupdate.MirrorNoRecord},
+		"enabled = false":    {refused: "enabled = false"},
+		"not queued by this": {},
+	} {
+		f.Refused = c.refused
+		if got := mirrorDisposition(f, map[string]bool{"a/b": c.queued}); !strings.Contains(got, want) {
+			t.Errorf("disposition %q, want it to say %q", got, want)
+		}
+	}
+}
+
+// TestDisplayMirrorConversion_GuardLine: the apply summary of a re-mirror
+// names the guard line to move.
+func TestDisplayMirrorConversion_GuardLine(t *testing.T) {
+	result := &autoupdate.ApplyResult{MirrorGuard: []mirror.GuardIssue{{Line: 4, Text: ">dev-debug/gdb-18.1-r2:0::gentoo", Reason: "the bound 18.1-r2 is below our mirror"}}}
+	out := captureStdout(t, func() { displayMirrorConversion(result) })
+	if !strings.Contains(out, "move the guard line") || !strings.Contains(out, "profiles/package.mask:4") {
+		t.Errorf("output:\n%s", out)
+	}
+	if strings.Contains(out, "same-version mirror") {
+		t.Errorf("a re-mirror without a conversion warned about prose:\n%s", out)
+	}
+}

@@ -4,7 +4,7 @@ package overlay
 // R1.1 (the block is a mask every reader honours).
 //
 // Data-contract check between the block's writer (cooldown.Save) and the
-// compare reader (readPackageMask), which design.md says "must keep parsing
+// compare reader (mirror.ReadPackageMask), which design.md says "must keep parsing
 // the file with the block inside it": the atoms Save writes are read back as
 // `=` masks of exactly their package and version.
 //
@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate/cooldown"
+	"github.com/obentoo/bentoolkit/internal/gentoo/mirror"
 )
 
 func TestCooldownContract_TheCompareReaderSeesBlockAtomsAsMasks(t *testing.T) {
@@ -49,11 +50,11 @@ func TestCooldownContract_TheCompareReaderSeesBlockAtomsAsMasks(t *testing.T) {
 	}
 
 	versions := map[string]bool{}
-	for _, m := range readPackageMask(mask, "sys-apps/foo") {
-		if m.op != "=" {
-			t.Errorf("a mask for sys-apps/foo was read with op %q, want =", m.op)
+	for _, m := range mirror.ReadPackageMask(mask, "sys-apps/foo") {
+		if m.Op != "=" {
+			t.Errorf("a mask for sys-apps/foo was read with op %q, want =", m.Op)
 		}
-		versions[m.version] = true
+		versions[m.Version] = true
 	}
 	if !versions["1.2.3-r1"] {
 		t.Errorf("readPackageMask does not see the block's =sys-apps/foo-1.2.3-r1: %v", versions)

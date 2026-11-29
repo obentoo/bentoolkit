@@ -12,6 +12,7 @@ import (
 	"github.com/obentoo/bentoolkit/internal/autoupdate/ebuilds"
 	"github.com/obentoo/bentoolkit/internal/common/fileutil"
 	"github.com/obentoo/bentoolkit/internal/gentoo/keywords"
+	"github.com/obentoo/bentoolkit/internal/gentoo/mirror"
 )
 
 // revisionSuffixRe is a Gentoo -rN revision at the end of a version. A bump
@@ -147,6 +148,12 @@ func (a *Applier) convertMirrorBump(ebuildPath, pkg string, update *PendingUpdat
 
 // MirrorConversion describes a published bump that left ::gentoo behind.
 type MirrorConversion struct {
+	// HeaderDescribesMirror is true when the published ebuild still carries
+	// the "# Mirrored from ::gentoo" header, and PatchedDescribesMirror when
+	// the registry's `patched` text still says so: the prose to rewrite. Both
+	// false means there is no such prose, so nothing to warn about.
+	HeaderDescribesMirror  bool
+	PatchedDescribesMirror bool
 	// KeywordsNotRewritten is true when the ebuild's KEYWORDS is not a
 	// single-line literal, so it was left as it was and still needs the
 	// overlay baseline by hand.
@@ -177,8 +184,22 @@ func (a *Applier) noteMirrorConversion(pkg string, result *ApplyResult) {
 		// The bump is published either way; only the "KEYWORDS not rewritten"
 		// note is lost, so this degrades the summary rather than the apply.
 		a.logger().Debug("mirror conversion: published ebuild unreadable", "package", pkg, "path", path, "err", err)
-	} else if _, singleLine, present := keywords.Read(body); present && !singleLine {
-		conv.KeywordsNotRewritten = true
+	} else {
+		if _, singleLine, present := keywords.Read(body); present && !singleLine {
+			conv.KeywordsNotRewritten = true
+		}
+		conv.HeaderDescribesMirror = commentMentions(body, mirror.MirroredMarker)
 	}
+	conv.PatchedDescribesMirror = strings.Contains(a.configs[pkg].Patched, mirror.MirroredMarker)
 	result.MirrorConversion = conv
+}
+
+// commentMentions reports whether a comment line of body contains phrase.
+func commentMentions(body []byte, phrase string) bool {
+	for line := range strings.Lines(string(body)) {
+		if t := strings.TrimSpace(line); strings.HasPrefix(t, "#") && strings.Contains(t, phrase) {
+			return true
+		}
+	}
+	return false
 }

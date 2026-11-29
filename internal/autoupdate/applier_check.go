@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/obentoo/bentoolkit/internal/autoupdate/ebuilds"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/parse"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/validate"
 	"github.com/obentoo/bentoolkit/internal/common/ebuild"
@@ -85,7 +84,7 @@ func (a *Applier) Validate(ctx context.Context, pkg string, ceiling validate.Dep
 		res.Gates[0].Declined = validate.DeclineHost
 		return res
 	}
-	newVersion = ebuilds.ApplyRevision(newVersion, a.configs[pkg].Revision)
+	newVersion = a.candidateVersion(pkg, newVersion, update)
 
 	currentVersion, err := a.resolveCurrentVersion(pkg)
 	if err != nil {
@@ -116,6 +115,10 @@ func (a *Applier) Validate(ctx context.Context, pkg string, ceiling validate.Dep
 	}
 
 	inputs, err := a.stagedInputsFor(pkg, currentVersion, update)
+	if errors.Is(err, ErrRemirrorRefused) {
+		// The candidate itself is what cannot be built: a person re-derives it.
+		return candidateDeclined(pkg, newVersion, depth, err)
+	}
 	if err != nil {
 		return checkSkipped(pkg, newVersion, fmt.Sprintf("the inputs of %s-%s could not be digested: %v", pkg, newVersion, err))
 	}
@@ -173,19 +176,7 @@ func (a *Applier) Validate(ctx context.Context, pkg string, ceiling validate.Dep
 		// cause nobody recorded; and at a depth that covers no build gate the
 		// ladder is empty and that gate is the entire list. It is the same fault
 		// either way: nothing read this candidate.
-		return validate.EbuildResult{
-			Package:        pkg,
-			Version:        newVersion,
-			Depth:          validate.DepthNone.String(),
-			DepthRequested: depth.Depth.String(),
-			DepthReason:    depth.Reason,
-			Gates: append([]validate.GateResult{{
-				Gate:     validate.GateOptions,
-				Outcome:  validate.OutcomeSkipped,
-				Reason:   fmt.Sprintf("the staged tree of %s-%s could not be prepared, so no gate ever read this candidate: %v", pkg, newVersion, err),
-				Declined: validate.DeclineCandidate,
-			}}, candidateDeclinedGates(depth.Depth, fmt.Sprintf("the staged tree of %s-%s could not be prepared: %v", pkg, newVersion, err))...),
-		}
+		return candidateDeclined(pkg, newVersion, depth, err)
 	}
 
 	// On the same terms as an apply: whatever the gates below say, it is
@@ -399,4 +390,23 @@ func (a *Applier) fetchGates(ctx context.Context, cand candidatePaths, pkg, vers
 		gates = append(gates, res)
 	}
 	return gates
+}
+
+// candidateDeclined is the answer for a candidate no staged tree could be
+// prepared for: one SKIPPED gate per gate the depth covers, all declined over
+// the candidate, so the bump is HUMAN and the reason says why.
+func candidateDeclined(pkg, newVersion string, depth validate.DepthDecision, err error) validate.EbuildResult {
+	return validate.EbuildResult{
+		Package:        pkg,
+		Version:        newVersion,
+		Depth:          validate.DepthNone.String(),
+		DepthRequested: depth.Depth.String(),
+		DepthReason:    depth.Reason,
+		Gates: append([]validate.GateResult{{
+			Gate:     validate.GateOptions,
+			Outcome:  validate.OutcomeSkipped,
+			Reason:   fmt.Sprintf("the staged tree of %s-%s could not be prepared, so no gate ever read this candidate: %v", pkg, newVersion, err),
+			Declined: validate.DeclineCandidate,
+		}}, candidateDeclinedGates(depth.Depth, fmt.Sprintf("the staged tree of %s-%s could not be prepared: %v", pkg, newVersion, err))...),
+	}
 }
