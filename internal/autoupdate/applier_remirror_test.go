@@ -261,6 +261,9 @@ func TestSweepMirrors(t *testing.T) {
 	w.write(t, w.gentoo, gdbPkg, "18.1-r3", remirrorGentoo("0", "y"))
 	w.write(t, w.overlay, "dev-debug/rr", "5.10.0", remirrorOurs(remirrorGentoo("0", "x")))
 	w.write(t, w.gentoo, "dev-debug/rr", "5.10.0", strings.Replace(remirrorGentoo("0", "x"), "{11..14}", "{11..15}", 1))
+	// zen is rr's real shape: python3_15 in ::gentoo, an initd only ours has.
+	w.write(t, w.overlay, "dev-debug/zen", "5.10.0", strings.Replace(remirrorOurs(remirrorGentoo("0", "x")), "\tdefault\n", "\tdefault\n\tnewinitd \"${FILESDIR}\"/zen.initd zen\n", 1))
+	w.write(t, w.gentoo, "dev-debug/zen", "5.10.0", strings.Replace(remirrorGentoo("0", "x"), "{11..14}", "{11..15}", 1))
 	mask := filepath.Join(w.overlay, "profiles", "package.mask")
 	if err := os.MkdirAll(filepath.Dir(mask), 0o755); err != nil {
 		t.Fatal(err)
@@ -280,6 +283,9 @@ func TestSweepMirrors(t *testing.T) {
 	}
 	if len(sweep.Redundant) != 1 || sweep.Redundant[0].Record != "dev-debug/rr:0" || sweep.Redundant[0].Refused != "" {
 		t.Errorf("redundant = %+v", sweep.Redundant)
+	}
+	if len(sweep.Kept) != 1 || sweep.Kept[0].Package != "dev-debug/zen" || !strings.Contains(sweep.Kept[0].Kept, "newinitd") {
+		t.Errorf("kept = %+v, want dev-debug/zen kept for its initd", sweep.Kept)
 	}
 	if len(sweep.Guard) != 1 || sweep.Guard[0].Line != 2 {
 		t.Errorf("guard = %+v", sweep.Guard)

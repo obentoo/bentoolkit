@@ -25,8 +25,14 @@ const (
 	// profile loses the package.
 	StateOvertaken
 	// StateRedundant means ::gentoo already lists python3_15 at our version
-	// or above: the mirror can be retired.
+	// or above and our ebuild carries nothing else of its own: the mirror can
+	// be retired.
 	StateRedundant
+	// StateKept means ::gentoo already lists python3_15 at our version or
+	// above, but our ebuild or the files/ it uses still diverge from
+	// ::gentoo's (Assessment.Kept): the mirror stays, and only its header and
+	// tags are stale.
+	StateKept
 )
 
 // String is the state's word in logs and reports.
@@ -36,6 +42,8 @@ func (s State) String() string {
 		return "overtaken"
 	case StateRedundant:
 		return "redundant"
+	case StateKept:
+		return "kept"
 	case StateCurrent:
 		return "current"
 	}
@@ -60,6 +68,9 @@ type Assessment struct {
 	// text calls it a ::gentoo mirror.
 	Declared bool
 	State    State
+	// Kept is, for StateKept, what our copy carries that ::gentoo's does not,
+	// in one English phrase.
+	Kept string
 }
 
 // Detail is the assessment in one English sentence, for logs and reports.
@@ -71,6 +82,9 @@ func (a Assessment) Detail() string {
 	case StateRedundant:
 		return fmt.Sprintf("redundant: ::gentoo's %s-%s (SLOT %s) already lists %s at or above our mirror %s, so the mirror can be retired",
 			a.Package, a.Gentoo, a.Slot, Target, a.Ours)
+	case StateKept:
+		return fmt.Sprintf("kept: %s now in ::gentoo (%s-%s, SLOT %s, at or above our %s); the mirror is kept for: %s; update its header and BENTOO-DIVERGENCE tags",
+			Target, a.Package, a.Gentoo, a.Slot, a.Ours, a.Kept)
 	case StateCurrent:
 	}
 	return fmt.Sprintf("current: our mirror %s-%s (SLOT %s) is ahead of ::gentoo's %s", a.Package, a.Ours, a.Slot, a.Gentoo)
@@ -128,7 +142,13 @@ func best(vs []version) version {
 //
 // Overtaken needs no declaration: whatever our copy says about itself, a
 // higher ::gentoo version without python3_15 is what Portage installs.
-// Redundant does, since only a declared mirror has nothing of its own to lose.
+// Redundant does, since only a declared mirror has nothing of its own to lose,
+// and so does the content: a declared mirror whose ebuild differs from
+// ::gentoo's beyond PYTHON_COMPAT, KEYWORDS and comments (Divergence: against
+// ::gentoo's same version when it has one, else against all its ebuilds), or
+// whose files/ entries the ebuild uses are not ::gentoo's bytes
+// (FilesDiverging), is StateKept, never redundant. dev-debug/rr-5.10.0 adds an
+// OpenRC initd ::gentoo's lacks; retiring it would drop the service.
 //
 // It claims nothing without evidence: a slot it cannot resolve on either side,
 // a ::gentoo version without an amd64 keyword or masked by ::gentoo's
@@ -185,11 +205,49 @@ func Assess(overlay, gentoo, category, pn, patched string) ([]Assessment, error)
 		case cmp > 0 && !a.GentooLists:
 			a.State = StateOvertaken
 		case cmp >= 0 && a.GentooLists && a.Declared:
+			if a.Kept, err = kept(overlay, gentoo, category, pn, top, theirs); err != nil {
+				return nil, err
+			}
 			a.State = StateRedundant
+			if a.Kept != "" {
+				a.State = StateKept
+			}
 		}
 		out = append(out, a)
 	}
 	return out, nil
+}
+
+// kept is what our top version carries that ::gentoo's ebuilds and files/ do
+// not, "" when nothing: the divergence line, then each files/ entry.
+func kept(overlay, gentoo, category, pn string, top version, theirs []version) (string, error) {
+	var parts []string
+	var base []byte
+	for _, v := range theirs {
+		if v.pvr == top.pvr {
+			base = []byte(v.body)
+		}
+	}
+	others, err := EbuildBodies(filepath.Join(gentoo, category, pn))
+	if err != nil {
+		return "", err
+	}
+	if line := Divergence([]byte(top.body), base, others); line != "" {
+		if base != nil {
+			parts = append(parts, fmt.Sprintf("the ebuild differs from ::gentoo's %s at %q", top.pvr, line))
+		} else {
+			parts = append(parts, fmt.Sprintf("the ebuild has a line no ::gentoo ebuild has: %q", line))
+		}
+	}
+	files, err := FilesDiverging([]byte(top.body), pn, top.pvr,
+		filepath.Join(overlay, category, pn, "files"), filepath.Join(gentoo, category, pn, "files"))
+	if err != nil {
+		return "", err
+	}
+	for _, f := range files {
+		parts = append(parts, "files/"+f)
+	}
+	return strings.Join(parts, "; "), nil
 }
 
 // SlotOf returns the main SLOT of tree/category/pn/pn-pvr.ebuild.

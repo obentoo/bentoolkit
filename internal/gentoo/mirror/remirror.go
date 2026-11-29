@@ -3,6 +3,8 @@ package mirror
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -52,11 +54,12 @@ func Remirror(in Input) ([]byte, error) {
 	ref := theirs
 	if in.Base != nil {
 		ref = string(in.Base)
-		if first, differs := firstDifference(comparable(ours), comparable(ref)); differs {
-			return nil, refuse(in, "%s differs from ::gentoo's %s beyond PYTHON_COMPAT, KEYWORDS and comments (first difference: %q)", in.OursPath, in.BasePath, first)
+	}
+	if line := Divergence(in.Ours, in.Base, append(slices.Clone(in.Others), in.Theirs)); line != "" {
+		if in.Base != nil {
+			return nil, refuse(in, "%s differs from ::gentoo's %s beyond PYTHON_COMPAT, KEYWORDS and comments (first difference: %q)", in.OursPath, in.BasePath, line)
 		}
-	} else if extra := undeclaredLines(ours, append(slices.Clone(in.Others), in.Theirs)); extra != "" {
-		return nil, refuse(in, "::gentoo no longer carries our version, and %s has a line no ::gentoo ebuild of the package has (%q)", in.OursPath, extra)
+		return nil, refuse(in, "::gentoo no longer carries our version, and %s has a line no ::gentoo ebuild of the package has (%q)", in.OursPath, line)
 	}
 
 	added, err := addedTargets(in, ours, ref, theirs)
@@ -75,6 +78,42 @@ func Remirror(in Input) ([]byte, error) {
 		return nil, refuse(in, "the rebuilt ebuild would differ from ::gentoo's beyond PYTHON_COMPAT and comments")
 	}
 	return []byte(out), nil
+}
+
+// Divergence is the first line by which our ebuild departs from ::gentoo
+// beyond PYTHON_COMPAT, KEYWORDS and comments, "" when it does not. With base,
+// ::gentoo's copy of our exact version, any line that differs at the same
+// position counts, either side's; without it, a line of ours that none of
+// others (every ::gentoo ebuild of the package) has. It is the content half of
+// Remirror's refusal, and what keeps Assess from calling a mirror redundant
+// that carries something of its own.
+func Divergence(ours, base []byte, others [][]byte) string {
+	if base != nil {
+		line, _ := firstDifference(comparable(string(ours)), comparable(string(base)))
+		return line
+	}
+	return undeclaredLines(string(ours), others)
+}
+
+// EbuildBodies reads every ebuild of a package directory, the Others of
+// Divergence and Input.
+func EbuildBodies(dir string) ([][]byte, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("listing ::gentoo's %s: %w", dir, err)
+	}
+	var out [][]byte
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".ebuild") {
+			continue
+		}
+		body, err := os.ReadFile(filepath.Join(dir, e.Name())) //nolint:gosec // G304: an entry of the ::gentoo package directory just listed
+		if err != nil {
+			return nil, fmt.Errorf("reading ::gentoo's %s: %w", filepath.Join(dir, e.Name()), err)
+		}
+		out = append(out, body)
+	}
+	return out, nil
 }
 
 // addedTargets is what our PYTHON_COMPAT adds to ref's and theirs lacks.

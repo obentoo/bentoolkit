@@ -22,9 +22,14 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   proven by the normal gates. A copy that diverges beyond `PYTHON_COMPAT`,
   `KEYWORDS` and comments (vim's `USE_RUBY`) is HUMAN, naming ::gentoo's
   ebuild and the divergence. A mirror ::gentoo made redundant is reported for
-  retirement; held and disabled records are reported, never queued. `compare`
-  marks an overtaken mirror `needs-rebase` with a `mirror-overtaken` finding
-  (`mirror-redundant` for the other case).
+  retirement only when ours carries nothing else: one whose ebuild or the
+  `files/` it uses still differ from ::gentoo's beyond `PYTHON_COMPAT`,
+  `KEYWORDS` and comments is reported as "python3_15 now in ::gentoo; the
+  mirror is kept for: ..." instead (dev-debug/rr-5.10.0, whose OpenRC initd
+  ::gentoo lacks, was first offered for retirement). Held and disabled records
+  are reported, never queued. `compare` marks an overtaken mirror
+  `needs-rebase` with a `mirror-overtaken` finding (`mirror-redundant` and
+  `mirror-kept`, never a removal, for the other cases).
 - **Stale mirror guard lines are reported.** `--check` and `--lint` read the
   `bentoo-mirror-guard` block of `profiles/package.mask` and report a line
   for a package no longer mirrored (it hides ::gentoo entirely), a bound below

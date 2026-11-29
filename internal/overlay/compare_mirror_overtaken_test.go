@@ -23,6 +23,10 @@ func TestCompare_MirrorOvertakenNeedsRebase(t *testing.T) {
 	writeVerifyEbuild(t, gentoo, "dev-debug", "gdb", "18.1-r3", gentooBody("0"))
 	writeVerifyEbuild(t, overlay, "dev-debug", "rr", "5.10.0", ours("0"))
 	writeVerifyEbuild(t, gentoo, "dev-debug", "rr", "5.10.0", ours("0"))
+	// initd is dev-debug/rr's real shape: python3_15 is in ::gentoo now, but
+	// ours installs an OpenRC service ::gentoo's does not.
+	writeVerifyEbuild(t, overlay, "dev-debug", "initd", "5.10.0", ours("0")+"newinitd \"${FILESDIR}\"/zen.initd zen\n")
+	writeVerifyEbuild(t, gentoo, "dev-debug", "initd", "5.10.0", ours("0"))
 	writeVerifyEbuild(t, overlay, "dev-libs", "slotted", "1.5", ours("1"))
 	writeVerifyEbuild(t, gentoo, "dev-libs", "slotted", "1.5", gentooBody("1"))
 	writeVerifyEbuild(t, gentoo, "dev-libs", "slotted", "2.0", gentooBody("2"))
@@ -30,6 +34,7 @@ func TestCompare_MirrorOvertakenNeedsRebase(t *testing.T) {
 	prov := &localRootedFakeProvider{root: gentoo, versions: map[string][]string{
 		"dev-debug/gdb":    {"18.1-r3"},
 		"dev-debug/rr":     {"5.10.0"},
+		"dev-debug/initd":  {"5.10.0"},
 		"dev-libs/slotted": {"1.5", "2.0"},
 	}}
 	for _, tc := range []struct {
@@ -39,6 +44,7 @@ func TestCompare_MirrorOvertakenNeedsRebase(t *testing.T) {
 	}{
 		{repo.PackageInfo{Category: "dev-debug", Package: "gdb", LatestVersion: "18.1-r2"}, VerdictNeedsRebase, FindingMirrorOvertaken},
 		{repo.PackageInfo{Category: "dev-debug", Package: "rr", LatestVersion: "5.10.0"}, VerdictUnknown, FindingMirrorRedundant},
+		{repo.PackageInfo{Category: "dev-debug", Package: "initd", LatestVersion: "5.10.0"}, VerdictUnknown, FindingMirrorKept},
 		{repo.PackageInfo{Category: "dev-libs", Package: "slotted", LatestVersion: "1.5"}, VerdictUnknown, 0},
 	} {
 		got, findings := verifyRun(t, overlay, prov, tc.pkg, nil)
@@ -47,10 +53,13 @@ func TestCompare_MirrorOvertakenNeedsRebase(t *testing.T) {
 		}
 		var kinds []FindingKind
 		for _, f := range findings {
-			if f.Kind == FindingMirrorOvertaken || f.Kind == FindingMirrorRedundant {
+			if f.Kind == FindingMirrorOvertaken || f.Kind == FindingMirrorRedundant || f.Kind == FindingMirrorKept {
 				kinds = append(kinds, f.Kind)
 				if !strings.Contains(f.Detail, f.Upstream) || f.Atom != tc.pkg.Category+"/"+tc.pkg.Package {
 					t.Errorf("%s: finding %+v does not name ::gentoo's version", tc.pkg.Package, f)
+				}
+				if f.Kind == FindingMirrorKept && (strings.Contains(f.Detail, "retire") || !strings.Contains(f.Detail, "newinitd")) {
+					t.Errorf("%s: kept finding %q must name the divergence and never recommend removal", tc.pkg.Package, f.Detail)
 				}
 			}
 		}
@@ -61,7 +70,7 @@ func TestCompare_MirrorOvertakenNeedsRebase(t *testing.T) {
 			t.Errorf("%s: mirror findings %v, want one %v", tc.pkg.Package, kinds, tc.kind)
 		}
 	}
-	if FindingMirrorOvertaken.String() != "mirror-overtaken" || FindingMirrorRedundant.String() != "mirror-redundant" {
+	if FindingMirrorOvertaken.String() != "mirror-overtaken" || FindingMirrorRedundant.String() != "mirror-redundant" || FindingMirrorKept.String() != "mirror-kept" {
 		t.Error("finding words changed")
 	}
 }

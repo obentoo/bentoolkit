@@ -813,8 +813,16 @@ KEYWORDS):
   back). A record with `hold = true` or `enabled = false` is not queued; the
   report still lists it and says why.
 - **redundant** — a declared mirror (header or `patched` text) whose ::gentoo
-  version lists `python3_15` at ours or above: retire the mirror. Nothing is
-  queued.
+  version lists `python3_15` at ours or above, and whose ebuild does not
+  diverge from ::gentoo's beyond `PYTHON_COMPAT`, `KEYWORDS` and comments:
+  retire the mirror. Nothing is queued. The divergence is read like a
+  re-mirror's refusal — against ::gentoo's copy of our exact version when it
+  has one, else as a line of ours no ::gentoo ebuild of the package has — and
+  every `files/` entry our ebuild uses must be byte-identical in ::gentoo's.
+- **kept** — the same, except ours still diverges (dev-debug/rr-5.10.0 installs
+  an OpenRC initd ::gentoo's lacks). The mirror stays; the report says
+  `python3_15 now in ::gentoo; the mirror is kept for: <divergence>` so its
+  header and `BENTOO-DIVERGENCE` tags can be updated. Nothing is queued.
 
 The candidate of a re-mirror is **::gentoo's new ebuild**, never our copy
 carried forward: its `PYTHON_COMPAT` widened with what ours adds, and our
@@ -830,8 +838,8 @@ package. It is also refused when ::gentoo's ebuild uses a `files/` entry ours
 lacks or holds with other bytes. The new version's md5-cache entry is deleted
 and regenerated, never renamed.
 
-After the check's report, a sweep of the whole overlay lists every overtaken
-and redundant mirror, with what the check did about each, and the stale lines
+After the check's report, a sweep of the whole overlay lists every overtaken,
+redundant and kept mirror, with what the check did about each, and the stale lines
 of the mirror guard block (see [`--lint`](overlay.md)). A published re-mirror
 does not edit the guard; the apply summary names the line whose bound must
 move:

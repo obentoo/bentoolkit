@@ -53,7 +53,8 @@ func (ar *autoupdateRun) noteUnknownGentooTree(result *autoupdate.ApplyResult) {
 
 // reportMirrors prints, after a check's report, the python3_15 mirrors
 // ::gentoo overtook (Portage installs ::gentoo's version without python3_15)
-// or made redundant, and the stale lines of the mirror guard block. only
+// or made redundant, the ones whose python3_15 ::gentoo now lists but that
+// are kept for a divergence of their own, and the stale lines of the mirror guard block. only
 // narrows it to one registry key's package, "" reports the whole overlay.
 // Every finding is also a structured log record. It is best-effort: a sweep
 // that fails is logged and the check's exit code is not touched.
@@ -72,7 +73,7 @@ func (ar *autoupdateRun) reportMirrors(overlayPath string, checked []autoupdate.
 	atom, _ := ebuilds.SplitPkgSlot(only)
 	keep := func(f autoupdate.MirrorFinding) bool { return only == "" || f.Package == atom }
 
-	var overtaken, redundant []autoupdate.MirrorFinding
+	var overtaken, redundant, kept []autoupdate.MirrorFinding
 	for _, f := range sweep.Overtaken {
 		if keep(f) {
 			overtaken = append(overtaken, f)
@@ -86,6 +87,13 @@ func (ar *autoupdateRun) reportMirrors(overlayPath string, checked []autoupdate.
 			ar.log().Info("mirror: redundant, ::gentoo lists python3_15", "package", f.Package, "slot", f.Slot, "ours", f.Ours, "gentoo", f.Gentoo)
 		}
 	}
+	for _, f := range sweep.Kept {
+		if keep(f) {
+			kept = append(kept, f)
+			ar.log().Info("mirror: ::gentoo lists python3_15, mirror kept for its divergence", "package", f.Package, "slot", f.Slot,
+				"ours", f.Ours, "gentoo", f.Gentoo, "kept_for", f.Kept)
+		}
+	}
 	var guard []string
 	if only == "" {
 		for _, g := range sweep.Guard {
@@ -93,10 +101,14 @@ func (ar *autoupdateRun) reportMirrors(overlayPath string, checked []autoupdate.
 			ar.log().Warn("mirror: stale guard entry", "line", g.Line, "entry", g.Text, "reason", g.Reason)
 		}
 	}
-	if quiet || len(overtaken)+len(redundant)+len(guard) == 0 {
+	if quiet || len(overtaken)+len(redundant)+len(kept)+len(guard) == 0 {
 		return
 	}
+	printMirrorReport(overtaken, redundant, kept, guard, queued)
+}
 
+// printMirrorReport is reportMirrors' footer: one block per non-empty list.
+func printMirrorReport(overtaken, redundant, kept []autoupdate.MirrorFinding, guard []string, queued map[string]bool) {
 	fmt.Println()
 	if len(overtaken) > 0 {
 		output.Error.Printf(i18n.TCount("%d mirror(s) overtaken by ::gentoo: python3_15 profiles get ::gentoo's version, which lacks python3_15", len(overtaken))+"\n", len(overtaken))
@@ -108,6 +120,12 @@ func (ar *autoupdateRun) reportMirrors(overlayPath string, checked []autoupdate.
 		output.Info.Printf(i18n.TCount("%d mirror(s) ::gentoo made redundant: it lists python3_15 at or above our version", len(redundant))+"\n", len(redundant))
 		for _, f := range redundant {
 			output.Info.Printf("  "+i18n.T("%s:%s  ours %s, ::gentoo %s — retire the mirror")+"\n", f.Package, f.Slot, f.Ours, f.Gentoo)
+		}
+	}
+	if len(kept) > 0 {
+		output.Info.Printf(i18n.TCount("%d mirror(s) kept although ::gentoo lists python3_15: they diverge from ::gentoo otherwise, so update their header and BENTOO-DIVERGENCE tags instead of retiring them", len(kept))+"\n", len(kept))
+		for _, f := range kept {
+			output.Info.Printf("  "+i18n.T("%s:%s  ours %s, ::gentoo %s — python3_15 now in ::gentoo; the mirror is kept for: %s")+"\n", f.Package, f.Slot, f.Ours, f.Gentoo, f.Kept)
 		}
 	}
 	if len(guard) > 0 {

@@ -59,7 +59,7 @@ func (a *Applier) remirrorBody(pkg, currentVersion, newVersion string) ([]byte, 
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("reading ::gentoo's %s to compare our mirror with it: %w", basePath, err)
 	}
-	if in.Others, err = gentooEbuildBodies(gentooDir); err != nil {
+	if in.Others, err = mirror.EbuildBodies(gentooDir); err != nil {
 		return nil, err
 	}
 	body, err := mirror.Remirror(in)
@@ -76,26 +76,6 @@ func (a *Applier) remirrorBody(pkg, currentVersion, newVersion string) ([]byte, 
 			ErrRemirrorRefused, pkg, theirsPath, strings.Join(needed, ", files/"), filepath.Join(gentooDir, "files"))
 	}
 	return body, nil
-}
-
-// gentooEbuildBodies reads every ebuild of a ::gentoo package directory.
-func gentooEbuildBodies(dir string) ([][]byte, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, fmt.Errorf("listing ::gentoo's %s: %w", dir, err)
-	}
-	var out [][]byte
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".ebuild") {
-			continue
-		}
-		body, err := os.ReadFile(filepath.Join(dir, e.Name())) //nolint:gosec // G304: an entry of the ::gentoo package directory just listed
-		if err != nil {
-			return nil, fmt.Errorf("reading ::gentoo's %s: %w", filepath.Join(dir, e.Name()), err)
-		}
-		out = append(out, body)
-	}
-	return out, nil
 }
 
 // publishRemirror writes the re-mirror candidate into the published overlay,

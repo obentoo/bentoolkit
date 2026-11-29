@@ -275,6 +275,10 @@ const (
 	// FindingMirrorRedundant is a declared mirror ::gentoo caught up with: it
 	// lists python3_15 at our version or above, so the mirror can be retired.
 	FindingMirrorRedundant
+	// FindingMirrorKept is a declared mirror whose python3_15 ::gentoo now
+	// lists, but whose ebuild or files/ still diverge from ::gentoo's: the
+	// mirror stays, its header and tags are stale. Never a removal.
+	FindingMirrorKept
 )
 
 // String returns the finding's stable word, used in a report and in an export.
@@ -294,6 +298,8 @@ func (k FindingKind) String() string {
 		return "mirror-overtaken"
 	case FindingMirrorRedundant:
 		return "mirror-redundant"
+	case FindingMirrorKept:
+		return "mirror-kept"
 	case FindingUndeclaredDivergence:
 		return "undeclared-divergence"
 	case FindingDeclaredDivergence:

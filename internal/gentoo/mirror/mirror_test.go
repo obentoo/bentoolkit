@@ -94,8 +94,9 @@ func TestAssess(t *testing.T) {
 		"18.1": gentooGdb("x"), "18.1-r3": gentooGdb(">=dev-libs/rocdbgapi-6.3:="), "9999": gentooGdb("live"),
 		"19.0_pre": strings.Replace(gentooGdb("x"), "KEYWORDS=\"~amd64 ~arm64\"", "KEYWORDS=\"\"", 1),
 	})
-	// redundant: ::gentoo lists python3_15 at our version.
-	gentooPy := strings.Replace(gentooGdb("x"), "{11..14}", "{11..15}", 1)
+	// redundant: ::gentoo lists python3_15 at our version, and the rest of
+	// its ebuild is ours.
+	gentooPy := strings.Replace(gentooGdb(">=dev-libs/rocdbgapi-6.3"), "{11..14}", "{11..15}", 1)
 	tree(t, overlay, "dev-python/done", map[string]string{"2.0": oursGdb})
 	tree(t, gentoo, "dev-python/done", map[string]string{"2.0": gentooPy})
 	// slotted: only SLOT 2 is newer in ::gentoo; our SLOT 1 mirror is current.
@@ -232,6 +233,108 @@ func TestRemirror_Refuses(t *testing.T) {
 				t.Errorf("Remirror = %v, want ErrRefused naming ::gentoo's ebuild", err)
 			}
 		})
+	}
+}
+
+// TestAssess_KeptForDivergence is dev-debug/rr-5.10.0: ::gentoo now lists
+// python3_15 at our version, but ours also installs an OpenRC initd from
+// files/ that ::gentoo's lacks. Retiring the mirror would drop the service, so
+// it is kept, with what it is kept for; a pure python3_15 mirror stays
+// redundant, and a files/-only difference is a divergence too.
+func TestAssess_KeptForDivergence(t *testing.T) {
+	overlay, gentoo := t.TempDir(), t.TempDir()
+	gentooPy := strings.Replace(gentooGdb(">=dev-libs/rocdbgapi-6.3"), "{11..14}", "{11..15}", 1)
+	initd := "\t# Overlay rule: every unit has an OpenRC counterpart of the same scope.\n\tnewinitd \"${FILESDIR}\"/rr-zen_workaround.initd rr-zen_workaround\n"
+
+	// rr: ::gentoo has our version with python3_15, without the initd.
+	tree(t, overlay, "dev-debug/rr", map[string]string{"5.10.0": strings.Replace(oursGdb, "\tdefault\n", "\tdefault\n"+initd, 1)})
+	writeFile(t, filepath.Join(overlay, "dev-debug", "rr", "files", "rr-zen_workaround.initd"), "#!/sbin/openrc-run\n")
+	tree(t, gentoo, "dev-debug/rr", map[string]string{"5.10.0": gentooPy, "9999": gentooPy})
+	// pure: nothing but python3_15, and ::gentoo now lists it.
+	tree(t, overlay, "dev-python/pure", map[string]string{"1.0": oursGdb})
+	tree(t, gentoo, "dev-python/pure", map[string]string{"1.0": gentooPy})
+	// patchonly: the ebuilds match, the patch they apply does not.
+	patched := strings.Replace(gentooPy, "\tdefault\n", "\teapply \"${FILESDIR}\"/${P}-fix.patch\n\tdefault\n", 1)
+	tree(t, overlay, "dev-libs/patchonly", map[string]string{"1.0": strings.Replace(patched, "PYTHON_COMPAT", "# Mirrored from ::gentoo only to add python3_15.\nPYTHON_COMPAT", 1)})
+	tree(t, gentoo, "dev-libs/patchonly", map[string]string{"1.0": patched})
+	writeFile(t, filepath.Join(overlay, "dev-libs", "patchonly", "files", "patchonly-1.0-fix.patch"), "ours\n")
+	writeFile(t, filepath.Join(gentoo, "dev-libs", "patchonly", "files", "patchonly-1.0-fix.patch"), "theirs\n")
+	// samefiles: the same patch on both sides is no divergence.
+	tree(t, overlay, "dev-libs/samefiles", map[string]string{"1.0": strings.Replace(patched, "PYTHON_COMPAT", "# Mirrored from ::gentoo only to add python3_15.\nPYTHON_COMPAT", 1)})
+	tree(t, gentoo, "dev-libs/samefiles", map[string]string{"1.0": patched})
+	writeFile(t, filepath.Join(overlay, "dev-libs", "samefiles", "files", "samefiles-1.0-fix.patch"), "same\n")
+	writeFile(t, filepath.Join(gentoo, "dev-libs", "samefiles", "files", "samefiles-1.0-fix.patch"), "same\n")
+	// ahead: ::gentoo no longer has our version; its higher one lists
+	// python3_15, and a line of ours is in none of its ebuilds.
+	tree(t, overlay, "dev-libs/ahead", map[string]string{"1.0": strings.Replace(oursGdb, "\tdefault\n", "\tdefault\n\tskip Test_spelldump\n", 1)})
+	tree(t, gentoo, "dev-libs/ahead", map[string]string{"2.0": gentooPy})
+
+	for atom, want := range map[string]struct {
+		state State
+		kept  []string
+	}{
+		"dev-debug/rr":       {StateKept, []string{`newinitd`, "files/rr-zen_workaround.initd (::gentoo has none)"}},
+		"dev-python/pure":    {StateRedundant, nil},
+		"dev-libs/patchonly": {StateKept, []string{"files/patchonly-1.0-fix.patch (::gentoo's has other bytes)"}},
+		"dev-libs/samefiles": {StateRedundant, nil},
+		"dev-libs/ahead":     {StateKept, []string{"no ::gentoo ebuild has", "skip Test_spelldump"}},
+	} {
+		category, pn, _ := strings.Cut(atom, "/")
+		got, err := Assess(overlay, gentoo, category, pn, "")
+		if err != nil {
+			t.Fatalf("%s: %v", atom, err)
+		}
+		if len(got) != 1 || got[0].State != want.state {
+			t.Errorf("%s: %+v, want %s", atom, got, want.state)
+			continue
+		}
+		a := got[0]
+		if want.kept == nil && a.Kept != "" {
+			t.Errorf("%s: redundant mirror kept for %q", atom, a.Kept)
+		}
+		for _, w := range want.kept {
+			if !strings.Contains(a.Kept, w) {
+				t.Errorf("%s: kept for %q, want it to name %q", atom, a.Kept, w)
+			}
+		}
+		if want.state == StateKept {
+			d := a.Detail()
+			if strings.Contains(d, "retire") || !strings.Contains(d, "python3_15 now in ::gentoo") || !strings.Contains(d, "the mirror is kept for: "+a.Kept) {
+				t.Errorf("%s: detail %q must say why it is kept and never recommend retiring it", atom, d)
+			}
+		}
+	}
+}
+
+func TestFilesDiverging(t *testing.T) {
+	ours, theirs := t.TempDir(), t.TempDir()
+	writeFile(t, filepath.Join(ours, "rr-zen_workaround.initd"), "i")
+	writeFile(t, filepath.Join(ours, "rr-5.7.0-no-force-lto.patch"), "same")
+	writeFile(t, filepath.Join(theirs, "rr-5.7.0-no-force-lto.patch"), "same")
+	writeFile(t, filepath.Join(ours, "rr.conf"), "v1")
+	writeFile(t, filepath.Join(theirs, "rr.conf"), "v2")
+	writeFile(t, filepath.Join(theirs, "only-theirs.patch"), "t")
+	body := "PATCHES=( \"${FILESDIR}\"/${PN}-5.7.0-no-force-lto.patch \"${FILESDIR}\"/only-theirs.patch )\n" +
+		"newinitd \"${FILESDIR}\"/rr-zen_workaround.initd rr-zen_workaround\nnewconfd $FILESDIR/rr.conf rr\ndoins \"${FILESDIR}\"/absent\n"
+	got, err := FilesDiverging([]byte(body), "rr", "5.10.0", ours, theirs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"rr-zen_workaround.initd (::gentoo has none)", "rr.conf (::gentoo's has other bytes)"}; !slices.Equal(got, want) {
+		t.Errorf("FilesDiverging = %v, want %v", got, want)
+	}
+}
+
+func TestDivergence(t *testing.T) {
+	base := []byte(gentooGdb("x"))
+	if d := Divergence([]byte(strings.Replace(oursGdb, ">=dev-libs/rocdbgapi-6.3", "x", 1)), base, nil); d != "" {
+		t.Errorf("a python3_15-only mirror diverges by %q", d)
+	}
+	if d := Divergence([]byte(oursGdb), base, nil); !strings.Contains(d, "rocdbgapi") {
+		t.Errorf("Divergence against the base = %q, want the rocm line", d)
+	}
+	if d := Divergence([]byte(oursGdb), nil, [][]byte{base, []byte(gentooGdb(">=dev-libs/rocdbgapi-6.3"))}); d != "" {
+		t.Errorf("every line of ours is in some ::gentoo ebuild, yet %q", d)
 	}
 }
 

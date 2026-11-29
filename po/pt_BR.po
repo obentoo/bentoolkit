@@ -1611,6 +1611,16 @@ msgid "%s:%s  ours %s, ::gentoo %s — retire the mirror"
 msgstr "%s:%s  nosso %s, ::gentoo %s — aposente o espelho"
 
 #: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%d mirror(s) kept although ::gentoo lists python3_15: they diverge from ::gentoo otherwise, so update their header and BENTOO-DIVERGENCE tags instead of retiring them"
+msgid_plural "%d mirror(s) kept although ::gentoo lists python3_15: they diverge from ::gentoo otherwise, so update their header and BENTOO-DIVERGENCE tags instead of retiring them"
+msgstr[0] "%d espelho mantido embora o ::gentoo liste python3_15: ele diverge do ::gentoo em outros pontos, então atualize o cabeçalho e as tags BENTOO-DIVERGENCE em vez de aposentá-lo"
+msgstr[1] "%d espelhos mantidos embora o ::gentoo liste python3_15: eles divergem do ::gentoo em outros pontos, então atualize o cabeçalho e as tags BENTOO-DIVERGENCE em vez de aposentá-los"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%s:%s  ours %s, ::gentoo %s — python3_15 now in ::gentoo; the mirror is kept for: %s"
+msgstr "%s:%s  nosso %s, ::gentoo %s — python3_15 agora está no ::gentoo; o espelho é mantido por: %s"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
 msgid "%d stale line(s) in the mirror guard block of profiles/package.mask"
 msgid_plural "%d stale line(s) in the mirror guard block of profiles/package.mask"
 msgstr[0] "%d linha obsoleta no bloco de guarda de espelhos de profiles/package.mask"

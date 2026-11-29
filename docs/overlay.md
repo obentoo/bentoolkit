@@ -274,7 +274,11 @@ installs it and a python3_15 profile loses the package: the row gets a
 the version columns say. A declared mirror (the "Mirrored from ::gentoo" or
 "Based on ::gentoo's" header, or the registry's `patched` text) that ::gentoo
 caught up with — it lists `python3_15` at our version or above — gets a
-`mirror-redundant` finding: the mirror can be retired. A newer version in
+`mirror-redundant` finding when our ebuild carries nothing else (no line
+beyond `PYTHON_COMPAT`, `KEYWORDS` and comments, no `files/` entry that is not
+::gentoo's bytes): the mirror can be retired. When it does carry more, the
+finding is `mirror-kept` ("python3_15 now in ::gentoo; the mirror is kept
+for: ..."): update the header and tags, never remove it. A newer version in
 another SLOT is not an overtake. `bentoo overlay autoupdate --check` reports
 the same and queues the re-mirror (see
 [When ::gentoo overtakes a mirror](autoupdate.md#when-gentoo-overtakes-a-mirror)).

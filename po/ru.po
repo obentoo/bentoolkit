@@ -1651,6 +1651,17 @@ msgid "%s:%s  ours %s, ::gentoo %s — retire the mirror"
 msgstr "%s:%s  наша %s, ::gentoo %s — уберите зеркало"
 
 #: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%d mirror(s) kept although ::gentoo lists python3_15: they diverge from ::gentoo otherwise, so update their header and BENTOO-DIVERGENCE tags instead of retiring them"
+msgid_plural "%d mirror(s) kept although ::gentoo lists python3_15: they diverge from ::gentoo otherwise, so update their header and BENTOO-DIVERGENCE tags instead of retiring them"
+msgstr[0] "%d зеркало сохранено, хотя ::gentoo указывает python3_15: оно расходится с ::gentoo в другом, поэтому обновите его заголовок и теги BENTOO-DIVERGENCE, а не убирайте его"
+msgstr[1] "%d зеркала сохранены, хотя ::gentoo указывает python3_15: они расходятся с ::gentoo в другом, поэтому обновите их заголовок и теги BENTOO-DIVERGENCE, а не убирайте их"
+msgstr[2] "%d зеркал сохранено, хотя ::gentoo указывает python3_15: они расходятся с ::gentoo в другом, поэтому обновите их заголовок и теги BENTOO-DIVERGENCE, а не убирайте их"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%s:%s  ours %s, ::gentoo %s — python3_15 now in ::gentoo; the mirror is kept for: %s"
+msgstr "%s:%s  наша %s, ::gentoo %s — python3_15 теперь есть в ::gentoo; зеркало сохранено из-за: %s"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
 msgid "%d stale line(s) in the mirror guard block of profiles/package.mask"
 msgid_plural "%d stale line(s) in the mirror guard block of profiles/package.mask"
 msgstr[0] "%d устаревшая строка в блоке защиты зеркал в profiles/package.mask"

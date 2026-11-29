@@ -1571,6 +1571,15 @@ msgid "%s:%s  ours %s, ::gentoo %s — retire the mirror"
 msgstr "%s:%s  我们的 %s，::gentoo %s — 请移除该镜像"
 
 #: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%d mirror(s) kept although ::gentoo lists python3_15: they diverge from ::gentoo otherwise, so update their header and BENTOO-DIVERGENCE tags instead of retiring them"
+msgid_plural "%d mirror(s) kept although ::gentoo lists python3_15: they diverge from ::gentoo otherwise, so update their header and BENTOO-DIVERGENCE tags instead of retiring them"
+msgstr[0] "%d 个镜像虽然 ::gentoo 已列出 python3_15 但仍保留：它们在其他方面与 ::gentoo 不同，请更新其头部注释和 BENTOO-DIVERGENCE 标签，而不是移除它们"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%s:%s  ours %s, ::gentoo %s — python3_15 now in ::gentoo; the mirror is kept for: %s"
+msgstr "%s:%s  我们的 %s，::gentoo %s — python3_15 现已进入 ::gentoo；保留该镜像的原因：%s"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
 msgid "%d stale line(s) in the mirror guard block of profiles/package.mask"
 msgid_plural "%d stale line(s) in the mirror guard block of profiles/package.mask"
 msgstr[0] "profiles/package.mask 的镜像防护块中有 %d 行已过时"
