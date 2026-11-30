@@ -1639,8 +1639,12 @@ func mainArchive(names []string, goarch string) (string, bool) {
 }
 
 // bundledDistfileMarkers are the name parts of archives that travel beside a
-// release rather than being it.
-var bundledDistfileMarkers = []string{"-vendor.", "-crates.", "-deps.", "-node_modules.", "-go-mod."}
+// release rather than being it. A marker counts when the name goes on with
+// its extension (`-vendor.tar.xz`) or with a version of the bundle's own
+// (`-node_modules-5.1.0.tar.xz`): sci-ml/localai names its UI tree after the
+// release that last changed the lockfile, and reading that tree as a second
+// release archive made the options gate decline on 2026-11-30.
+var bundledDistfileMarkers = []string{"-vendor", "-crates", "-deps", "-node_modules", "-go-mod"}
 
 // signatureSuffixes are the extensions of detached signatures, checksums and
 // attestations published beside a release archive: PyPI's PEP 740
@@ -1688,8 +1692,15 @@ func isBundledDistfile(name string) bool {
 		return true
 	}
 	for _, marker := range bundledDistfileMarkers {
-		if strings.Contains(name, marker) {
-			return true
+		for rest := name; ; {
+			i := strings.Index(rest, marker)
+			if i < 0 {
+				break
+			}
+			rest = rest[i+len(marker):]
+			if strings.HasPrefix(rest, ".") || (len(rest) > 1 && rest[0] == '-' && unicode.IsDigit(rune(rest[1]))) {
+				return true
+			}
 		}
 	}
 	return false
