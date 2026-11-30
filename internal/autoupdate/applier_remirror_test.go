@@ -379,13 +379,15 @@ func TestRemirror_CompleteApplyDropsTheCacheEntry(t *testing.T) {
 	}
 }
 
-// TestRemirror_NoteMirrorGuard: a published re-mirror names the guard line
-// that still masks its SLOT below the new version; any other apply, and a
-// guard already moved, name nothing.
-func TestRemirror_NoteMirrorGuard(t *testing.T) {
+// TestRemirror_FollowMirrorGuard: a published version moves the guard line
+// of its SLOT to our best version there, on a re-mirror and on an ordinary
+// bump alike; the package's other stale lines are reported, other packages'
+// lines are neither moved nor reported, and a guard already moved is left.
+func TestRemirror_FollowMirrorGuard(t *testing.T) {
 	w := newRemirrorWorld(t, "1")
 	w.write(t, w.overlay, gdbPkg, "18.1-r2", remirrorOurs(remirrorGentoo("0", "x")))
 	w.write(t, w.overlay, gdbPkg, "18.1-r3", remirrorOurs(remirrorGentoo("0", "y")))
+	w.write(t, w.overlay, "app-editors/vim", "9.2.1421", remirrorOurs(remirrorGentoo("0", "z")))
 	mask := filepath.Join(w.overlay, "profiles", "package.mask")
 	if err := os.MkdirAll(filepath.Dir(mask), 0o755); err != nil {
 		t.Fatal(err)
@@ -396,37 +398,48 @@ func TestRemirror_NoteMirrorGuard(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	writeMask(">dev-debug/gdb-18.1-r2:0::gentoo\n>dev-python/gone-1.0:0::gentoo\n")
+	readMask := func() string {
+		t.Helper()
+		b, err := os.ReadFile(mask)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
 	pending, err := NewPendingList(w.config)
 	if err != nil {
 		t.Fatal(err)
 	}
 	a := w.applier(t, pending, gdbPkg, registry.PackageConfig{})
 
-	res := &ApplyResult{Package: gdbPkg, NewVersion: "18.1-r3", Remirrored: true, Success: true}
-	a.noteMirrorGuard(gdbPkg, res)
-	if len(res.MirrorGuard) != 1 || res.MirrorGuard[0].Line != 2 || !strings.Contains(res.MirrorGuard[0].Reason, "below our mirror") {
-		t.Errorf("guard = %+v, want the gdb line alone, named below the re-mirror", res.MirrorGuard)
-	}
-
-	plain := &ApplyResult{Package: gdbPkg, NewVersion: "18.1-r3", Success: true}
-	a.noteMirrorGuard(gdbPkg, plain)
-	if plain.MirrorGuard != nil {
-		t.Errorf("an ordinary bump reported guard lines: %+v", plain.MirrorGuard)
+	for _, remirrored := range []bool{true, false} {
+		writeMask(">dev-debug/gdb-18.1-r2:0::gentoo\n>dev-debug/gdb-1:9::gentoo\n>app-editors/vim-9.2.1373:0::gentoo\n")
+		res := &ApplyResult{Package: gdbPkg, NewVersion: "18.1-r3", Remirrored: remirrored, Success: true}
+		a.followMirrorGuard(gdbPkg, "18.1-r3", res)
+		if len(res.MirrorGuardMoved) != 1 || res.MirrorGuardMoved[0].Line != 2 || res.MirrorGuardMoved[0].To != "18.1-r3" {
+			t.Errorf("remirrored=%v: moved %+v, want line 2 moved to 18.1-r3", remirrored, res.MirrorGuardMoved)
+		}
+		want := mirror.GuardBegin + "\n>dev-debug/gdb-18.1-r3:0::gentoo\n>dev-debug/gdb-1:9::gentoo\n>app-editors/vim-9.2.1373:0::gentoo\n" + mirror.GuardEnd + "\n"
+		if got := readMask(); got != want {
+			t.Errorf("remirrored=%v: package.mask\n%s\nwant\n%s", remirrored, got, want)
+		}
+		if len(res.MirrorGuard) != 1 || res.MirrorGuard[0].Line != 3 || !strings.Contains(res.MirrorGuard[0].Reason, "no longer carries") {
+			t.Errorf("remirrored=%v: still stale %+v, want gdb's SLOT 9 line alone", remirrored, res.MirrorGuard)
+		}
 	}
 
 	writeMask(">dev-debug/gdb-18.1-r3:0::gentoo\n")
-	moved := &ApplyResult{Package: gdbPkg, NewVersion: "18.1-r3", Remirrored: true, Success: true}
-	a.noteMirrorGuard(gdbPkg, moved)
-	if moved.MirrorGuard != nil {
-		t.Errorf("a guard already at the new version was reported: %+v", moved.MirrorGuard)
+	moved := &ApplyResult{Package: gdbPkg, NewVersion: "18.1-r3", Success: true}
+	a.followMirrorGuard(gdbPkg, "18.1-r3", moved)
+	if moved.MirrorGuardMoved != nil || moved.MirrorGuard != nil {
+		t.Errorf("a guard already at the new version: moved %+v, stale %+v", moved.MirrorGuardMoved, moved.MirrorGuard)
 	}
 }
 
 // TestRemirror_ApplyPublishesGentooRevision drives a whole --apply of the gdb
 // re-mirror: the published ebuild is ::gentoo's -r3 with our change, it is
-// exempt from the cooldown (the same version ::gentoo ships), and the summary
-// names the guard line still bound at our old revision.
+// exempt from the cooldown (the same version ::gentoo ships), and the guard
+// line bound at our old revision is moved to the new one.
 func TestRemirror_ApplyPublishesGentooRevision(t *testing.T) {
 	w := newRemirrorWorld(t, "18.1")
 	theirs := remirrorGentoo("0", ">=dev-libs/rocdbgapi-6.3:=")
@@ -457,14 +470,14 @@ func TestRemirror_ApplyPublishesGentooRevision(t *testing.T) {
 	if res.MirrorConversion != nil {
 		t.Errorf("a re-mirror stays at ::gentoo's version, yet a conversion was noted: %+v", res.MirrorConversion)
 	}
-	if len(res.MirrorGuard) != 1 || res.MirrorGuard[0].Line != 2 {
-		t.Errorf("guard = %+v, want line 2 named", res.MirrorGuard)
+	if len(res.MirrorGuardMoved) != 1 || res.MirrorGuardMoved[0].Line != 2 || res.MirrorGuard != nil {
+		t.Errorf("guard moved %+v, stale %+v; want line 2 moved and nothing left", res.MirrorGuardMoved, res.MirrorGuard)
 	}
 	if len(res.CooldownAdded) != 0 || res.CooldownSkipped != "same version in ::gentoo" {
 		t.Errorf("cooldown added %+v, skipped %q: a masked re-mirror lets ::gentoo's own -r3 win", res.CooldownAdded, res.CooldownSkipped)
 	}
-	if body, err := os.ReadFile(mask); err != nil || !strings.Contains(string(body), ">dev-debug/gdb-18.1-r2:0::gentoo") {
-		t.Errorf("the apply edited the guard block: %q, %v", body, err)
+	if body, err := os.ReadFile(mask); err != nil || string(body) != mirror.GuardBegin+"\n>dev-debug/gdb-18.1-r3:0::gentoo\n"+mirror.GuardEnd+"\n" {
+		t.Errorf("the guard did not follow the re-mirror: %q, %v", body, err)
 	}
 	if _, ok := pending.Get(gdbPkg); ok {
 		t.Error("the applied re-mirror is still pending")

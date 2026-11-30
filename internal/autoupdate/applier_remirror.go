@@ -100,32 +100,3 @@ func (a *Applier) publishRemirror(pkg, currentVersion, newVersion string) error 
 	}
 	return nil
 }
-
-// noteMirrorGuard records on a published re-mirror's result the guard lines
-// that still mask its SLOT below the new version (mirror.StaleGuardFor). The
-// guard is the overlay's stopgap; the apply never edits it, so the summary has
-// to say which line to move. Best-effort: a guard it cannot read is logged.
-func (a *Applier) noteMirrorGuard(pkg string, result *ApplyResult) {
-	if !result.Remirrored || !result.Success {
-		return
-	}
-	atom, _ := ebuilds.SplitPkgSlot(pkg)
-	category, pn, ok := ebuilds.SplitPkgAtom(atom)
-	if !ok {
-		return
-	}
-	slot, ok := mirror.SlotOf(a.overlayPath, category, pn, result.NewVersion)
-	if !ok {
-		a.logger().Warn("mirror guard: the SLOT of the re-mirror could not be read", "package", pkg, "version", result.NewVersion)
-		return
-	}
-	issues, err := mirror.StaleGuardFor(a.overlayPath, atom, slot)
-	if err != nil {
-		a.logger().Warn("mirror guard: profiles/package.mask could not be read", "package", pkg, "err", err)
-		return
-	}
-	for _, g := range issues {
-		a.logger().Warn("mirror guard: the re-mirror leaves a guard line to move", "package", pkg, "line", g.Line, "entry", g.Text, "reason", g.Reason)
-	}
-	result.MirrorGuard = issues
-}
