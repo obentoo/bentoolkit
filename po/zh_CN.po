@@ -1165,6 +1165,10 @@ msgid "Kept:"
 msgstr "保留："
 
 #: cmd/bentoo/overlay_autoupdate.go
+msgid "%s-%s.ebuild — kept: newest unmasked, %s masked in profiles/package.mask"
+msgstr "%s-%s.ebuild — 保留：最新的未屏蔽版本，%s 在 profiles/package.mask 中被屏蔽"
+
+#: cmd/bentoo/overlay_autoupdate.go
 msgid "%s-%s.ebuild — claimed by %s"
 msgstr "%s-%s.ebuild — 由 %s 声明所有权"
 
@@ -1770,6 +1774,10 @@ msgstr "被 hold 的软件包的较旧 ebuild 通常就是 `hold` 要保留的�
 #: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "Could not be planned (%d):"
 msgstr "无法规划（%d）："
+
+#: cmd/bentoo/overlay_autoupdate_sweep.go
+msgid "%s — kept: newest unmasked, %s masked in profiles/package.mask"
+msgstr "%s — 保留：最新的未屏蔽版本，%s 在 profiles/package.mask 中被屏蔽"
 
 #: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "%s — claimed by %s"

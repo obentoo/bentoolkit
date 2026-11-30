@@ -9,6 +9,20 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Fixed
+
+- **`--clean` no longer deletes the only installable version of a package
+  masked by hand.** On 2026-11-29 `profiles/package.mask` held
+  `>=dev-util/mdds-4` (LibreOffice 27.2 cannot build against it) while
+  packages.toml pinned mdds 4.0.0, and the sweep kept the masked 4.0.0 and
+  removed 3.2.1, the version LibreOffice needs. The sweep, standalone and with
+  `--apply`, now reads the overlay's own masks outside the cooldown block: a
+  kept version that is masked keeps the newest unmasked version below it, and
+  a directory is never left with masked versions only. The plan names the
+  line (`3.2.1 — kept: newest unmasked, >=dev-util/mdds-4 masked in
+  profiles/package.mask`), `--check` stops reporting that version as
+  unclaimed, and an unreadable `package.mask` leaves the directory unplanned.
+
 ## [0.50.0] - 2026-11-28
 
 ### Added

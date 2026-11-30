@@ -2344,6 +2344,10 @@ func displayCleanReport(result *autoupdate.ApplyResult) {
 	})
 	fmt.Println("    " + i18n.T("Kept:"))
 	for _, v := range kept {
+		if atom, masked := autoupdate.MaskHolderAtom(result.CleanKept[v]); masked {
+			fmt.Printf("      "+i18n.T("%s-%s.ebuild — kept: newest unmasked, %s masked in profiles/package.mask")+"\n", pkgName, v, atom)
+			continue
+		}
 		if key := result.CleanKept[v]; key != "" {
 			fmt.Printf("      "+i18n.T("%s-%s.ebuild — claimed by %s")+"\n", pkgName, v, key)
 		} else {

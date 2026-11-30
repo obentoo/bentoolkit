@@ -146,18 +146,18 @@ type sweepPlan struct {
 //     version the cooldown block holds (cooldownHeld: masked versions and their
 //     installable predecessor); other non-live go.
 //  5. If that would leave no non-live ebuild, the highest one is kept instead.
+//  6. A version package.mask masks keeps an unmasked fallback (maskProtected).
 //
-// Rules 3-5 run even when blocked; a block only routes the result to
+// Rules 3-6 run even when blocked; a block only routes the result to
 // WouldRemove instead of Remove. A pin naming a version not on disk keeps
 // nothing. An unreadable or absent directory is an error, never an empty plan.
-// Production callers use planSweepHolding, which adds the cooldown's versions.
 func planSweep(log *slog.Logger, overlayPath string, cfgs map[string]registry.PackageConfig, atom string) (sweepPlan, error) { //nolint:unparam // test-facing wrapper: the tests pass a nil logger
 
 	return planSweepHolding(log, overlayPath, cfgs, atom, nil)
 }
 
 // planSweepHolding is planSweep with the versions the cooldown block holds
-// for atom added to rule 4's keep set.
+// for atom added to rule 4's keep set; production callers use it.
 func planSweepHolding(log *slog.Logger, overlayPath string, cfgs map[string]registry.PackageConfig, atom string, cooldownHeld []string) (sweepPlan, error) {
 	category, pkgName, ok := ebuilds.SplitPkgAtom(atom)
 	if !ok {
@@ -209,6 +209,20 @@ func planSweepHolding(log *slog.Logger, overlayPath string, cfgs map[string]regi
 
 	candidates, floorSurvivor := sweepCandidates(nonLive, plan.Keep)
 
+	// Rule 6: what the overlay masks by hand keeps its installable fallback.
+	masks, err := readOverlayMasks(overlayPath, category+"/"+pkgName)
+	if err != nil {
+		return sweepPlan{}, fmt.Errorf("cannot plan sweep for %s/%s: %w", category, pkgName, err)
+	}
+	protect := maskProtected(masks, pkgDir, pkgName, nonLive, keptNonLive(nonLive, plan.Keep, floorSurvivor))
+	candidates = slices.DeleteFunc(candidates, func(v string) bool {
+		_, kept := protect[v]
+		return kept
+	})
+	if len(candidates) == 0 {
+		candidates = nil
+	}
+
 	// Rule 1 and its no-entry twin, rule 2: report the candidates, delete nothing.
 	if plan.Blocked != "" || len(claims) == 0 {
 		plan.WouldRemove = candidates
@@ -219,8 +233,24 @@ func planSweepHolding(log *slog.Logger, overlayPath string, cfgs map[string]regi
 	if floorSurvivor != "" {
 		plan.Keep[floorSurvivor] = ""
 	}
+	for v, holder := range protect {
+		plan.Keep[v] = holder
+	}
 
 	return plan, nil
+}
+
+// keptNonLive returns the versions of nonLive that keep holds, plus the floor
+// survivor when there is one, ascending.
+func keptNonLive(nonLive []string, keep map[string]string, floorSurvivor string) []string {
+	var kept []string
+	for _, v := range nonLive {
+		if _, ok := keep[v]; ok || v == floorSurvivor {
+			kept = append(kept, v)
+		}
+	}
+	slices.SortStableFunc(kept, ebuild.CompareVersions)
+	return kept
 }
 
 // cooldownHolder names the cooldown block as the holder of a version in a
@@ -617,6 +647,26 @@ func unclaimedIn(log *slog.Logger, overlayPath string, cfgs map[string]registry.
 		}
 		if c.Version != "" {
 			claimed[c.Version] = true
+		}
+	}
+
+	// What the sweep keeps for profiles/package.mask is not reported as
+	// unclaimed either: --check pointing at --clean for a version --clean
+	// keeps would contradict the sweep.
+	_, nonLive := splitEbuildVersions(paths, category, pkgName)
+	var kept []string
+	for _, v := range nonLive {
+		if claimed[v] {
+			kept = append(kept, v)
+		}
+	}
+	slices.SortStableFunc(kept, ebuild.CompareVersions)
+	if masks, err := readOverlayMasks(overlayPath, category+"/"+pkgName); err != nil {
+		logging.OrDiscard(log).Warn("reconcile: profiles/package.mask could not be read; masked versions are not considered",
+			"atom", category+"/"+pkgName, "err", err)
+	} else {
+		for v := range maskProtected(masks, pkgDir, pkgName, nonLive, kept) {
+			claimed[v] = true
 		}
 	}
 

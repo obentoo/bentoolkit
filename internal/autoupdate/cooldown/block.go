@@ -459,3 +459,23 @@ func (b *Block) render() string {
 	sb.WriteString(endLine + "\n")
 	return sb.String()
 }
+
+// OutsideBlock returns the lines of text, a profiles/package.mask, that lie
+// outside the cooldown block, the BEGIN and END lines included in the block.
+// A block with no END line runs to the end of text.
+func OutsideBlock(text string) []string {
+	var out []string
+	inBlock := false
+	for line := range strings.SplitSeq(text, "\n") {
+		trimmed := strings.TrimRight(line, "\r")
+		switch {
+		case !inBlock && (trimmed == beginPrefix || strings.HasPrefix(trimmed, beginPrefix+" ")):
+			inBlock = true
+		case inBlock && trimmed == endLine:
+			inBlock = false
+		case !inBlock:
+			out = append(out, line)
+		}
+	}
+	return out
+}

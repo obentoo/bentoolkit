@@ -621,6 +621,24 @@ someone has built it:
   `reason`), and `--apply` ends with `Cooldown: N added, N replaced, N
   graduated, N lifted, N unmasked`.
 
+#### Versions masked by hand
+
+A mask a maintainer writes in `profiles/package.mask`, outside the cooldown
+block (`>=dev-util/mdds-4` while LibreOffice cannot build against it), is read
+by `--clean` too, both the standalone sweep and `--apply --clean`:
+
+- a kept version that such a line masks keeps the newest unmasked version below
+  it, in its own main SLOT when there is one;
+- a sweep never leaves only masked versions behind: when every kept version is
+  masked and none has an unmasked one below it, the newest unmasked one stays.
+
+The plan says why: `3.2.1 — kept: newest unmasked, >=dev-util/mdds-4 masked in
+profiles/package.mask`. `--check` does not report that version as unclaimed.
+Every operator (`>=`, `>`, `<=`, `<`, `=`, `=…*`, `~`) and a bare atom are
+read, with `-rN` and `:SLOT[/SUB]` as Portage compares them; a line qualified
+with another repository (`::gentoo`, the mirror guard's) masks nothing in the
+overlay. A `package.mask` that cannot be read leaves the directory unplanned.
+
 #### Multi-slot packages
 
 Some packages ship several SLOTs out of one directory, distinguished by the

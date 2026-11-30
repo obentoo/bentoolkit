@@ -1181,6 +1181,10 @@ msgid "Kept:"
 msgstr "Mantido:"
 
 #: cmd/bentoo/overlay_autoupdate.go
+msgid "%s-%s.ebuild — kept: newest unmasked, %s masked in profiles/package.mask"
+msgstr "%s-%s.ebuild — mantido: a mais nova sem máscara, %s mascarado em profiles/package.mask"
+
+#: cmd/bentoo/overlay_autoupdate.go
 msgid "%s-%s.ebuild — claimed by %s"
 msgstr "%s-%s.ebuild — reivindicado por %s"
 
@@ -1815,6 +1819,10 @@ msgstr "O ebuild mais antigo de um pacote retido geralmente é o fallback que o 
 #: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "Could not be planned (%d):"
 msgstr "Não foi possível planejar (%d):"
+
+#: cmd/bentoo/overlay_autoupdate_sweep.go
+msgid "%s — kept: newest unmasked, %s masked in profiles/package.mask"
+msgstr "%s — mantido: a mais nova sem máscara, %s mascarado em profiles/package.mask"
 
 #: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "%s — claimed by %s"

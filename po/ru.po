@@ -1197,6 +1197,10 @@ msgid "Kept:"
 msgstr "Сохранено:"
 
 #: cmd/bentoo/overlay_autoupdate.go
+msgid "%s-%s.ebuild — kept: newest unmasked, %s masked in profiles/package.mask"
+msgstr "%s-%s.ebuild — оставлено: новейшая незамаскированная, %s замаскировано в profiles/package.mask"
+
+#: cmd/bentoo/overlay_autoupdate.go
 msgid "%s-%s.ebuild — claimed by %s"
 msgstr "%s-%s.ebuild — заявлено %s"
 
@@ -1860,6 +1864,10 @@ msgstr "Обычно более старый ebuild удерживаемого �
 #: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "Could not be planned (%d):"
 msgstr "Не удалось запланировать (%d):"
+
+#: cmd/bentoo/overlay_autoupdate_sweep.go
+msgid "%s — kept: newest unmasked, %s masked in profiles/package.mask"
+msgstr "%s — оставлено: новейшая незамаскированная, %s замаскировано в profiles/package.mask"
 
 #: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "%s — claimed by %s"
