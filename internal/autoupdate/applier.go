@@ -200,9 +200,14 @@ type ApplyResult struct {
 	// Remirrored is set when the bump is a re-mirror: ::gentoo's ebuild with
 	// our python3_15 change re-applied, in place of a mirror ::gentoo overtook.
 	Remirrored bool
-	// MirrorGuard lists, after a published re-mirror, the lines of the
-	// overlay's mirror guard block (profiles/package.mask) that still mask the
-	// re-mirrored SLOT below the new version: the bound has to move by hand.
+	// MirrorGuardMoved lists the lines of the overlay's mirror guard block
+	// (profiles/package.mask) this apply moved up to our new best version in
+	// the published SLOT (see followMirrorGuard).
+	MirrorGuardMoved []mirror.GuardMove
+	// MirrorGuard lists the package's guard lines still stale after the apply
+	// (mirror.StaleGuard): a bound it could not move, a SLOT whose best ebuild
+	// no longer lists python3_15, a SLOT the overlay no longer carries. They
+	// need a person.
 	MirrorGuard []mirror.GuardIssue
 	// Obsolete indicates the pending entry no longer corresponds to anything to
 	// apply: the package was removed from the overlay, or the overlay is already
@@ -1687,7 +1692,6 @@ func (r *applyRun) promoteRetained(ctx context.Context, reuse stagedReuse) (*App
 
 	r.result.Success = true
 	r.a.noteMirrorConversion(r.pkg, r.result)
-	r.a.noteMirrorGuard(r.pkg, r.result)
 	// Retention's other direction, exactly as on the validating path: the
 	// retained tree is a failure's evidence, and there is no failure here.
 	r.result.StagedPath = ""
@@ -1792,7 +1796,6 @@ func (r *applyRun) gateAndPromote(ctx context.Context) (*ApplyResult, error) {
 
 	result.Success = true
 	a.noteMirrorConversion(pkg, result)
-	a.noteMirrorGuard(pkg, result)
 
 	// Retention, the other direction: the retained tree is a FAILURE's evidence, so the
 	// path is dropped the moment there is no failure to explain. Cleared here and
@@ -1975,6 +1978,9 @@ func (a *Applier) completeApply(ctx context.Context, pkg, newVersion string, res
 		a.logger().Warn("md5-cache: regeneration failed", "package", pkg, "err", err)
 		result.MetadataCacheWarning = err.Error()
 	}
+
+	// After --clean, so the guard follows the versions the directory keeps.
+	a.followMirrorGuard(pkg, newVersion, result)
 }
 
 // appendDepthReason adds one more sentence to the reason a result carries,

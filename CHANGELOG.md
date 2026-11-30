@@ -9,6 +9,27 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Fixed
+
+- **The mirror guard moves with the bump.** On 2026-11-29 `--apply all --clean
+  --cooldown` bumped the media-libs/vulkan-layers mirror from
+  1.4.369_p20261123 to 1.4.369_p20261126 and left
+  `>media-libs/vulkan-layers-1.4.369_p20261123:0::gentoo` in the guard block of
+  `profiles/package.mask`, so the overlay's pre-commit `--lint` failed. Every
+  apply that publishes a version now rewrites the guard line of that package
+  and SLOT to our best version there, in the same write as the cooldown block,
+  and the summary says so (`Mirror:  guard line moved to our version`). Other
+  lines are untouched, a bound is never raised past our version, and a line
+  whose best ebuild no longer lists `python3_15` is kept and reported, not
+  moved or dropped.
+- **`--lint --fix` no longer says OK over a stale mirror guard.** It printed
+  the guard issue, then `packages.toml: record model OK`, and exited 0. It now
+  moves a bound below our mirror to our version (behind `--yes` or a prompt,
+  like the registry repair), re-reads the block, and fails with `stale mirror
+  guard line(s)` while any line it cannot repair remains, with no `OK` line.
+  `--lint` also fails when it cannot read `profiles/package.mask`, instead of
+  passing.
+
 ## [0.50.1] - 2026-11-29
 
 ### Fixed

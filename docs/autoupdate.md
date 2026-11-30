@@ -858,13 +858,38 @@ and regenerated, never renamed.
 
 After the check's report, a sweep of the whole overlay lists every overtaken,
 redundant and kept mirror, with what the check did about each, and the stale lines
-of the mirror guard block (see [`--lint`](overlay.md)). A published re-mirror
-does not edit the guard; the apply summary names the line whose bound must
-move:
+of the mirror guard block (see [`--lint`](overlay.md)).
+
+#### The mirror guard follows the bump
+
+Every apply that publishes a version (a bump, a re-mirror, a revive, with or
+without `--clean`) moves the guard with it: each line of the guard block for
+the published package and SLOT whose bound is below our best version there is
+rewritten to that version, so `>media-libs/vulkan-layers-1.4.369_p20261123:0::gentoo`
+becomes `>media-libs/vulkan-layers-1.4.369_p20261126:0::gentoo` with the bump.
+The move runs after `--clean`, so it sees the versions the directory keeps, and
+it is written in the same write as the cooldown block when the file has one.
+Nothing else in `package.mask` changes: no comment, no hand mask, no line of
+another package or SLOT.
+
+The bound follows our best ebuild in the SLOT, the same one `--lint` checks,
+including a version still under cooldown. It is never raised past that
+version, and it moves only while that version lists `python3_15`: a bump that
+dropped `python3_15` leaves the line as written, because moving the guard onto
+an ebuild that is no longer a mirror would hide ::gentoo's versions for
+nothing, and dropping it is the maintainer's call (retire the mirror or
+restore `python3_15`). The apply summary names each move, and each guard line
+of the package still stale after the apply:
 
 ```text
-    Mirror:  move the guard line, the re-mirror is above it — profiles/package.mask:4: mirror-guard: >dev-debug/gdb-18.1-r2:0::gentoo: the bound 18.1-r2 is below our mirror dev-debug/gdb-18.1-r3: move it to our version or drop the line
+    Mirror:  guard line moved to our version — profiles/package.mask:623: mirror-guard: >media-libs/vulkan-layers-1.4.369_p20261123:0::gentoo -> >media-libs/vulkan-layers-1.4.369_p20261126:0::gentoo
+    Mirror:  guard line still stale, fix it by hand — profiles/package.mask:624: mirror-guard: >dev-debug/gdb-18.1-r2:0::gentoo: the overlay's dev-debug/gdb-18.1-r3 no longer lists python3_15, so the mask hides ::gentoo's versions above 18.1-r2 for nothing
 ```
+
+A guard that cannot be moved (an unreadable `package.mask`, a cooldown block
+that cannot be saved) is logged and reported; the apply stays a success.
+`bentoo overlay autoupdate --lint --fix` makes the same move for a line left
+behind (see [`--lint`](overlay.md)).
 
 #### When ::gentoo already digested the same archive
 
