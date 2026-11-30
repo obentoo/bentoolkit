@@ -51,7 +51,29 @@ bentoo overlay add app-misc/hello/hello-1.0.ebuild
 
 # Add multiple paths
 bentoo overlay add app-misc/hello/ www-client/firefox/
+
+# After `bentoo overlay autoupdate --apply`: stage only what the apply wrote
+bentoo overlay add --autoupdate
 ```
+
+**After an autoupdate, use `--autoupdate`, never a bare `add`.** A bare `add`
+stages every change in the checkout, so whatever another session left modified
+rides into the autoupdate commit under its message (it happened on 2026-10-24:
+unrelated validator code was published inside three autoupdate commits).
+Every bump `--apply` publishes records the paths it changed — the package
+directory, its `metadata/md5-cache` entries and `.autoupdate/packages.toml` —
+with their content hash, in `<git-dir>/bentoo/autoupdate-written.json` (one per
+worktree, never tracked). `overlay add --autoupdate` stages exactly those paths
+and lists every other change as left unstaged. It takes no paths, and exits 1
+when:
+
+- a recorded path changed since the apply (`changed-since-apply`) or already
+  held uncommitted changes before it (`dirty-before-apply`): it is left
+  unstaged and kept in the record, the others are staged — review it and stage
+  it by hand if it is right;
+- there is no record (`no autoupdate record`): nothing is staged;
+- the index already holds a path the autoupdate did not write: nothing is
+  staged — unstage it with `git restore --staged <path>` and run again.
 
 #### Commit Changes
 

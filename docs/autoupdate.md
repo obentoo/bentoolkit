@@ -1772,9 +1772,13 @@ bentoo overlay analyze www-client/myapp
 bentoo overlay autoupdate www-client/myapp
 # → Fetches upstream, applies version bump if found
 
-# 4. Review and commit
+# 4. Review and commit — stage only the files the apply wrote
 bentoo overlay status
-bentoo overlay add www-client/myapp/
+bentoo overlay add --autoupdate
 bentoo overlay commit
 # → "up(www-client/myapp-1.0 -> 1.1)"
 ```
+
+`overlay add --autoupdate` stages the paths `--apply` recorded and nothing else
+another session left in the checkout; see "Stage Changes" in
+[overlay.md](overlay.md) for its refusals and exit codes.
