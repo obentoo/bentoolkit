@@ -9,6 +9,37 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Fixed
+
+- **`--clean` no longer deletes the only installable version of a package
+  masked by hand.** On 2026-11-29 `profiles/package.mask` held
+  `>=dev-util/mdds-4` (LibreOffice 27.2 cannot build against it) while
+  packages.toml pinned mdds 4.0.0, and the sweep kept the masked 4.0.0 and
+  removed 3.2.1, the version LibreOffice needs. The sweep, standalone and with
+  `--apply`, now reads the overlay's own masks outside the cooldown block: a
+  kept version that is masked keeps the newest unmasked version below it, and
+  a directory is never left with masked versions only. The plan names the
+  line (`3.2.1 — kept: newest unmasked, >=dev-util/mdds-4 masked in
+  profiles/package.mask`), `--check` stops reporting that version as
+  unclaimed, and an unreadable `package.mask` leaves the directory unplanned.
+- **The stale-checkout guard fetches before a run that writes.** It counted
+  against the remote-tracking ref as the last fetch left it, so on 2026-11-29
+  `--check` wrote pins and `--clean` swept while origin held two commits not
+  yet fetched. `--check` and every mode that writes (`--apply`, `--revive`,
+  `--repair`, `--clean`, `--lint --fix`, `--mark-auto-disabled`), and `overlay
+  compare --realign --depth`, now fetch `overlay.remote` first (bounded to 60
+  seconds). Offline, the fetch fails with a warning and the run goes on against
+  the last fetch, as before; `--fetch=false` skips it. Read-only modes still
+  fetch only with `--fetch`.
+- **A PyPI provenance file no longer hides the release archive.** The build
+  gates set aside detached signatures and checksums when they pick the
+  archive to read, but not PEP 740 attestations, so sys-apps/amd-debug-tools-0.3.1
+  failed with "cannot tell which of 2 distfiles" between
+  `amd_debug_tools-0.3.1.tar.gz` and its `.provenance`. `.provenance`,
+  `.sigstore`, `.sigstore.json` and `.intoto.jsonl` are set aside too, and so
+  are `.pem` and `.crt` certificates that follow an archive name
+  (`m-1.0.tar.gz.pem`); a bare `cacert.pem` still counts as an archive.
+
 ## [0.50.0] - 2026-11-28
 
 ### Added

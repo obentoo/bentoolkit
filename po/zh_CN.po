@@ -869,9 +869,9 @@ msgstr "为每个记录单独获取其URL，而不是在声明该URL的多个记
 msgid "Write even though the overlay checkout is behind its upstream. Without it --apply, --revive, --repair, --clean, --lint --fix and --mark-auto-disabled refuse before writing anything, and --check reports without writing to the overlay or packages.toml. Run 'bentoo overlay pull' instead whenever you can"
 msgstr "即使 overlay 的 checkout 落后于其 upstream 也执行写入。没有此标志时，--apply、--revive、--repair、--clean、--lint --fix 和 --mark-auto-disabled 会在写入任何内容之前拒绝运行，而 --check 只报告，不写入 overlay 或 packages.toml。只要可以，请改为运行 'bentoo overlay pull'"
 
-#: cmd/bentoo/overlay_autoupdate.go cmd/bentoo/overlay_compare.go
-msgid "Fetch the overlay's remote (overlay.remote, bounded to 60 seconds) before checking whether the checkout is behind its upstream. Without it the check reads the remote-tracking ref as the last fetch left it; a failed fetch warns and the run continues"
-msgstr "在检查 checkout 是否落后于其 upstream 之前，先 fetch overlay 的 remote（overlay.remote，最多 60 秒）。没有此标志时，检查读取上一次 fetch 留下的远程跟踪 ref；fetch 失败会发出警告，运行继续"
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Fetch the overlay's remote (overlay.remote, bounded to 60 seconds) before checking whether the checkout is behind its upstream. On by default for --check and every mode that writes; --fetch=false skips it and reads the remote-tracking ref as the last fetch left it. A failed fetch warns and the run continues on that ref"
+msgstr "在检查 checkout 是否落后于其上游之前，先 fetch overlay 的远程仓库（overlay.remote，限时 60 秒）。对 --check 和所有会写入的模式默认开启；--fetch=false 跳过它，并按上次 fetch 留下的状态读取远程跟踪 ref。fetch 失败时会发出警告，运行基于该 ref 继续"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "With --check: prove each pending bump in a staged tree — without it --check only reads versions. With --check or --revive: let the configured claude-code agent take part in validation. --apply only publishes what a check proved and refuses this flag. It enables BOTH agent capabilities — the bump reviewer, which reads what changed between the two versions and may ask for MORE validation than the depth policy chose, and the build fixer, which repairs the STAGED ebuild after a failed build and re-runs the same gate to decide. Set autoupdate.validate.review or fix_on_failure to false to switch one of them back off; neither key enables anything without this flag. Requires the claude CLI on PATH and provider = \"claude-code\" — otherwise the run warns once and the gates run without the agent"
@@ -1163,6 +1163,10 @@ msgstr "已移除：%s-%s.ebuild（旧版本）"
 #: cmd/bentoo/overlay_autoupdate.go cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "Kept:"
 msgstr "保留："
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "%s-%s.ebuild — kept: newest unmasked, %s masked in profiles/package.mask"
+msgstr "%s-%s.ebuild — 保留：最新的未屏蔽版本，%s 在 profiles/package.mask 中被屏蔽"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "%s-%s.ebuild — claimed by %s"
@@ -1772,6 +1776,10 @@ msgid "Could not be planned (%d):"
 msgstr "无法规划（%d）："
 
 #: cmd/bentoo/overlay_autoupdate_sweep.go
+msgid "%s — kept: newest unmasked, %s masked in profiles/package.mask"
+msgstr "%s — 保留：最新的未屏蔽版本，%s 在 profiles/package.mask 中被屏蔽"
+
+#: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "%s — claimed by %s"
 msgstr "%s — 由 %s 占用"
 
@@ -2038,6 +2046,10 @@ msgstr "通过将其构建到此阶梯的这一级来验证每个拟议的重新
 #: cmd/bentoo/overlay_compare.go
 msgid "Run --realign --depth, which can publish realignments, even though the overlay checkout is behind its upstream. Without it that run is refused, and every other compare only warns"
 msgstr "即使 overlay 的 checkout 落后于其 upstream，也运行可能发布重新对齐结果的 --realign --depth。没有此标志时该运行会被拒绝，其他 compare 仅发出警告"
+
+#: cmd/bentoo/overlay_compare.go
+msgid "Fetch the overlay's remote (overlay.remote, bounded to 60 seconds) before checking whether the checkout is behind its upstream. On by default for --realign --depth, which can publish; --fetch=false skips it. Without a fetch the check reads the remote-tracking ref as the last fetch left it. A failed fetch warns and the run continues on that ref"
+msgstr "在检查 checkout 是否落后于其上游之前，先 fetch overlay 的远程仓库（overlay.remote，限时 60 秒）。对可能发布的 --realign --depth 默认开启；--fetch=false 跳过它。不 fetch 时，检查按上次 fetch 留下的状态读取远程跟踪 ref。fetch 失败时会发出警告，运行基于该 ref 继续"
 
 #: cmd/bentoo/overlay_compare.go
 msgid "Prove the whole plan without the prompt. Only --depth builds anything; publishing stays a separate per-package question, asked only in an interactive terminal and never answered by this flag"
@@ -3484,6 +3496,10 @@ msgstr[0] "已指定 --allow-behind：在落后 %d 个 commit 于 %s 的 checkou
 msgid "The overlay checkout is %d commit(s) behind %s: this run reads a stale tree. Run 'bentoo overlay pull' first."
 msgid_plural "The overlay checkout is %d commit(s) behind %s: this run reads a stale tree. Run 'bentoo overlay pull' first."
 msgstr[0] "overlay 的 checkout 落后 %d 个 commit 于 %s：本次运行读取的是过时的树。请先运行 'bentoo overlay pull'。"
+
+#: cmd/bentoo/overlay_upstream_guard.go
+msgid "Fetching the overlay remote failed, so the count uses the remote-tracking ref as the last fetch left it, which may itself be stale."
+msgstr "fetch overlay 的远程仓库失败，因此计数使用上次 fetch 留下的远程跟踪 ref，它本身可能已过时。"
 
 #: cmd/bentoo/overlay_upstream_guard.go
 msgid "The count uses the remote-tracking ref as the last fetch left it, which may itself be stale; pass --fetch to refresh it."

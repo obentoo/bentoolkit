@@ -952,6 +952,25 @@ func TestAutoupdateApplyCleanReportNamesClaimingEntry(t *testing.T) {
 	}
 }
 
+// TestAutoupdateApplyCleanReportNamesTheMaskLine: a version --apply --clean
+// keeps because the overlay masks the new one says why.
+func TestAutoupdateApplyCleanReportNamesTheMaskLine(t *testing.T) {
+	result := &autoupdate.ApplyResult{
+		Package:    "dev-util/mdds",
+		OldVersion: "3.2.1",
+		NewVersion: "4.0.0",
+		Success:    true,
+		CleanKept: map[string]string{
+			"3.2.1": "package.mask >=dev-util/mdds-4",
+			"4.0.0": "dev-util/mdds",
+		},
+	}
+	out := captureStdout(t, func() { testAutoupdateRun(testAutoupdateOptions()).displayApplyResult(result) })
+	if want := "mdds-3.2.1.ebuild — kept: newest unmasked, >=dev-util/mdds-4 masked in profiles/package.mask"; !strings.Contains(out, want) {
+		t.Errorf("the clean report does not name the mask line.\nwant substring: %q\ngot:\n%s", want, out)
+	}
+}
+
 // TestAutoupdateApplyCleanReportKeepsLegacySingleRemovalLine pins the common
 // case: one ebuild swept still reads exactly as it did before this story.
 func TestAutoupdateApplyCleanReportKeepsLegacySingleRemovalLine(t *testing.T) {

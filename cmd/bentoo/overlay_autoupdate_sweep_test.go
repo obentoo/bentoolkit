@@ -505,3 +505,21 @@ func TestDivergenceReportPointsAtTheSweep(t *testing.T) {
 		}
 	})
 }
+
+// TestKeptLinesNamesTheMaskLine: a version kept because the overlay masks the
+// claimed one says so, naming the mask line, instead of "claimed by".
+func TestKeptLinesNamesTheMaskLine(t *testing.T) {
+	lines := keptLines(map[string]string{
+		"3.2.1": "package.mask >=dev-util/mdds-4",
+		"4.0.0": "dev-util/mdds",
+	})
+	if len(lines) != 2 {
+		t.Fatalf("lines = %v, want 2", lines)
+	}
+	if want := "3.2.1 — kept: newest unmasked, >=dev-util/mdds-4 masked in profiles/package.mask"; lines[0] != want {
+		t.Errorf("first line = %q, want %q", lines[0], want)
+	}
+	if !strings.Contains(lines[1], "claimed by dev-util/mdds") {
+		t.Errorf("second line = %q", lines[1])
+	}
+}

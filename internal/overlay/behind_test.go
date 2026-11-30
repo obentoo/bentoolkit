@@ -147,8 +147,11 @@ func TestCheckUpstreamFetchFailureWarnsAndContinues(t *testing.T) {
 
 	status := CheckUpstream(context.Background(), mock, UpstreamCheckOptions{Fetch: true, Logger: log})
 
-	if !status.IsBehind() || status.Behind != 3 || status.Fetched {
-		t.Fatalf("status = %+v, want 3 behind against the local ref, not fetched", status)
+	if !status.IsBehind() || status.Behind != 3 || status.Fetched || !status.FetchFailed {
+		t.Fatalf("status = %+v, want 3 behind against the local ref, not fetched, fetch failed", status)
+	}
+	if !strings.Contains(status.Refusal().Error(), "this run's fetch failed") {
+		t.Errorf("refusal %q does not say the fetch failed", status.Refusal())
 	}
 	if got := strings.Count(buf.String(), "level=WARN"); got != 1 {
 		t.Fatalf("log has %d WARN lines, want 1: %q", got, buf.String())

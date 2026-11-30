@@ -151,7 +151,7 @@ Examples:
 	// Read back with GetBool in runCompare rather than bound to a variable:
 	// cmd/bentoo takes no new package-level flag variables.
 	cmd.Flags().Bool("allow-behind", false, i18n.N("Run --realign --depth, which can publish realignments, even though the overlay checkout is behind its upstream. Without it that run is refused, and every other compare only warns"))
-	cmd.Flags().Bool("fetch", false, i18n.N("Fetch the overlay's remote (overlay.remote, bounded to 60 seconds) before checking whether the checkout is behind its upstream. Without it the check reads the remote-tracking ref as the last fetch left it; a failed fetch warns and the run continues"))
+	cmd.Flags().Bool("fetch", false, i18n.N("Fetch the overlay's remote (overlay.remote, bounded to 60 seconds) before checking whether the checkout is behind its upstream. On by default for --realign --depth, which can publish; --fetch=false skips it. Without a fetch the check reads the remote-tracking ref as the last fetch left it. A failed fetch warns and the run continues on that ref"))
 	cmd.Flags().BoolVar(&compareYes, "yes", false, i18n.N("Prove the whole plan without the prompt. Only --depth builds anything; publishing stays a separate per-package question, asked only in an interactive terminal and never answered by this flag"))
 	return cmd
 }
@@ -559,6 +559,11 @@ func guardCompareUpstream(ctx context.Context, log *slog.Logger, cmd *cobra.Comm
 		return fmt.Errorf("reading --fetch: %w", err)
 	}
 	writes := compareRealign && compareDepth != ""
+	// A run that can publish measures against the remote as it is now, not
+	// as the last fetch left it; a plain compare stays off the network.
+	if !cmd.Flags().Changed("fetch") {
+		fetch = writes
+	}
 	status := overlayUpstreamStatus(ctx, log, d, cfg, overlayPath, fetch)
 	_, err = enforceOverlayUpstream(log, status, writes, allowBehind)
 	return err

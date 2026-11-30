@@ -56,7 +56,10 @@ func enforceOverlayUpstream(log *slog.Logger, status overlay.UpstreamStatus, wri
 	}
 	output.Warning.Fprintf(os.Stderr, i18n.TCount("The overlay checkout is %d commit(s) behind %s: this run reads a stale tree. Run 'bentoo overlay pull' first.", status.Behind)+"\n",
 		status.Behind, status.Upstream)
-	if !status.Fetched {
+	switch {
+	case status.FetchFailed:
+		output.Warning.Fprintln(os.Stderr, i18n.T("Fetching the overlay remote failed, so the count uses the remote-tracking ref as the last fetch left it, which may itself be stale."))
+	case !status.Fetched:
 		output.Warning.Fprintln(os.Stderr, i18n.T("The count uses the remote-tracking ref as the last fetch left it, which may itself be stale; pass --fetch to refresh it."))
 	}
 	return true, nil
@@ -87,6 +90,20 @@ func (ar *autoupdateRun) upstreamGuardScope() (checked, writes bool) {
 	}
 }
 
+// upstreamFetch says whether the guard fetches the overlay remote before
+// counting. --fetch decides when given. Otherwise a mode that writes, and
+// --check, whose pin writes and auto-disables depend on the guard, fetch: a
+// count against the last fetch let --check write pins and --clean sweep on
+// 2026-11-29 while origin held two commits nobody had fetched. The other
+// modes only read, so they stay off the network unasked. A failed fetch never
+// blocks (overlay.CheckUpstream counts against the local ref).
+func (ar *autoupdateRun) upstreamFetch(writes bool) bool {
+	if ar.opts.fetchUpstreamSet {
+		return ar.opts.fetchUpstream
+	}
+	return writes || ar.opts.check
+}
+
 // guardOverlayUpstream is the autoupdate side of the upstream guard: a
 // writing mode is refused from a checkout behind its upstream, a reading mode
 // warns, and --check additionally runs without writing (behindReadOnly).
@@ -95,7 +112,7 @@ func (ar *autoupdateRun) guardOverlayUpstream(ctx context.Context, cfg *config.C
 	if !checked {
 		return nil
 	}
-	status := overlayUpstreamStatus(ctx, ar.log(), ar.deps, cfg, overlayPath, ar.opts.fetchUpstream)
+	status := overlayUpstreamStatus(ctx, ar.log(), ar.deps, cfg, overlayPath, ar.upstreamFetch(writes))
 	readOnly, err := enforceOverlayUpstream(ar.log(), status, writes, ar.opts.allowBehind)
 	if err != nil {
 		return err

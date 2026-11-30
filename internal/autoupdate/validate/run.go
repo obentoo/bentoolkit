@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"unicode"
 
 	"github.com/obentoo/bentoolkit/internal/gentoo/repo"
 
@@ -1641,13 +1642,31 @@ func mainArchive(names []string, goarch string) (string, bool) {
 // release rather than being it.
 var bundledDistfileMarkers = []string{"-vendor.", "-crates.", "-deps.", "-node_modules.", "-go-mod."}
 
-// signatureSuffixes are the extensions of detached signatures and checksums
-// published beside a release archive.
-var signatureSuffixes = []string{".sig", ".asc", ".sign", ".minisig", ".sha256", ".sha512", ".sha256sum", ".sha512sum"}
+// signatureSuffixes are the extensions of detached signatures, checksums and
+// attestations published beside a release archive: PyPI's PEP 740
+// `.provenance` (amd_debug_tools-0.3.1.tar.gz.provenance, 2026-11-29),
+// Sigstore bundles and in-toto statements.
+var signatureSuffixes = []string{
+	".sig", ".asc", ".sign", ".minisig", ".sha256", ".sha512", ".sha256sum", ".sha512sum",
+	".provenance", ".sigstore", ".sigstore.json", ".intoto.jsonl",
+}
+
+// certificateSuffixes are the extensions of a signing certificate (cosign's
+// `<archive>.pem`). Unlike a signature, a certificate can be a release of its
+// own (a CA bundle's cacert.pem), so it counts only when it follows another
+// extension that is not a version part: m-1.0.tar.gz.pem is set aside,
+// cacert.pem and cacert-2026.11.01.pem are not.
+var certificateSuffixes = []string{".pem", ".crt"}
 
 func isSignatureDistfile(name string) bool {
 	for _, suffix := range signatureSuffixes {
 		if strings.HasSuffix(name, suffix) {
+			return true
+		}
+	}
+	for _, suffix := range certificateSuffixes {
+		base, found := strings.CutSuffix(name, suffix)
+		if ext := filepath.Ext(base); found && len(ext) > 1 && unicode.IsLetter(rune(ext[1])) {
 			return true
 		}
 	}

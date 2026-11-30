@@ -223,10 +223,11 @@ bump already merged upstream reads as "needs rebase". A plain compare only
 warns. `--realign --depth`, which can publish realignments, is refused unless
 `--allow-behind` is given.
 
-The count reads the remote-tracking ref as the last fetch left it, which may
-itself be stale; the warning says so. `--fetch` refreshes it first
-(`overlay.remote`, bounded to 60 seconds); a failed fetch warns once and the
-count uses the local ref. A diverged checkout (ahead and behind) counts as
+A plain compare reads the remote-tracking ref as the last fetch left it, which
+may itself be stale; the warning says so. `--fetch` refreshes it first
+(`overlay.remote`, bounded to 60 seconds), and `--realign --depth` does so by
+default (`--fetch=false` skips it); a failed fetch warns once and the count
+uses the local ref. A diverged checkout (ahead and behind) counts as
 behind. An overlay that is not the top of a git checkout, a detached `HEAD` and
 a branch with no upstream skip the check (logged at DEBUG).
 

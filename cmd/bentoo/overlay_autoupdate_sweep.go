@@ -238,6 +238,10 @@ func keptLines(keep map[string]string) []string {
 
 	lines := make([]string, 0, len(versions))
 	for _, v := range versions {
+		if atom, masked := autoupdate.MaskHolderAtom(keep[v]); masked {
+			lines = append(lines, fmt.Sprintf(i18n.T("%s — kept: newest unmasked, %s masked in profiles/package.mask"), v, atom))
+			continue
+		}
 		if key := keep[v]; key != "" {
 			lines = append(lines, fmt.Sprintf(i18n.T("%s — claimed by %s"), v, key))
 			continue

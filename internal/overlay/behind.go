@@ -27,8 +27,8 @@ const DefaultUpstreamFetchTimeout = 60 * time.Second
 type UpstreamCheckOptions struct {
 	// Fetch refreshes the remote-tracking ref before counting. Off, the count
 	// is taken against the ref as the last fetch or pull left it, which may
-	// itself be stale; that is the default because the check must work
-	// offline and must not touch the network unasked.
+	// itself be stale. The caller decides: the modes that write turn it on,
+	// and a failed fetch never fails the check, so it still works offline.
 	Fetch bool
 	// Remote is the remote Fetch refreshes; empty means "origin", as in Pull.
 	Remote string
@@ -52,6 +52,9 @@ type UpstreamStatus struct {
 	// Fetched reports that the remote-tracking ref was refreshed by this
 	// check, so Behind is current rather than as of the last fetch.
 	Fetched bool
+	// FetchFailed reports that the check asked for a fetch and it failed, so
+	// Behind is as of the last fetch that worked.
+	FetchFailed bool
 }
 
 // IsBehind reports whether the checkout lacks commits its upstream has.
@@ -71,8 +74,11 @@ func (s UpstreamStatus) Refusal() error {
 		diverged = fmt.Sprintf(" and %d ahead (diverged)", s.Ahead)
 	}
 	freshness := "as of the last fetch"
-	if s.Fetched {
+	switch {
+	case s.Fetched:
 		freshness = "just fetched"
+	case s.FetchFailed:
+		freshness = "as of the last fetch; this run's fetch failed"
 	}
 	return fmt.Errorf("%w: branch %s is %d commit(s) behind %s (%s)%s; run 'bentoo overlay pull' first",
 		ErrCheckoutBehind, s.Branch, s.Behind, s.Upstream, freshness, diverged)
@@ -125,6 +131,7 @@ func CheckUpstream(ctx context.Context, runner git.GitExecutor, opts UpstreamChe
 		if err != nil {
 			log.Warn("fetching the overlay remote failed; counting against the local remote-tracking ref, which may be stale",
 				"path", runner.WorkDir(), "remote", remote, "upstream", upstream, "err", err)
+			status.FetchFailed = true
 		} else {
 			status.Fetched = true
 		}
