@@ -138,3 +138,50 @@ func TestModePrecedenceNoTUIOutranksAValidFlag(t *testing.T) {
 		t.Fatalf("ResolveMode(%+v) = %q, want %q: the opt-out outranks an explicit --ui", in, got, ModePlain)
 	}
 }
+
+// TestModePrecedenceOptOutStatesTheOverruledMode pins that an opt-out which
+// overrules an explicit inline or fullscreen request says so. Silence made
+// `--ui=fullscreen` with NO_COLOR set read as a mode that does not work.
+func TestModePrecedenceOptOutStatesTheOverruledMode(t *testing.T) {
+	cases := []struct {
+		name   string
+		in     ModeInputs
+		source string
+		mode   string
+	}{
+		{"flag", ModeInputs{Flag: "fullscreen", NoTUI: true, Interactive: true}, "--ui", "fullscreen"},
+		{"env", ModeInputs{Env: "inline", NoTUI: true, Interactive: true}, "BENTOO_UI", "inline"},
+		{"config", ModeInputs{Config: "inline", NoTUI: true, Interactive: true}, "ui.mode", "inline"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, warning, err := ResolveMode(tc.in)
+			if err != nil {
+				t.Fatalf("ResolveMode(%+v) returned an error: %v", tc.in, err)
+			}
+			if got != ModePlain {
+				t.Fatalf("ResolveMode(%+v) = %q, want %q", tc.in, got, ModePlain)
+			}
+			for _, want := range []string{tc.mode, tc.source, "opt-out", "plain"} {
+				if !strings.Contains(warning, want) {
+					t.Errorf("warning %q does not name %q", warning, want)
+				}
+			}
+		})
+	}
+}
+
+// TestModePrecedenceOptOutQuietWithoutARequest pins the other half: an opt-out
+// with nothing asked for, or with plain asked for, is the operator's own
+// choice and owes no sentence on every run.
+func TestModePrecedenceOptOutQuietWithoutARequest(t *testing.T) {
+	for _, in := range []ModeInputs{
+		{NoTUI: true, Interactive: true},
+		{Flag: "auto", NoTUI: true, Interactive: true},
+		{Flag: "plain", NoTUI: true, Interactive: true},
+	} {
+		if _, warning, err := ResolveMode(in); err != nil || warning != "" {
+			t.Errorf("ResolveMode(%+v) = warning %q, err %v; want neither", in, warning, err)
+		}
+	}
+}

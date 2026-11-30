@@ -1865,6 +1865,17 @@ msgstr "Ничего не скопировано: повторная прове�
 msgid "(the same cause as %s)"
 msgstr "(та же причина, что и у %s)"
 
+#: cmd/bentoo/overlay_autoupdate_scan_live.go
+msgid "Checking for updates"
+msgstr "Поиск обновлений"
+
+#: cmd/bentoo/overlay_autoupdate_scan_live.go
+msgid "%d package(s) checked"
+msgid_plural "%d package(s) checked"
+msgstr[0] "%d пакет проверен"
+msgstr[1] "%d пакета проверено"
+msgstr[2] "%d пакетов проверено"
+
 #: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "Nothing to sweep: every unclaimed ebuild found is protected — see the groups above."
 msgstr "Нечего очищать: каждый найденный невостребованный ebuild защищён — см. группы выше."
@@ -4319,6 +4330,22 @@ msgstr "шлюз %s не прошел для %s-%s; вызывается инс�
 #: internal/autoupdate/applier_gates.go
 msgid "LLM build fixer repaired %s-%s using %s: %s"
 msgstr "Инструмент исправления сборок LLM исправил %s-%s с помощью %s: %s"
+
+#: internal/autoupdate/checker_reporter.go
+msgid "no ebuild in the overlay"
+msgstr "нет ebuild в оверлее"
+
+#: internal/autoupdate/checker_reporter.go
+msgid "skipped: %s"
+msgstr "пропущен: %s"
+
+#: internal/autoupdate/checker_reporter.go
+msgid "%s and %s cannot be compared"
+msgstr "%s и %s нельзя сравнить"
+
+#: internal/autoupdate/checker_reporter.go
+msgid "up to date (%s)"
+msgstr "актуален (%s)"
 
 #: internal/autoupdate/files_version_warning.go
 msgid "%s named for %s, and the ebuild builds ${FILESDIR} paths from a version variable — the %s ebuild will look for %s; copy or rename before src_prepare"

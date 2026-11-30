@@ -9,6 +9,15 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Added
+
+- **A batch `--check` draws a live region while it scans upstream.** It
+  shows "Checking for updates done/total" over one row per package in flight,
+  each closed with its outcome (`0.9.0 → 1.0.5`, up to date, skipped, failed).
+  It replaces the one-line `[pct%] done/total` counter whenever the run draws a
+  live region at all; plain, quiet and single-package runs keep the counter.
+  Ctrl+C in the region stops the run with exit 130 before any report is built.
+
 ### Fixed
 
 - **The build fixer starts for slotted packages again.** `--check --llm` on
@@ -23,6 +32,18 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   by hand (`bentoo overlay staged` keeps a tree that carries a repair bundle). A package name containing `.`,
   which PMS forbids, is now refused at staging because it would share a
   directory with a slotted key.
+
+- **An opt-out that overrules an explicit renderer now says so.**
+  `--ui=fullscreen` (or `BENTOO_UI`, or `ui.mode`) with `NO_COLOR`,
+  `BENTOO_NO_TUI` or `--no-tui` set rendered plain without a word, which read
+  as a mode that does not work. The run now warns which mode was asked for,
+  by which source, and that an opt-out turned it into plain. A stdin the live
+  region cannot poll is also stated as a warning instead of a debug record.
+- **`overlay autoupdate` given a flag but no action now fails.**
+  `bentoo overlay autoupdate --ui=fullscreen` printed the help and exited 0,
+  as if a run had worked and shown nothing. With any flag set and no action it
+  still prints the help, then fails naming the actions. A bare
+  `bentoo overlay autoupdate` still prints the help and exits 0.
 
 ## [0.50.3] - 2026-11-30
 

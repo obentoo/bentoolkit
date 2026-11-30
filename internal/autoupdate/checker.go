@@ -31,6 +31,7 @@ import (
 	"github.com/obentoo/bentoolkit/internal/common/github"
 	"github.com/obentoo/bentoolkit/internal/common/logging"
 	"github.com/obentoo/bentoolkit/internal/common/provider"
+	"github.com/obentoo/bentoolkit/internal/common/tui"
 	"github.com/obentoo/bentoolkit/internal/gentoo/mirror"
 	"github.com/sony/gobreaker"
 )
@@ -309,6 +310,10 @@ type Checker struct {
 	// completes that package's work. It is set via WithProgressCallback. It may
 	// be called concurrently from worker goroutines; see ProgressCallback.
 	progressCallback ProgressCallback
+	// reporter, when non-nil, receives one task per package CheckAll checks:
+	// opened as the package starts and closed with its outcome. Set via
+	// WithCheckReporter; nil reports nothing.
+	reporter tui.Reporter
 	// cacheTTL, when positive, is passed to the default Cache construction so
 	// the user-configured TTL from ~/.config/bentoo/config.yaml reaches Cache.TTL
 	// . Set via WithCacheTTL. Zero (the absence sentinel) keeps the
@@ -2573,6 +2578,9 @@ func (c *Checker) CheckAll(ctx context.Context, force bool) BatchResult[CheckRes
 			total:    uint64(len(pkgs)),
 		}
 	)
+	if c.reporter != nil {
+		c.reporter.BatchStart(len(pkgs))
+	}
 
 	for name := range pkgs {
 		// A select with both cases ready picks at random, so check the context
@@ -2692,13 +2700,19 @@ func (c *Checker) checkAllWorker(ctx context.Context, run *checkAllRun, sem chan
 	// the process: recover it and record a per-package failure.
 	defer func() {
 		if r := recover(); r != nil {
-			run.fail(n, fmt.Errorf("panic: %v", r))
+			err := fmt.Errorf("panic: %v", r)
+			run.fail(n, err)
+			c.reportPackageDone(n, nil, err)
 		}
 	}()
 
+	if c.reporter != nil {
+		c.reporter.TaskStart(n, n)
+	}
 	result, err := c.CheckPackage(ctx, n, force)
 
 	run.record(n, result, err)
+	c.reportPackageDone(n, result, err)
 
 	if c.progressCallback != nil {
 		c.progressCallback(run.progress.Add(1), run.total)

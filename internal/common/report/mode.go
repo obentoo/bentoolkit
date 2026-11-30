@@ -195,6 +195,12 @@ type modeRequest struct {
 	// two ambient sources can both be unusable under one valid flag, and
 	// naming only the first would drop the second silently.
 	outranked []error
+	// optedOut is the mode a source asked for that the opt-out layer replaced
+	// with plain: an inline or fullscreen request that --no-tui, NO_COLOR or
+	// BENTOO_NO_TUI overruled. Empty when there was no such request. It is
+	// stated, because a run that silently ignored an explicit --ui reads as a
+	// mode that does not work.
+	optedOut Mode
 }
 
 // warning renders the one sentence the caller puts on stderr, for the mode that
@@ -205,6 +211,12 @@ type modeRequest struct {
 // fitting the single string this returns. The empty string stays the success
 // signal.
 func (r modeRequest) warning(delivered Mode, downgrade string) string {
+	if r.optedOut != "" {
+		downgrade = joinSentences(fmt.Sprintf(
+			"%s was asked for by %s, but an opt-out is set (--no-tui, NO_COLOR or BENTOO_NO_TUI), so this run renders in plain",
+			r.optedOut, r.statedBy,
+		), downgrade)
+	}
 	if len(r.outranked) == 0 {
 		return downgrade
 	}
@@ -220,10 +232,18 @@ func (r modeRequest) warning(delivered Mode, downgrade string) string {
 	// got.
 	sentence := fmt.Sprintf("%s — outranked by %s, so refused without effect; this run renders in %s",
 		strings.Join(refusals, "; "), r.statedBy, delivered)
-	if downgrade == "" {
-		return sentence
+	return joinSentences(sentence, downgrade)
+}
+
+// joinSentences joins two warning sentences, either of which may be empty.
+func joinSentences(first, second string) string {
+	switch {
+	case first == "":
+		return second
+	case second == "":
+		return first
 	}
-	return sentence + "; " + downgrade
+	return first + "; " + second
 }
 
 // requestedMode applies the source precedence and the refusal of unknown
@@ -288,6 +308,9 @@ func requestedMode(in ModeInputs) (modeRequest, error) {
 	// changes which mode is delivered, not which source outranked the refusal,
 	// and the delivered mode is carried into the sentence separately.
 	if in.NoTUI {
+		if req.mode != "" && req.mode != ModePlain && req.mode != ModeAuto {
+			req.optedOut = req.mode
+		}
 		req.mode = ModePlain
 		return req, nil
 	}
