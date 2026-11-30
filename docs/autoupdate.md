@@ -1579,11 +1579,13 @@ and writes onto a base the next push has to reconcile, so:
 `--allow-behind` runs the mode anyway, with a one-line warning. Prefer `bentoo
 overlay pull`.
 
-The count reads the remote-tracking ref as the last fetch left it, which may
-itself be stale, and the warning says so. Nothing is fetched by default, so the
-check costs no network and works offline. `--fetch` fetches `overlay.remote`
-first, bounded to 60 seconds; a failed fetch logs one WARN and the count uses
-the local ref, so a network outage never fails the run. A diverged checkout
+`--check` and every mode that writes fetch `overlay.remote` first, bounded to
+60 seconds, so the count is against the remote as it is now: on 2026-11-29 a
+count against the last fetch let `--check` write pins and `--clean` sweep while
+origin held two commits nobody had fetched. A failed fetch (offline) logs one
+WARN, the warning says the fetch failed, and the count uses the local
+remote-tracking ref, so a network outage never fails the run. `--fetch=false`
+skips the fetch; `--lint` without `--fix` fetches only with `--fetch`. A diverged checkout
 (ahead and behind) counts as behind. An overlay that is not the top of a git
 checkout, a detached `HEAD` and a branch with no upstream skip the check
 (logged at DEBUG).

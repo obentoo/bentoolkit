@@ -22,6 +22,15 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   line (`3.2.1 — kept: newest unmasked, >=dev-util/mdds-4 masked in
   profiles/package.mask`), `--check` stops reporting that version as
   unclaimed, and an unreadable `package.mask` leaves the directory unplanned.
+- **The stale-checkout guard fetches before a run that writes.** It counted
+  against the remote-tracking ref as the last fetch left it, so on 2026-11-29
+  `--check` wrote pins and `--clean` swept while origin held two commits not
+  yet fetched. `--check` and every mode that writes (`--apply`, `--revive`,
+  `--repair`, `--clean`, `--lint --fix`, `--mark-auto-disabled`), and `overlay
+  compare --realign --depth`, now fetch `overlay.remote` first (bounded to 60
+  seconds). Offline, the fetch fails with a warning and the run goes on against
+  the last fetch, as before; `--fetch=false` skips it. Read-only modes still
+  fetch only with `--fetch`.
 
 ## [0.50.0] - 2026-11-28
 

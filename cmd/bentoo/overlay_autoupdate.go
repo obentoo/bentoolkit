@@ -179,9 +179,11 @@ type autoupdateOptions struct {
 	llm bool
 	// allowBehind lets a writing mode run from a checkout behind its
 	// upstream (see guardOverlayUpstream); fetchUpstream refreshes the
-	// remote-tracking ref before that check.
-	allowBehind   bool
-	fetchUpstream bool
+	// remote-tracking ref before that check, and fetchUpstreamSet records
+	// that --fetch was given, so its absence means the mode's default.
+	allowBehind      bool
+	fetchUpstream    bool
+	fetchUpstreamSet bool
 }
 
 // autoupdateRun is everything one invocation resolved before its mode runs.
@@ -460,7 +462,7 @@ Examples:
 	cmd.Flags().StringVar(&o.distfilesCache, "distfiles-cache", distfiles.DefaultCache, i18n.N("Read-only distfiles cache consulted before download (\"\" disables; overrides the autoupdate.distfiles_cache config key)"))
 	cmd.Flags().BoolVar(&o.noFetchCache, "no-fetch-cache", false, i18n.N("Fetch each URL per record instead of sharing one response across records that declare it"))
 	cmd.Flags().BoolVar(&o.allowBehind, "allow-behind", false, i18n.N("Write even though the overlay checkout is behind its upstream. Without it --apply, --revive, --repair, --clean, --lint --fix and --mark-auto-disabled refuse before writing anything, and --check reports without writing to the overlay or packages.toml. Run 'bentoo overlay pull' instead whenever you can"))
-	cmd.Flags().BoolVar(&o.fetchUpstream, "fetch", false, i18n.N("Fetch the overlay's remote (overlay.remote, bounded to 60 seconds) before checking whether the checkout is behind its upstream. Without it the check reads the remote-tracking ref as the last fetch left it; a failed fetch warns and the run continues"))
+	cmd.Flags().BoolVar(&o.fetchUpstream, "fetch", false, i18n.N("Fetch the overlay's remote (overlay.remote, bounded to 60 seconds) before checking whether the checkout is behind its upstream. On by default for --check and every mode that writes; --fetch=false skips it and reads the remote-tracking ref as the last fetch left it. A failed fetch warns and the run continues on that ref"))
 	cmd.Flags().BoolVar(&o.llm, "llm", false, i18n.N("With --check: prove each pending bump in a staged tree — without it --check only reads versions. With --check or --revive: let the configured claude-code agent take part in validation. --apply only publishes what a check proved and refuses this flag. It enables BOTH agent capabilities — the bump reviewer, which reads what changed between the two versions and may ask for MORE validation than the depth policy chose, and the build fixer, which repairs the STAGED ebuild after a failed build and re-runs the same gate to decide. Set autoupdate.validate.review or fix_on_failure to false to switch one of them back off; neither key enables anything without this flag. Requires the claude CLI on PATH and provider = \"claude-code\" — otherwise the run warns once and the gates run without the agent"))
 	return cmd
 }
@@ -772,6 +774,7 @@ func runAutoupdate(cmd *cobra.Command, args []string, o *autoupdateOptions, d *d
 	// --cooldown writes the published package.mask, so a misuse is refused
 	// before the lock and before any package work.
 	o.cooldownSet = cmd.Flags().Changed("cooldown")
+	o.fetchUpstreamSet = cmd.Flags().Changed("fetch")
 	if err := o.validateCooldownFlag(); err != nil {
 		return err
 	}

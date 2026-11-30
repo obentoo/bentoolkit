@@ -876,9 +876,9 @@ msgstr "Buscar cada URL por registro, em vez de compartilhar uma única resposta
 msgid "Write even though the overlay checkout is behind its upstream. Without it --apply, --revive, --repair, --clean, --lint --fix and --mark-auto-disabled refuse before writing anything, and --check reports without writing to the overlay or packages.toml. Run 'bentoo overlay pull' instead whenever you can"
 msgstr "Grava mesmo que o checkout do overlay esteja atrás do seu upstream. Sem ele, --apply, --revive, --repair, --clean, --lint --fix e --mark-auto-disabled recusam antes de gravar qualquer coisa, e --check relata sem gravar no overlay nem em packages.toml. Sempre que puder, rode 'bentoo overlay pull' em vez disso"
 
-#: cmd/bentoo/overlay_autoupdate.go cmd/bentoo/overlay_compare.go
-msgid "Fetch the overlay's remote (overlay.remote, bounded to 60 seconds) before checking whether the checkout is behind its upstream. Without it the check reads the remote-tracking ref as the last fetch left it; a failed fetch warns and the run continues"
-msgstr "Faz fetch do remote do overlay (overlay.remote, limitado a 60 segundos) antes de verificar se o checkout está atrás do seu upstream. Sem ele, a verificação lê a ref de rastreamento remoto como o último fetch a deixou; um fetch que falha emite um aviso e a execução continua"
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Fetch the overlay's remote (overlay.remote, bounded to 60 seconds) before checking whether the checkout is behind its upstream. On by default for --check and every mode that writes; --fetch=false skips it and reads the remote-tracking ref as the last fetch left it. A failed fetch warns and the run continues on that ref"
+msgstr "Faz fetch do remote do overlay (overlay.remote, limitado a 60 segundos) antes de verificar se o checkout está atrás do seu upstream. Ligado por padrão para --check e todo modo que grava; --fetch=false o pula e lê a ref de rastreamento remoto como o último fetch a deixou. Um fetch que falha emite um aviso e a execução continua sobre essa ref"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "With --check: prove each pending bump in a staged tree — without it --check only reads versions. With --check or --revive: let the configured claude-code agent take part in validation. --apply only publishes what a check proved and refuses this flag. It enables BOTH agent capabilities — the bump reviewer, which reads what changed between the two versions and may ask for MORE validation than the depth policy chose, and the build fixer, which repairs the STAGED ebuild after a failed build and re-runs the same gate to decide. Set autoupdate.validate.review or fix_on_failure to false to switch one of them back off; neither key enables anything without this flag. Requires the claude CLI on PATH and provider = \"claude-code\" — otherwise the run warns once and the gates run without the agent"
@@ -2097,6 +2097,10 @@ msgstr "Comprove cada realinhamento proposto compilando-o até este degrau da es
 #: cmd/bentoo/overlay_compare.go
 msgid "Run --realign --depth, which can publish realignments, even though the overlay checkout is behind its upstream. Without it that run is refused, and every other compare only warns"
 msgstr "Executa --realign --depth, que pode publicar realinhamentos, mesmo que o checkout do overlay esteja atrás do seu upstream. Sem ele essa execução é recusada, e todo outro compare apenas avisa"
+
+#: cmd/bentoo/overlay_compare.go
+msgid "Fetch the overlay's remote (overlay.remote, bounded to 60 seconds) before checking whether the checkout is behind its upstream. On by default for --realign --depth, which can publish; --fetch=false skips it. Without a fetch the check reads the remote-tracking ref as the last fetch left it. A failed fetch warns and the run continues on that ref"
+msgstr "Faz fetch do remote do overlay (overlay.remote, limitado a 60 segundos) antes de verificar se o checkout está atrás do seu upstream. Ligado por padrão para --realign --depth, que pode publicar; --fetch=false o pula. Sem fetch, a verificação lê a ref de rastreamento remoto como o último fetch a deixou. Um fetch que falha emite um aviso e a execução continua sobre essa ref"
 
 #: cmd/bentoo/overlay_compare.go
 msgid "Prove the whole plan without the prompt. Only --depth builds anything; publishing stays a separate per-package question, asked only in an interactive terminal and never answered by this flag"
@@ -3587,6 +3591,10 @@ msgid "The overlay checkout is %d commit(s) behind %s: this run reads a stale tr
 msgid_plural "The overlay checkout is %d commit(s) behind %s: this run reads a stale tree. Run 'bentoo overlay pull' first."
 msgstr[0] "O checkout do overlay está %d commit atrás de %s: esta execução lê uma árvore desatualizada. Rode 'bentoo overlay pull' primeiro."
 msgstr[1] "O checkout do overlay está %d commits atrás de %s: esta execução lê uma árvore desatualizada. Rode 'bentoo overlay pull' primeiro."
+
+#: cmd/bentoo/overlay_upstream_guard.go
+msgid "Fetching the overlay remote failed, so the count uses the remote-tracking ref as the last fetch left it, which may itself be stale."
+msgstr "O fetch do remote do overlay falhou, então a contagem usa a ref de rastreamento remoto como o último fetch a deixou, que também pode estar desatualizada."
 
 #: cmd/bentoo/overlay_upstream_guard.go
 msgid "The count uses the remote-tracking ref as the last fetch left it, which may itself be stale; pass --fetch to refresh it."

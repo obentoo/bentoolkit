@@ -87,6 +87,7 @@ func TestGuardOverlayUpstreamCheckWarnsAndTurnsReadOnly(t *testing.T) {
 	dir, d, fetches := behindCheckout(t, 6, nil)
 	o := testAutoupdateOptions()
 	o.check = true
+	o.fetchUpstream, o.fetchUpstreamSet = false, true // --fetch=false
 	ar := testAutoupdateRunWith(o, d)
 
 	var err error
@@ -101,8 +102,75 @@ func TestGuardOverlayUpstreamCheckWarnsAndTurnsReadOnly(t *testing.T) {
 		}
 	}
 	if *fetches != 0 {
-		t.Errorf("fetched %d time(s) without --fetch", *fetches)
+		t.Errorf("fetched %d time(s) with --fetch=false", *fetches)
 	}
+}
+
+// TestGuardOverlayUpstreamFetchesByDefaultWhenItMatters: on 2026-11-29
+// --check wrote pins and --clean swept while origin held two commits not yet
+// fetched. Every mode that writes, and --check, now fetches before counting
+// unless --fetch=false; the read-only modes still stay off the network.
+func TestGuardOverlayUpstreamFetchesByDefaultWhenItMatters(t *testing.T) {
+	modes := map[string]struct {
+		set       func(o *autoupdateOptions)
+		wantFetch int
+	}{
+		"--check":              {func(o *autoupdateOptions) { o.check = true }, 1},
+		"--apply":              {func(o *autoupdateOptions) { o.apply = "all" }, 1},
+		"--revive":             {func(o *autoupdateOptions) { o.revive = "dev-libs/foo" }, 1},
+		"--repair":             {func(o *autoupdateOptions) { o.repair = "dev-libs/foo" }, 1},
+		"--clean":              {func(o *autoupdateOptions) { o.clean = true }, 1},
+		"--lint --fix":         {func(o *autoupdateOptions) { o.lint, o.fix = true, true }, 1},
+		"--mark-auto-disabled": {func(o *autoupdateOptions) { o.markAutoDisabled = true }, 1},
+		"--lint":               {func(o *autoupdateOptions) { o.lint = true }, 0},
+		"--list":               {func(o *autoupdateOptions) { o.list = true }, 0},
+		"--clean --fetch=false": {func(o *autoupdateOptions) {
+			o.clean, o.fetchUpstream, o.fetchUpstreamSet = true, false, true
+		}, 0},
+		"--lint --fetch": {func(o *autoupdateOptions) {
+			o.lint, o.fetchUpstream, o.fetchUpstreamSet = true, true, true
+		}, 1},
+	}
+	for name, m := range modes {
+		t.Run(name, func(t *testing.T) {
+			dir, d, fetches := behindCheckout(t, 0, nil)
+			o := testAutoupdateOptions()
+			m.set(o)
+			if err := testAutoupdateRunWith(o, d).guardOverlayUpstream(t.Context(), &config.Config{}, dir); err != nil {
+				t.Fatalf("guard = %v, want a pass on an up-to-date checkout", err)
+			}
+			if *fetches != m.wantFetch {
+				t.Errorf("fetched %d time(s), want %d", *fetches, m.wantFetch)
+			}
+		})
+	}
+}
+
+// TestGuardOverlayUpstreamDefaultFetchFailureDoesNotBlock: offline, the
+// default fetch fails and the run goes on against the last fetch, saying so.
+func TestGuardOverlayUpstreamDefaultFetchFailureDoesNotBlock(t *testing.T) {
+	t.Run("up to date on the local ref: --clean runs", func(t *testing.T) {
+		dir, d, fetches := behindCheckout(t, 0, errors.New("network is unreachable"))
+		o := testAutoupdateOptions()
+		o.clean = true
+		if err := testAutoupdateRunWith(o, d).guardOverlayUpstream(t.Context(), &config.Config{}, dir); err != nil || *fetches != 1 {
+			t.Fatalf("guard = %v, fetches = %d; want one failed fetch and a pass", err, *fetches)
+		}
+	})
+	t.Run("behind on the local ref: --check warns that the fetch failed", func(t *testing.T) {
+		dir, d, _ := behindCheckout(t, 2, errors.New("network is unreachable"))
+		o := testAutoupdateOptions()
+		o.check = true
+		ar := testAutoupdateRunWith(o, d)
+		var err error
+		stderr := captureStderr(t, func() { err = ar.guardOverlayUpstream(t.Context(), &config.Config{}, dir) })
+		if err != nil || !ar.behindReadOnly {
+			t.Fatalf("guard = %v, behindReadOnly = %v; want a read-only check", err, ar.behindReadOnly)
+		}
+		if !strings.Contains(stderr, "Fetching the overlay remote failed") {
+			t.Errorf("stderr does not say the fetch failed:\n%s", stderr)
+		}
+	})
 }
 
 func TestGuardOverlayUpstreamLintWithoutFixOnlyWarns(t *testing.T) {
@@ -257,15 +325,17 @@ func TestGuardCompareUpstream(t *testing.T) {
 		depth       string
 		allowBehind bool
 		wantErr     bool
+
+		wantFetch int
 	}{
-		{"plain compare warns", false, "", false, false},
-		{"--realign without --depth warns", true, "", false, false},
-		{"--realign --depth is refused", true, "compile", false, true},
-		{"--realign --depth --allow-behind passes", true, "compile", true, false},
+		{"plain compare warns", false, "", false, false, 0},
+		{"--realign without --depth warns", true, "", false, false, 0},
+		{"--realign --depth is refused", true, "compile", false, true, 1},
+		{"--realign --depth --allow-behind passes", true, "compile", true, false, 1},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			dir, d, _ := behindCheckout(t, 6, nil)
+			dir, d, fetches := behindCheckout(t, 6, nil)
 			// Built first: registering the flags resets the variables behind them.
 			cmd := subCommand(subCommand(newRootCmd(), "overlay"), "compare")
 			compareRealign, compareDepth = c.realign, c.depth
@@ -277,6 +347,9 @@ func TestGuardCompareUpstream(t *testing.T) {
 
 			var err error
 			stderr := captureStderr(t, func() { err = guardCompareUpstream(t.Context(), nil, cmd, d, &config.Config{}, dir) })
+			if *fetches != c.wantFetch {
+				t.Errorf("fetched %d time(s), want %d", *fetches, c.wantFetch)
+			}
 
 			if c.wantErr {
 				if !errors.Is(err, overlay.ErrCheckoutBehind) || !strings.Contains(err.Error(), "--allow-behind") {

@@ -704,8 +704,8 @@ msgstr ""
 msgid "Write even though the overlay checkout is behind its upstream. Without it --apply, --revive, --repair, --clean, --lint --fix and --mark-auto-disabled refuse before writing anything, and --check reports without writing to the overlay or packages.toml. Run 'bentoo overlay pull' instead whenever you can"
 msgstr ""
 
-#: cmd/bentoo/overlay_autoupdate.go cmd/bentoo/overlay_compare.go
-msgid "Fetch the overlay's remote (overlay.remote, bounded to 60 seconds) before checking whether the checkout is behind its upstream. Without it the check reads the remote-tracking ref as the last fetch left it; a failed fetch warns and the run continues"
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Fetch the overlay's remote (overlay.remote, bounded to 60 seconds) before checking whether the checkout is behind its upstream. On by default for --check and every mode that writes; --fetch=false skips it and reads the remote-tracking ref as the last fetch left it. A failed fetch warns and the run continues on that ref"
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
@@ -1867,6 +1867,10 @@ msgstr ""
 
 #: cmd/bentoo/overlay_compare.go
 msgid "Run --realign --depth, which can publish realignments, even though the overlay checkout is behind its upstream. Without it that run is refused, and every other compare only warns"
+msgstr ""
+
+#: cmd/bentoo/overlay_compare.go
+msgid "Fetch the overlay's remote (overlay.remote, bounded to 60 seconds) before checking whether the checkout is behind its upstream. On by default for --realign --depth, which can publish; --fetch=false skips it. Without a fetch the check reads the remote-tracking ref as the last fetch left it. A failed fetch warns and the run continues on that ref"
 msgstr ""
 
 #: cmd/bentoo/overlay_compare.go
@@ -3128,6 +3132,10 @@ msgid "The overlay checkout is %d commit(s) behind %s: this run reads a stale tr
 msgid_plural "The overlay checkout is %d commit(s) behind %s: this run reads a stale tree. Run 'bentoo overlay pull' first."
 msgstr[0] ""
 msgstr[1] ""
+
+#: cmd/bentoo/overlay_upstream_guard.go
+msgid "Fetching the overlay remote failed, so the count uses the remote-tracking ref as the last fetch left it, which may itself be stale."
+msgstr ""
 
 #: cmd/bentoo/overlay_upstream_guard.go
 msgid "The count uses the remote-tracking ref as the last fetch left it, which may itself be stale; pass --fetch to refresh it."
