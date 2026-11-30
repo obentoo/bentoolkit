@@ -20,6 +20,10 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   `.autoupdate/packages.toml`), with their content hash, in
   `<git-dir>/bentoo/autoupdate-written.json` — per worktree, mode 0600, never
   tracked, written atomically under a lock.
+  A failure to record never fails the bump: it is logged at WARN with the
+  package and the run summary prints `Record:  paths not recorded`. Under
+  `--apply all` one snapshot covers every candidate, since the concurrent
+  applies all rewrite `.autoupdate/packages.toml`.
 
 ### Fixed
 

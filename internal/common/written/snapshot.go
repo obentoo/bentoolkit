@@ -166,3 +166,17 @@ func Diff(before, after State, prior Record, pkg string) []Entry {
 	slices.SortFunc(entries, func(x, y Entry) int { return strings.Compare(x.Path, y.Path) })
 	return entries
 }
+
+// Restrict returns the part of s inside the scope of pkg. A batch apply takes
+// one snapshot over every candidate's scope, since concurrent Applies all
+// rewrite the registry, and then attributes each published package its own
+// part.
+func (s State) Restrict(pkg string) State {
+	out := State{root: s.root, files: map[string]fileState{}}
+	for p, st := range s.files {
+		if InScope(pkg, p) {
+			out.files[p] = st
+		}
+	}
+	return out
+}

@@ -1126,6 +1126,10 @@ msgid "Cache:   %s"
 msgstr "缓存：  %s"
 
 #: cmd/bentoo/overlay_autoupdate.go
+msgid "Record:  paths not recorded, 'overlay add --autoupdate' will not stage them: %s"
+msgstr "记录：  路径未记录，'overlay add --autoupdate' 不会暂存它们：%s"
+
+#: cmd/bentoo/overlay_autoupdate.go
 msgid "✓ Update applied successfully"
 msgstr "✓ 更新已成功应用"
 

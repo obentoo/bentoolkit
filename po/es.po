@@ -1142,6 +1142,10 @@ msgid "Cache:   %s"
 msgstr "Caché:   %s"
 
 #: cmd/bentoo/overlay_autoupdate.go
+msgid "Record:  paths not recorded, 'overlay add --autoupdate' will not stage them: %s"
+msgstr "Rastreo: rutas no registradas, 'overlay add --autoupdate' no las añadirá al índice: %s"
+
+#: cmd/bentoo/overlay_autoupdate.go
 msgid "✓ Update applied successfully"
 msgstr "✓ Actualización aplicada correctamente"
 
