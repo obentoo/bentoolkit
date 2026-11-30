@@ -25,6 +25,7 @@ func TestFindDistfile_TheReleaseArchiveWinsOverItsBundles(t *testing.T) {
 		{"an in-toto statement", "2.0", []string{"m-2.0.tar.gz", "m-2.0.intoto.jsonl"}, "m-2.0.tar.gz"},
 		{"a cosign certificate", "2.0", []string{"m-2.0.tar.gz.pem", "m-2.0.tar.gz"}, "m-2.0.tar.gz"},
 		{"a certificate beside a binary", "2.0", []string{"m-2.0-x86_64.AppImage", "m-2.0-x86_64.AppImage.crt"}, "m-2.0-x86_64.AppImage"},
+		{"localai: a node_modules bundle named after its own version", "5.1.0", []string{"LocalAI-v5.1.0-source.tar.gz", "localai-5.1.0-vendor.tar.xz", "localai-react-ui-node_modules-5.1.0.tar.xz", "protoc-gen-go-grpc-1.4.0-vendor.tar.xz"}, "LocalAI-v5.1.0-source.tar.gz"},
 	}
 	for _, c := range cases {
 		t.Run(c.desc, func(t *testing.T) {
@@ -105,6 +106,24 @@ func TestIsSignatureDistfile_ACertificateCanBeTheRelease(t *testing.T) {
 	} {
 		if got := isSignatureDistfile(name); got != want {
 			t.Errorf("isSignatureDistfile(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
+// TestIsBundledDistfile_MarkerNeedsABoundary: a marker is a bundle only when an
+// extension or a version follows it, so a project whose own name merely
+// contains the word is still read as the release.
+func TestIsBundledDistfile_MarkerNeedsABoundary(t *testing.T) {
+	for name, want := range map[string]bool{
+		"localai-react-ui-node_modules-5.1.0.tar.xz": true,
+		"trufflehog-3.97.6-vendor.tar.xz":            true,
+		"m-1.0-deps-2.tar.gz":                        true,
+		"vendor-sync-1.0.tar.gz":                     false,
+		"go-deps-helper-1.0.tar.gz":                  false,
+		"m-1.0-vendored.tar.gz":                      false,
+	} {
+		if got := isBundledDistfile(name); got != want {
+			t.Errorf("isBundledDistfile(%q) = %v; want %v", name, got, want)
 		}
 	}
 }

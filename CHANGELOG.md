@@ -9,6 +9,18 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Fixed
+
+- **A bundle named after its own version is no longer read as a second
+  release archive.** sci-ml/localai-5.1.0 ships
+  `localai-react-ui-node_modules-5.1.0.tar.xz` beside
+  `LocalAI-v5.1.0-source.tar.gz`; the bundle markers (`-vendor`, `-crates`,
+  `-deps`, `-node_modules`, `-go-mod`) only matched when an extension
+  followed them, so the validator found two candidates and the options gate
+  declined with "cannot tell which of 4 distfiles" (2026-11-30). A marker now
+  also counts when a version follows it, and still never inside a longer word
+  (`vendor-sync-1.0.tar.gz`, `m-1.0-vendored.tar.gz` stay release archives).
+
 ## [0.50.2] - 2026-11-30
 
 ### Fixed
