@@ -9,6 +9,18 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Added
+
+- **`bentoo overlay add --autoupdate` stages only the files the autoupdate
+  wrote.** A bare `overlay add` stages every change in the checkout, so on
+  2026-10-24 another session's unfinished validator code rode into three
+  autoupdate commits of the overlay and was pushed under their messages. Every
+  bump `autoupdate --apply` publishes now records the paths it changed in its
+  package scope (the package directory, its md5-cache entries and
+  `.autoupdate/packages.toml`), with their content hash, in
+  `<git-dir>/bentoo/autoupdate-written.json` — per worktree, mode 0600, never
+  tracked, written atomically under a lock.
+
 ### Fixed
 
 - **`--apply` no longer publishes one half of a coupled pair.** Packages
