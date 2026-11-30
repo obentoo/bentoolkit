@@ -19,6 +19,12 @@ func TestFindDistfile_TheReleaseArchiveWinsOverItsBundles(t *testing.T) {
 		{"a single .crate beside the release", "1.2.0", []string{"m-1.2.0.tar.gz", "m-1.2.0.crate"}, "m-1.2.0.tar.gz"},
 		{"parallel: a detached signature", "20261122", []string{"parallel-20261122.tar.bz2", "parallel-20261122.tar.bz2.sig"}, "parallel-20261122.tar.bz2"},
 		{"an armored signature", "2.0", []string{"m-2.0.tar.xz.asc", "m-2.0.tar.xz"}, "m-2.0.tar.xz"},
+		{"amd-debug-tools: a PEP 740 provenance", "0.3.1", []string{"amd_debug_tools-0.3.1.tar.gz", "amd_debug_tools-0.3.1.tar.gz.provenance"}, "amd_debug_tools-0.3.1.tar.gz"},
+		{"a Sigstore bundle", "2.0", []string{"m-2.0.tar.gz.sigstore.json", "m-2.0.tar.gz"}, "m-2.0.tar.gz"},
+		{"a bare Sigstore bundle", "2.0", []string{"m-2.0.tar.gz", "m-2.0.tar.gz.sigstore"}, "m-2.0.tar.gz"},
+		{"an in-toto statement", "2.0", []string{"m-2.0.tar.gz", "m-2.0.intoto.jsonl"}, "m-2.0.tar.gz"},
+		{"a cosign certificate", "2.0", []string{"m-2.0.tar.gz.pem", "m-2.0.tar.gz"}, "m-2.0.tar.gz"},
+		{"a certificate beside a binary", "2.0", []string{"m-2.0-x86_64.AppImage", "m-2.0-x86_64.AppImage.crt"}, "m-2.0-x86_64.AppImage"},
 	}
 	for _, c := range cases {
 		t.Run(c.desc, func(t *testing.T) {
@@ -81,5 +87,24 @@ func TestFindDistfile_OnlyASignaturePresentSaysTheReleaseIsMissing(t *testing.T)
 	_, err := findDistfile(pkgDir, distdir, "20261122")
 	if err == nil || !strings.Contains(err.Error(), "no distfile") {
 		t.Errorf("err = %v; want a refusal saying no archive is present", err)
+	}
+}
+
+// TestIsSignatureDistfile_ACertificateCanBeTheRelease: a .pem or .crt is set
+// aside only when it follows another extension, because a CA bundle's own
+// archive can be a bare cacert.pem.
+func TestIsSignatureDistfile_ACertificateCanBeTheRelease(t *testing.T) {
+	for name, want := range map[string]bool{
+		"cacert-2026-11-01.pem":   false,
+		"root.crt":                false,
+		"cacert-2026.11.01.pem":   false,
+		"m-1.0.tar.gz.pem":        true,
+		"m-1.0.tar.gz.crt":        true,
+		"m-1.0.tar.gz.provenance": true,
+		"m-1.0.tar.gz":            false,
+	} {
+		if got := isSignatureDistfile(name); got != want {
+			t.Errorf("isSignatureDistfile(%q) = %v, want %v", name, got, want)
+		}
 	}
 }

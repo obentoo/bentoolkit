@@ -31,6 +31,14 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   seconds). Offline, the fetch fails with a warning and the run goes on against
   the last fetch, as before; `--fetch=false` skips it. Read-only modes still
   fetch only with `--fetch`.
+- **A PyPI provenance file no longer hides the release archive.** The build
+  gates set aside detached signatures and checksums when they pick the
+  archive to read, but not PEP 740 attestations, so sys-apps/amd-debug-tools-0.3.1
+  failed with "cannot tell which of 2 distfiles" between
+  `amd_debug_tools-0.3.1.tar.gz` and its `.provenance`. `.provenance`,
+  `.sigstore`, `.sigstore.json` and `.intoto.jsonl` are set aside too, and so
+  are `.pem` and `.crt` certificates that follow an archive name
+  (`m-1.0.tar.gz.pem`); a bare `cacert.pem` still counts as an archive.
 
 ## [0.50.0] - 2026-11-28
 
