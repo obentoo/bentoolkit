@@ -444,10 +444,38 @@ msgstr "Добавить файлы в индекс"
 #: cmd/bentoo/overlay_add.go
 msgid ""
 "Add files to the Git staging area in the overlay repository.\n"
-"If no paths are specified, adds all changes (equivalent to \"git add .\")."
+"If no paths are specified, adds all changes (equivalent to \"git add .\").\n"
+"After \"overlay autoupdate --apply\", use --autoupdate instead: a bare add also\n"
+"stages whatever any other session left modified in the checkout."
 msgstr ""
 "Добавьте файлы в индекс Git в репозитории оверлея.\n"
-"Если пути не указаны, добавляются все изменения (эквивалентно команде \"git add .\")."
+"Если пути не указаны, добавляются все изменения (эквивалентно команде \"git add .\").\n"
+"После \"overlay autoupdate --apply\" используйте --autoupdate: add без путей добавляет и то,\n"
+"что любая другая сессия оставила изменённым в checkout."
+
+#: cmd/bentoo/overlay_add.go
+msgid "Stage only the files autoupdate --apply recorded as written, and name every other change as left unstaged"
+msgstr "Добавить в индекс только файлы, которые autoupdate --apply записал как свои, и перечислить все прочие изменения как оставленные вне индекса"
+
+#: cmd/bentoo/overlay_add_autoupdate.go
+msgid "Unstage them with 'git restore --staged <path>', then run again."
+msgstr "Уберите их из индекса командой 'git restore --staged <путь>' и запустите снова."
+
+#: cmd/bentoo/overlay_add_autoupdate.go
+msgid "Already staged, not written by autoupdate (nothing was staged):"
+msgstr "Уже в индексе, но записаны не autoupdate (ничего не добавлено):"
+
+#: cmd/bentoo/overlay_add_autoupdate.go
+msgid "Staged (written by autoupdate):"
+msgstr "Добавлено в индекс (записано autoupdate):"
+
+#: cmd/bentoo/overlay_add_autoupdate.go
+msgid "Not staged (kept in the autoupdate record):"
+msgstr "Не добавлено (остаётся в журнале autoupdate):"
+
+#: cmd/bentoo/overlay_add_autoupdate.go
+msgid "Left unstaged (not written by autoupdate):"
+msgstr "Оставлено вне индекса (записано не autoupdate):"
 
 #: cmd/bentoo/overlay_analyze.go
 msgid "Analyze package and generate autoupdate schema"

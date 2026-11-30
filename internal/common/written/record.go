@@ -59,9 +59,16 @@ func Dir(ctx context.Context, git Git) (string, error) {
 		return "", errors.New("locating the git directory for the autoupdate record: git printed no path")
 	}
 	dir := filepath.Join(gitDir, "bentoo")
+	if _, err := os.Stat(dir); err == nil {
+		// An existing directory keeps the mode it has: re-opening one a person
+		// made read-only would defeat the point of making it so.
+		return dir, nil
+	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("creating the autoupdate record directory %s: %w", dir, err)
 	}
+	// MkdirAll's mode is narrowed by the umask but never widened past it;
+	// the chmod pins exactly 0700 whatever the umask allows.
 	if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // G302: a directory needs the x bit; 0700 keeps it private to the owner
 		return "", fmt.Errorf("restricting the autoupdate record directory %s: %w", dir, err)
 	}

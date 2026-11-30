@@ -442,10 +442,38 @@ msgstr "将文件添加到暂存区"
 #: cmd/bentoo/overlay_add.go
 msgid ""
 "Add files to the Git staging area in the overlay repository.\n"
-"If no paths are specified, adds all changes (equivalent to \"git add .\")."
+"If no paths are specified, adds all changes (equivalent to \"git add .\").\n"
+"After \"overlay autoupdate --apply\", use --autoupdate instead: a bare add also\n"
+"stages whatever any other session left modified in the checkout."
 msgstr ""
 "将文件添加到叠加仓库中的 Git 暂存区。\n"
-"如果未指定路径，则添加所有更改（等同于“git add .”）。"
+"如果未指定路径，则添加所有更改（等同于“git add .”）。\n"
+"在 \"overlay autoupdate --apply\" 之后请改用 --autoupdate：不带路径的 add 还会\n"
+"暂存其他会话在该检出中留下的所有修改。"
+
+#: cmd/bentoo/overlay_add.go
+msgid "Stage only the files autoupdate --apply recorded as written, and name every other change as left unstaged"
+msgstr "只暂存 autoupdate --apply 记录为其写入的文件，并列出其他所有未暂存的改动"
+
+#: cmd/bentoo/overlay_add_autoupdate.go
+msgid "Unstage them with 'git restore --staged <path>', then run again."
+msgstr "用 'git restore --staged <路径>' 取消暂存后再运行。"
+
+#: cmd/bentoo/overlay_add_autoupdate.go
+msgid "Already staged, not written by autoupdate (nothing was staged):"
+msgstr "已暂存但并非 autoupdate 写入（未暂存任何内容）："
+
+#: cmd/bentoo/overlay_add_autoupdate.go
+msgid "Staged (written by autoupdate):"
+msgstr "已暂存（autoupdate 写入）："
+
+#: cmd/bentoo/overlay_add_autoupdate.go
+msgid "Not staged (kept in the autoupdate record):"
+msgstr "未暂存（保留在 autoupdate 记录中）："
+
+#: cmd/bentoo/overlay_add_autoupdate.go
+msgid "Left unstaged (not written by autoupdate):"
+msgstr "保持未暂存（并非 autoupdate 写入）："
 
 #: cmd/bentoo/overlay_analyze.go
 msgid "Analyze package and generate autoupdate schema"

@@ -180,3 +180,26 @@ func (s State) Restrict(pkg string) State {
 	}
 	return out
 }
+
+// DirtyPaths lists every modified, deleted or untracked path of the whole
+// checkout, untracked files inside new directories included, as
+// repository-relative paths. The stager names these as left unstaged.
+func DirtyPaths(ctx context.Context, git Git) ([]string, error) {
+	out, err := git.Run(ctx, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+	if err != nil {
+		return nil, fmt.Errorf("listing changed paths of the checkout: %w", err)
+	}
+	paths, err := parsePorcelainZ(out)
+	if err != nil {
+		return nil, fmt.Errorf("reading git status of the checkout: %w", err)
+	}
+	return paths, nil
+}
+
+// CurrentState reports whether path (repository-relative) exists under the
+// checkout root and its sha256, the same way a snapshot hashes it, so a stager
+// can tell whether a recorded path still holds what the Apply left.
+func CurrentState(root, path string) (sha256 string, deleted bool, err error) {
+	st, err := hashPath(root, path)
+	return st.sha256, st.deleted, err
+}

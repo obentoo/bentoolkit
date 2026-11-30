@@ -443,10 +443,38 @@ msgstr "Adicionar arquivos à área de preparação"
 #: cmd/bentoo/overlay_add.go
 msgid ""
 "Add files to the Git staging area in the overlay repository.\n"
-"If no paths are specified, adds all changes (equivalent to \"git add .\")."
+"If no paths are specified, adds all changes (equivalent to \"git add .\").\n"
+"After \"overlay autoupdate --apply\", use --autoupdate instead: a bare add also\n"
+"stages whatever any other session left modified in the checkout."
 msgstr ""
 "Adicionar arquivos à área de preparação do Git no repositório de overlay.\n"
-"Se nenhum caminho for especificado, adiciona todas as alterações (equivalente a \"git add .\")."
+"Se nenhum caminho for especificado, adiciona todas as alterações (equivalente a \"git add .\").\n"
+"Depois de \"overlay autoupdate --apply\", use --autoupdate: um add sem caminhos também\n"
+"adiciona o que qualquer outra sessão deixou modificado no checkout."
+
+#: cmd/bentoo/overlay_add.go
+msgid "Stage only the files autoupdate --apply recorded as written, and name every other change as left unstaged"
+msgstr "Adiciona ao índice só os arquivos que o autoupdate --apply registrou como escritos, e lista toda outra alteração como não adicionada"
+
+#: cmd/bentoo/overlay_add_autoupdate.go
+msgid "Unstage them with 'git restore --staged <path>', then run again."
+msgstr "Retire-os do índice com 'git restore --staged <caminho>' e rode de novo."
+
+#: cmd/bentoo/overlay_add_autoupdate.go
+msgid "Already staged, not written by autoupdate (nothing was staged):"
+msgstr "Já no índice, não escritos pelo autoupdate (nada foi adicionado):"
+
+#: cmd/bentoo/overlay_add_autoupdate.go
+msgid "Staged (written by autoupdate):"
+msgstr "Adicionados ao índice (escritos pelo autoupdate):"
+
+#: cmd/bentoo/overlay_add_autoupdate.go
+msgid "Not staged (kept in the autoupdate record):"
+msgstr "Não adicionados (mantidos no registro do autoupdate):"
+
+#: cmd/bentoo/overlay_add_autoupdate.go
+msgid "Left unstaged (not written by autoupdate):"
+msgstr "Deixados fora do índice (não escritos pelo autoupdate):"
 
 #: cmd/bentoo/overlay_analyze.go
 msgid "Analyze package and generate autoupdate schema"

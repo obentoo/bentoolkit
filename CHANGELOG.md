@@ -24,6 +24,13 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   package and the run summary prints `Record:  paths not recorded`. Under
   `--apply all` one snapshot covers every candidate, since the concurrent
   applies all rewrite `.autoupdate/packages.toml`.
+  `overlay add --autoupdate` then stages exactly the recorded paths still at
+  the content the apply left (deletions included), refuses with
+  `changed-since-apply` a path edited since and with `dirty-before-apply` one
+  that already held uncommitted changes, lists every other change as left
+  unstaged, and exits 1 on any refusal, on a missing record, or when the index
+  already holds a path the autoupdate did not write (nothing is staged then).
+  It takes no paths; bare `overlay add` is unchanged.
 
 ### Fixed
 
