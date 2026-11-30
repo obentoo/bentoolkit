@@ -9,6 +9,8 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+## [0.50.2] - 2026-11-30
+
 ### Fixed
 
 - **The mirror guard moves with the bump.** On 2026-11-29 `--apply all --clean
@@ -2706,7 +2708,8 @@ below for why that is a measurement rather than a hope.
   existing fixer messages are byte for byte what they were, because a review
   told "claude fixer aborted" would be told about an operation it never ran.
 
-[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.50.1...HEAD
+[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.50.2...HEAD
+[0.50.2]: https://github.com/obentoo/bentoolkit/compare/v0.50.1...v0.50.2
 [0.50.1]: https://github.com/obentoo/bentoolkit/compare/v0.50.0...v0.50.1
 [0.50.0]: https://github.com/obentoo/bentoolkit/compare/v0.49.3...v0.50.0
 [0.49.3]: https://github.com/obentoo/bentoolkit/compare/v0.49.2...v0.49.3
