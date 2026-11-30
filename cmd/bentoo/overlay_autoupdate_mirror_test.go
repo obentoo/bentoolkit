@@ -110,12 +110,16 @@ func TestMirrorDisposition(t *testing.T) {
 	}
 }
 
-// TestDisplayMirrorConversion_GuardLine: the apply summary of a re-mirror
-// names the guard line to move.
+// TestDisplayMirrorConversion_GuardLine: the apply summary names the guard
+// line it moved and the one still stale.
 func TestDisplayMirrorConversion_GuardLine(t *testing.T) {
-	result := &autoupdate.ApplyResult{MirrorGuard: []mirror.GuardIssue{{Line: 4, Text: ">dev-debug/gdb-18.1-r2:0::gentoo", Reason: "the bound 18.1-r2 is below our mirror"}}}
+	result := &autoupdate.ApplyResult{
+		MirrorGuardMoved: []mirror.GuardMove{{Line: 3, Package: "dev-debug/gdb", Slot: "0", From: "18.1-r2", To: "18.1-r3"}},
+		MirrorGuard:      []mirror.GuardIssue{{Line: 4, Text: ">dev-python/gone-1.0:0::gentoo", Reason: "the overlay no longer carries dev-python/gone:0"}},
+	}
 	out := captureStdout(t, func() { displayMirrorConversion(result) })
-	if !strings.Contains(out, "move the guard line") || !strings.Contains(out, "profiles/package.mask:4") {
+	if !strings.Contains(out, "guard line moved to our version") || !strings.Contains(out, "profiles/package.mask:3: mirror-guard: >dev-debug/gdb-18.1-r2:0::gentoo -> >dev-debug/gdb-18.1-r3:0::gentoo") ||
+		!strings.Contains(out, "guard line still stale") || !strings.Contains(out, "profiles/package.mask:4") {
 		t.Errorf("output:\n%s", out)
 	}
 	if strings.Contains(out, "same-version mirror") {

@@ -496,8 +496,17 @@ bentoo-mirror-guard` … `# END bentoo-mirror-guard`) and fails on a stale line:
 a package or SLOT the overlay no longer mirrors (the mask hides ::gentoo's
 versions with nothing of ours in their place), a mirror that no longer lists
 `python3_15`, a bound below our current mirror, a line not qualified
-`::gentoo`, or one not of the form `>cat/pkg-PVR:SLOT::gentoo`. `--fix` never
-edits the block.
+`::gentoo`, or one not of the form `>cat/pkg-PVR:SLOT::gentoo`.
+
+`--fix` repairs one kind of guard line: a bound below our mirror is moved to
+our best version in its SLOT, the move an apply makes when it publishes (see
+[the mirror guard follows the bump](autoupdate.md#the-mirror-guard-follows-the-bump)).
+It prints each line before and after, and writes behind the same gate as the
+registry repair: `--yes`, or a yes at an interactive terminal. Every other
+stale line needs a person and is left as written. The exit code describes the
+block after the run: a line `--fix` could not or did not move still fails with
+`profiles/package.mask: N stale mirror guard line(s)`, and no `OK` line is
+printed.
 
 `--fix` repairs the deviations that have one right answer: the retired `binary`
 key becomes `type = "bin"` (or is dropped where `type` is already there), a

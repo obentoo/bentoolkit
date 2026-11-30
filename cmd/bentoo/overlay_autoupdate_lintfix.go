@@ -30,14 +30,15 @@ import (
 // runLintFix is the --fix half of runLint. issues is what the lint above
 // reported, already printed; it is carried here so the paths that write nothing
 // can state what is still outstanding without re-reading a file they did not
-// touch.
+// touch. guardLeft is how many stale mirror guard lines fixMirrorGuard left:
+// a clean registry beside them still exits 1 and never prints "OK".
 //
 // It owns the exit code from here on, and the question that code answers is
 // always the same: is anything still reported? 0 only when nothing is — so a
 // declined repair, a refused unattended write and a repair that left the
 // unrepairable findings behind all exit 1, and the pre-commit hook that runs
 // --lint next agrees with what this run just said.
-func (ar *autoupdateRun) runLintFix(overlayPath string, issues []registry.LintIssue) error {
+func (ar *autoupdateRun) runLintFix(overlayPath string, issues []registry.LintIssue, guardLeft int) error {
 	result, err := registry.RepairPackagesConfig(overlayPath)
 	if err != nil {
 		// RepairPackagesConfig has written nothing: it returns an error only when
@@ -59,7 +60,7 @@ func (ar *autoupdateRun) runLintFix(overlayPath string, issues []registry.LintIs
 		// moments ago and nothing has been written since, so a second copy would
 		// be the same lines twice in one screen. One sentence ties the two facts
 		// together instead — nothing was repairable, and what remains is why.
-		return summarizeUnrepaired(issues)
+		return summarizeUnrepaired(issues, guardLeft)
 	}
 
 	diff, err := repairDiff(result)
@@ -110,7 +111,7 @@ func (ar *autoupdateRun) runLintFix(overlayPath string, issues []registry.LintIs
 		// before allowing it — so if it fires, the write is the suspect.
 		return failWith(1, fmt.Errorf("packages.toml was repaired but no longer lints: %w", err))
 	}
-	return reportUnrepaired(remaining)
+	return reportUnrepaired(remaining, guardLeft)
 }
 
 // reportUnrepaired states what the registry says NOW and sets the exit code from
@@ -123,8 +124,11 @@ func (ar *autoupdateRun) runLintFix(overlayPath string, issues []registry.LintIs
 // repaired without knowing where upstream versions itself — so a run that
 // ended on "repaired!" while those remain would imply a clean registry that the
 // next --lint will contradict.
-func reportUnrepaired(remaining []registry.LintIssue) error {
+func reportUnrepaired(remaining []registry.LintIssue, guardLeft int) error {
 	if len(remaining) == 0 {
+		if guardLeft > 0 {
+			return staleGuardFailure(guardLeft)
+		}
 		output.Success.Println(i18n.T("packages.toml: record model OK"))
 		return nil
 	}
@@ -143,8 +147,11 @@ func reportUnrepaired(remaining []registry.LintIssue) error {
 // The two facts belong in one sentence. "Nothing to repair" followed by "N
 // issues remain" reads as a contradiction to anyone who does not already know
 // that a rule may carry no repair; said together, the second explains the first.
-func summarizeUnrepaired(remaining []registry.LintIssue) error {
+func summarizeUnrepaired(remaining []registry.LintIssue, guardLeft int) error {
 	if len(remaining) == 0 {
+		if guardLeft > 0 {
+			return staleGuardFailure(guardLeft)
+		}
 		output.Success.Println(i18n.T("packages.toml: record model OK"))
 		return nil
 	}

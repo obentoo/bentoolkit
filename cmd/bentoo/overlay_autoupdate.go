@@ -1525,13 +1525,16 @@ func (ar *autoupdateRun) runLint(overlayPath string) error {
 	for _, issue := range issues {
 		output.Error.Println("  " + issue.String())
 	}
-	// The mirror guard lives in profiles/package.mask, not in packages.toml, so
-	// --fix never touches it; a stale line fails a plain --lint.
-	guard := lintMirrorGuard(ar.log(), overlayPath)
+	// The mirror guard lives in profiles/package.mask, not in packages.toml; a
+	// stale line fails a plain --lint, and --fix moves the bounds it can.
+	guard, guardErr := lintMirrorGuard(overlayPath)
 	if err != nil {
 		// --fix adds nothing on this path: a file that does not load cannot be
 		// repaired either, and RepairPackagesConfig refuses to start on one.
 		return failWith(1, fmt.Errorf("failed to lint packages.toml: %w", err))
+	}
+	if guardErr != nil {
+		return failWith(1, fmt.Errorf("profiles/package.mask: %w", guardErr))
 	}
 
 	if len(issues) > 0 {
@@ -1539,18 +1542,19 @@ func (ar *autoupdateRun) runLint(overlayPath string) error {
 	}
 
 	if ar.opts.fix {
-		// From here the repair owns the verdict: the exit code must describe the
-		// registry as it stands AFTER the run, which the list above no longer
-		// does.
-		return ar.runLintFix(overlayPath, issues)
+		// From here the repairs own the verdict: the exit code must describe the
+		// registry and the guard as they stand AFTER the run, which the lists
+		// above no longer do.
+		guard = ar.fixMirrorGuard(overlayPath, guard)
+		return ar.runLintFix(overlayPath, issues, len(guard))
 	}
 
-	if len(issues) == 0 && guard == 0 {
+	if len(issues) == 0 && len(guard) == 0 {
 		output.Success.Println(i18n.T("packages.toml: record model OK"))
 		return nil
 	}
 	if len(issues) == 0 {
-		return failWith(1, fmt.Errorf("profiles/package.mask: %d stale mirror guard line(s)", guard))
+		return staleGuardFailure(len(guard))
 	}
 	return failWith(1, fmt.Errorf("packages.toml: %d issue(s)", len(issues)))
 }

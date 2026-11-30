@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"log/slog"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/ebuilds"
@@ -16,11 +15,14 @@ import (
 // prose that still describes a same-version mirror. It prints nothing for a
 // bump that did not leave ::gentoo behind, and names only the prose that
 // exists: a bump of a package that never was a mirror (no header, no
-// `patched` text) gets no such line. It also names the mirror guard lines a
-// re-mirror left behind.
+// `patched` text) gets no such line. It also names the mirror guard lines the
+// apply moved with the new version, and the package's guard lines still stale.
 func displayMirrorConversion(result *autoupdate.ApplyResult) {
+	for _, m := range result.MirrorGuardMoved {
+		output.Info.Printf("    "+i18n.T("Mirror:  guard line moved to our version — %s")+"\n", m.String())
+	}
 	for _, g := range result.MirrorGuard {
-		output.Warning.Printf("    "+i18n.T("Mirror:  move the guard line, the re-mirror is above it — %s")+"\n", g.String())
+		output.Warning.Printf("    "+i18n.T("Mirror:  guard line still stale, fix it by hand — %s")+"\n", g.String())
 	}
 	conv := result.MirrorConversion
 	if conv == nil {
@@ -150,15 +152,15 @@ func mirrorDisposition(f autoupdate.MirrorFinding, queued map[string]bool) strin
 }
 
 // lintMirrorGuard prints the stale lines of the mirror guard block for
-// --lint and returns how many there were.
-func lintMirrorGuard(log *slog.Logger, overlayPath string) int {
+// --lint and returns them. A package.mask it cannot read is an error, never
+// an empty list: a lint that could not look must not say the block is clean.
+func lintMirrorGuard(overlayPath string) ([]mirror.GuardIssue, error) {
 	issues, err := mirror.StaleGuard(overlayPath)
 	if err != nil {
-		log.Warn("mirror: the guard block could not be read", "err", err)
-		return 0
+		return nil, fmt.Errorf("reading the mirror guard block: %w", err)
 	}
 	for _, g := range issues {
 		output.Error.Println("  " + g.String())
 	}
-	return len(issues)
+	return issues, nil
 }

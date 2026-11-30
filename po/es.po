@@ -986,6 +986,7 @@ msgstr[0] "Se ha indicado --yes: se va a escribir %d anclaje de versión sin sol
 msgstr[1] "Se ha indicado --yes: se van a escribir %d fijaciones de versión sin preguntar."
 
 #: cmd/bentoo/overlay_autoupdate.go cmd/bentoo/overlay_autoupdate_lintfix.go
+#: cmd/bentoo/overlay_autoupdate_lintguard.go
 #: cmd/bentoo/overlay_autoupdate_markauto.go
 msgid "Not an interactive terminal and --yes was not given: nothing written."
 msgstr "No es un terminal interactivo y no se ha especificado --yes: no se ha escrito nada."
@@ -1506,6 +1507,54 @@ msgid_plural "About to rewrite packages.toml with %d repair(s):"
 msgstr[0] "A punto de reescribir packages.toml con %d reparación:"
 msgstr[1] "A punto de sobrescribir packages.toml con %d reparaciones:"
 
+#: cmd/bentoo/overlay_autoupdate_lintguard.go
+msgid "Nothing to move in the mirror guard: the %d line(s) above need a human — --fix does not guess at them."
+msgid_plural "Nothing to move in the mirror guard: the %d line(s) above need a human — --fix does not guess at them."
+msgstr[0] "Nada que mover en la guarda de espejos: la %d línea de arriba necesita una persona — --fix no adivina."
+msgstr[1] "Nada que mover en la guarda de espejos: las %d líneas de arriba necesitan una persona — --fix no adivina."
+
+#: cmd/bentoo/overlay_autoupdate_lintguard.go
+msgid "Mirror Guard Repair"
+msgstr "Reparación de la guarda de espejos"
+
+#: cmd/bentoo/overlay_autoupdate_lintguard.go
+msgid "profiles/package.mask is unchanged."
+msgstr "profiles/package.mask no se ha modificado."
+
+#: cmd/bentoo/overlay_autoupdate_lintguard.go
+msgid "The mirror guard was NOT moved: %v"
+msgstr "La guarda de espejos NO se movió: %v"
+
+#: cmd/bentoo/overlay_autoupdate_lintguard.go
+msgid "Moved %d mirror guard line(s) in profiles/package.mask."
+msgid_plural "Moved %d mirror guard line(s) in profiles/package.mask."
+msgstr[0] "Movida %d línea de la guarda de espejos en profiles/package.mask."
+msgstr[1] "Movidas %d líneas de la guarda de espejos en profiles/package.mask."
+
+#: cmd/bentoo/overlay_autoupdate_lintguard.go
+msgid "%d mirror guard line(s) still need a human — --fix does not guess at them:"
+msgid_plural "%d mirror guard line(s) still need a human — --fix does not guess at them:"
+msgstr[0] "%d línea de la guarda de espejos aún necesita una persona — --fix no adivina:"
+msgstr[1] "%d líneas de la guarda de espejos aún necesitan una persona — --fix no adivina:"
+
+#: cmd/bentoo/overlay_autoupdate_lintguard.go
+msgid "--yes given: moving %d mirror guard line(s) without a prompt."
+msgid_plural "--yes given: moving %d mirror guard line(s) without a prompt."
+msgstr[0] "--yes indicado: moviendo %d línea de la guarda de espejos sin preguntar."
+msgstr[1] "--yes indicado: moviendo %d líneas de la guarda de espejos sin preguntar."
+
+#: cmd/bentoo/overlay_autoupdate_lintguard.go
+msgid "Re-run with --yes to move these %d mirror guard line(s) unattended."
+msgid_plural "Re-run with --yes to move these %d mirror guard line(s) unattended."
+msgstr[0] "Vuelva a ejecutar con --yes para mover esta %d línea de la guarda de espejos sin supervisión."
+msgstr[1] "Vuelva a ejecutar con --yes para mover estas %d líneas de la guarda de espejos sin supervisión."
+
+#: cmd/bentoo/overlay_autoupdate_lintguard.go
+msgid "Move %d mirror guard line(s) in profiles/package.mask? (the lines above are the whole change)"
+msgid_plural "Move %d mirror guard line(s) in profiles/package.mask? (the lines above are the whole change)"
+msgstr[0] "¿Mover %d línea de la guarda de espejos en profiles/package.mask? (las líneas de arriba son todo el cambio)"
+msgstr[1] "¿Mover %d líneas de la guarda de espejos en profiles/package.mask? (las líneas de arriba son todo el cambio)"
+
 #: cmd/bentoo/overlay_autoupdate_markauto.go
 msgid "Registry Migration — record the automatic disable origin"
 msgstr "Migración del registro: registrar el origen de la desactivación automática"
@@ -1571,8 +1620,12 @@ msgstr[0] "¿Marcar %d entrada con disabled_by = \"auto\"? (%d excluidas, el pla
 msgstr[1] "¿Sellar %d entradas con disabled_by = \"auto\"? (%d excluidas, el plan anterior es el cambio completo)"
 
 #: cmd/bentoo/overlay_autoupdate_mirror.go
-msgid "Mirror:  move the guard line, the re-mirror is above it — %s"
-msgstr "Espejo:  mueva la línea de la guarda, el re-espejo está por encima — %s"
+msgid "Mirror:  guard line moved to our version — %s"
+msgstr "Espejo:  línea de la guarda movida a nuestra versión — %s"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "Mirror:  guard line still stale, fix it by hand — %s"
+msgstr "Espejo:  línea de la guarda aún obsoleta, corríjala a mano — %s"
 
 #: cmd/bentoo/overlay_autoupdate_mirror.go
 msgid "Mirror:  this bump is past ::gentoo; its header comment and registry `patched` text still describe a same-version mirror — rewrite them"
