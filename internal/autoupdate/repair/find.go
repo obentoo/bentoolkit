@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/obentoo/bentoolkit/internal/autoupdate/validate"
 )
 
 // ErrNoBundle reports that no repair bundle exists for the requested package.
@@ -16,17 +18,20 @@ var ErrNoBundle = errors.New("no repair bundle")
 var ErrStagedTreeGone = errors.New("staged tree no longer exists")
 
 // FindBundle returns the newest bundle, by Created, among the staged trees of
-// pkg ("category/name") under <stagingRoot>/<category>/<name>/<version>/, and
+// pkg ("category/name", possibly with ":slot" or "@label") under
+// validate.StagedPackageDir(stagingRoot, pkg)/<version>/, and
 // the path it was read from. With no bundle the error is ErrNoBundle and names
 // the packages that do have one; with only unreadable bundles it is their read
 // errors, each naming its path. A bundle whose staged root is gone yields
 // ErrStagedTreeGone naming that root.
 func FindBundle(stagingRoot, pkg string) (Bundle, string, error) {
-	cat, name, err := splitPackage(pkg)
-	if err != nil {
+	if _, _, err := splitPackage(pkg); err != nil {
 		return Bundle{}, "", err
 	}
-	pkgDir := filepath.Join(stagingRoot, cat, name)
+	pkgDir, err := validate.StagedPackageDir(stagingRoot, pkg)
+	if err != nil {
+		return Bundle{}, "", fmt.Errorf("find repair bundle for %s: %w", pkg, err)
+	}
 	paths, err := bundlesIn(pkgDir)
 	if err != nil {
 		return Bundle{}, "", fmt.Errorf("find repair bundle for %s: %w", pkg, err)
@@ -103,8 +108,12 @@ func checkStagedRoot(root string) error {
 	return nil
 }
 
-// ListBundles returns each package ("category/name") that has at least one
-// bundle under stagingRoot, once and sorted. A missing staging root has none.
+// ListBundles returns each package key ("category/name", possibly with ":slot"
+// or "@label") that has at least one bundle under stagingRoot, once and sorted,
+// spelled as FindBundle takes it. A missing staging root has none. A directory
+// in the layout of bentoolkit 0.50.3 or older (a raw ':' in its name) is
+// skipped: FindBundle no longer looks there, so listing it would offer a
+// package that --repair then reports as having no bundle.
 func ListBundles(stagingRoot string) ([]string, error) {
 	cats, err := readDirs(stagingRoot)
 	if err != nil {
@@ -121,8 +130,9 @@ func ListBundles(stagingRoot string) ([]string, error) {
 			if err != nil {
 				return nil, fmt.Errorf("list repair bundles: %w", err)
 			}
-			if len(paths) > 0 {
-				out = append(out, cat+"/"+name)
+			key, current := validate.StagedKeyFromDir(cat, name)
+			if len(paths) > 0 && current {
+				out = append(out, key)
 			}
 		}
 	}

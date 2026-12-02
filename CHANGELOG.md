@@ -9,6 +9,21 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Fixed
+
+- **The build fixer starts for slotted packages again.** `--check --llm` on
+  `net-libs/nodejs:26`, `net-libs/webkit-gtk:6` and `net-libs/webkit-gtk:4.1`
+  failed with `own directory ".../staging/net-libs/nodejs:26/...": not an
+  absolute path made only of [A-Za-z0-9._+@/-]` (2026-12-02): the staged tree's
+  directory carried the slot's `:`, which the agent permission rules refuse.
+  A slotted key now stages under `<package>.<slot>`
+  (`staging/net-libs/nodejs.26/<version>`); `--repair <cat/pkg:slot>` finds
+  it by the same key. Trees left under the old `<package>:<slot>` name are not
+  reused or offered for repair: rerun `--check`, then remove the old directory
+  by hand (`bentoo overlay staged` keeps a tree that carries a repair bundle). A package name containing `.`,
+  which PMS forbids, is now refused at staging because it would share a
+  directory with a slotted key.
+
 ## [0.50.3] - 2026-11-30
 
 ### Fixed

@@ -1414,6 +1414,16 @@ were. A bundle without the mark, as a plain failed check writes it, is restaged
 over as before. That mark is the only part of the bundle `--apply`
 and `--check` read; everything else in it is for `--repair` and for you.
 
+Staged trees live under `<autoupdate>/staging/<category>/<package>/<version>`.
+For a slotted key the package directory writes the slot's `:` as `.`
+(`net-libs/nodejs:26` → `staging/net-libs/nodejs.26/…`), because the staged
+tree is the build fixer's own directory and a `:` cannot appear in its
+permission rules; a label keeps its `@` (`zed@stable`). `--repair` still takes
+the key as written in `packages.toml`. Trees staged by 0.50.3 or older under
+`<package>:<slot>` are no longer looked up: rerun `--check` to restage the
+bump, then delete the old directory by hand (`bentoo overlay staged` keeps a
+tree that carries a repair bundle).
+
 To give a repair up, delete the tree's `.bentoo-repair.json`. With the bundle
 gone, the next `--check` restages the package from scratch, and the staged
 sweep treats the tree like any other.
