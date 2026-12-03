@@ -70,6 +70,18 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   `-checksums.txt`, `SHA256SUMS` and `SHA512SUMS`, as it already did for
   `.sig`, `.asc` and `.sha256`. Other `.txt` distfiles are still read, since
   one can be the release itself.
+- **An expired `claude` login is reported as such, and stops further LLM
+  calls.** On 2026-12-03 an expired OAuth session made the build fixer for
+  `net-analyzer/wireshark` fail with `claude fixer failed: exit 1
+  (subtype=success)`, the cause buried in a `result:` line, and the package
+  read as if a repair had been tried and failed; every later fixer and review
+  call in the run failed the same way. bentoo now recognises the CLI's
+  authentication failures and says "claude is not authenticated", quoting the
+  CLI's own line, with the remedy: log in by running `claude` (or check the
+  configured Anthropic API key), then re-run. The package's reason says
+  the LLM fixer was unavailable, so no repair was attempted, and each fixer,
+  the bump reviewer and the `overlay compare` review client stop starting
+  `claude` for the rest of the run once it has answered that way.
 
 ## [0.52.0] - 2026-12-04
 

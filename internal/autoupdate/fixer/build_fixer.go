@@ -242,6 +242,9 @@ type ClaudeCodeBuildFixer struct {
 	// log receives the build fixer's diagnostics: the stream parser's DEBUG
 	// records and a WARN when the agent log cannot be written.
 	log *slog.Logger
+	// authLatch fails every call after the first one the CLI refused for want
+	// of a login, without spawning it again.
+	authLatch llm.ClaudeAuthLatch
 }
 
 // Compile-time assertion that ClaudeCodeBuildFixer satisfies the capability.
@@ -530,6 +533,11 @@ func (f *ClaudeCodeBuildFixer) FixBuild(ctx context.Context, req BuildFixRequest
 		return BuildFixResult{Attempt: attempt}, err
 	}
 
+	// A CLI already known to have no login is not started again.
+	if err := f.authLatch.Err(); err != nil {
+		return BuildFixResult{Attempt: attempt}, err
+	}
+
 	// Derive the per-call deadline from the caller's context so a cancelled parent
 	// (SIGINT/deadline, threaded in from the runner) kills the in-flight `claude`
 	// process.
@@ -583,7 +591,7 @@ func (f *ClaudeCodeBuildFixer) FixBuild(ctx context.Context, req BuildFixRequest
 			ModelIsAlias: isModelAlias(f.model),
 			Attempt:      attempt,
 			SessionID:    env.SessionID,
-		}, formatFixerError(runCtx.Err(), run.runErr, env, run.parseErr, run.stdout, run.stderr)
+		}, f.authLatch.Observe(formatFixerError(runCtx.Err(), run.runErr, env, run.parseErr, run.stdout, run.stderr))
 	}
 
 	return BuildFixResult{

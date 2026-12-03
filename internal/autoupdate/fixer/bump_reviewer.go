@@ -243,6 +243,9 @@ type ClaudeCodeBumpReviewer struct {
 	execCommand func(ctx context.Context, name string, arg ...string) *exec.Cmd
 	// log receives the bump reviewer's diagnostics; read it through logger().
 	log *slog.Logger
+	// authLatch fails every call after the first one the CLI refused for want
+	// of a login, without spawning it again.
+	authLatch llm.ClaudeAuthLatch
 }
 
 // logger returns the bump reviewer's logger, or a discarding one when none
@@ -362,6 +365,11 @@ func (r *ClaudeCodeBumpReviewer) ReviewBump(ctx context.Context, req BumpReviewR
 		return bumpReviewSkipped(skip), nil
 	}
 
+	// A CLI already known to have no login is not started again.
+	if err := r.authLatch.Err(); err != nil {
+		return bumpReviewSkipped(formatBumpReviewSkipProvider(err)), nil
+	}
+
 	// The agent runs in a private 0700 directory made for this one review and
 	// removed after the child exits, never in bentoo's own cwd. The reviewer is
 	// advisory, so a directory that cannot be made is a named skip like every
@@ -416,7 +424,7 @@ func (r *ClaudeCodeBumpReviewer) ReviewBump(ctx context.Context, req BumpReviewR
 		// errors, result, stderr, and the stream on a parse failure). Its
 		// wording says "fixer" because the fixers needed it first; the sentence
 		// it is quoted inside names what actually happened here.
-		diag := formatFixerError(runCtx.Err(), run.runErr, env, run.parseErr, run.stdout, run.stderr)
+		diag := r.authLatch.Observe(formatFixerError(runCtx.Err(), run.runErr, env, run.parseErr, run.stdout, run.stderr))
 		return bumpReviewSkipped(r.classifyRunFailure(ctx, runCtx, env, diag)), nil
 	}
 

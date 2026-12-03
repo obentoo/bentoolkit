@@ -57,7 +57,8 @@ var ErrClaudeCodeUnavailable = errors.New("claude CLI not available on PATH")
 // The outcome sentinels say WHICH way a `claude` invocation failed, so a caller
 // can branch with errors.Is instead of reading the sentence. Every failure run
 // returns matches ErrLLMRequestFailed and exactly one of these; its Error() is
-// the sentence it always was (see `type claudeOutcomeError`).
+// the sentence it always was (see `type claudeOutcomeError`). A missing login
+// additionally matches ErrClaudeNotAuthenticated (claude_auth.go).
 var (
 	// ErrClaudeTimedOut: this client's own budget elapsed before the CLI answered.
 	ErrClaudeTimedOut = errors.New("claude CLI timed out")
@@ -134,6 +135,9 @@ type ClaudeCodeClient struct {
 	execCommand func(ctx context.Context, name string, arg ...string) *exec.Cmd
 	// log receives the client's diagnostics; read it through logger().
 	log *slog.Logger
+	// authLatch fails every call after the first one the CLI refused for want
+	// of a login, without spawning it again.
+	authLatch ClaudeAuthLatch
 }
 
 // logger returns the client's logger, or a discarding one when none
@@ -490,6 +494,12 @@ func (c *ClaudeCodeClient) buildArgs(instruction string, structured bool, schema
 // The client stores no context, so one client can serve calls with different
 // lifetimes and a cancelled call cannot end the next one.
 func (c *ClaudeCodeClient) run(ctx context.Context, instruction string, content []byte, schema string) (string, error) {
+	// A CLI already known to have no login is not started again: it would fail
+	// the same way. Nothing ran, so the outcome is "could not start".
+	if err := c.authLatch.Err(); err != nil {
+		return "", withClaudeOutcome(err, ErrClaudeCouldNotStart)
+	}
+
 	callCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
@@ -640,6 +650,12 @@ func (c *ClaudeCodeClient) run(ctx context.Context, instruction string, content 
 			// framed as an exit as well, never as a success.
 		}
 
+		// A missing login outranks the exit framing: "exit 1 (success)" hides
+		// the one cause whose remedy is not in bentoo at all.
+		if reason, ok := ClaudeAuthFailure(env, stderrStr); ok {
+			return "", withClaudeOutcome(c.authLatch.Observe(NotAuthenticatedError(reason)), ErrClaudeExitedNonZero)
+		}
+
 		// claudeExitedNonZero: the process ran and exited with a status. Its
 		// three messages are byte for byte the ones existing tests and every
 		// operator already read. Prefer the structured errors/subtype from the
@@ -663,6 +679,9 @@ func (c *ClaudeCodeClient) run(ctx context.Context, instruction string, content 
 
 	if env.IsError {
 		// Structured error envelope (process may still have exited zero).
+		if reason, ok := ClaudeAuthFailure(env, stderrStr); ok {
+			return "", withClaudeOutcome(c.authLatch.Observe(NotAuthenticatedError(reason)), ErrClaudeUnusableOutput)
+		}
 		return "", withClaudeOutcome(fmt.Errorf("%w: claude CLI reported error (%s): %s", ErrLLMRequestFailed, env.Subtype, strings.Join(env.Errors, "; ")), ErrClaudeUnusableOutput)
 	}
 

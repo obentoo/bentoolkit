@@ -14,6 +14,7 @@ import (
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate/ebuilds"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/fixer"
+	"github.com/obentoo/bentoolkit/internal/autoupdate/llm"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/validate"
 	"github.com/obentoo/bentoolkit/internal/common/distfiles"
 	"github.com/obentoo/bentoolkit/internal/common/i18n"
@@ -949,6 +950,11 @@ func (a *Applier) repairBuildGatesAndRerun(ctx context.Context, cand candidatePa
 		result.FixerSession = fixRes.SessionID
 	}
 	if fixErr != nil {
+		// No login means no repair was attempted: saying the attempt "failed"
+		// would charge the ebuild with a fix nobody tried.
+		if errors.Is(fixErr, llm.ErrClaudeNotAuthenticated) {
+			return nil, fmt.Errorf("%w (the LLM build fixer was unavailable, so no repair was attempted: %w)", first.err, fixErr)
+		}
 		return nil, fmt.Errorf("%w (the LLM build fix attempt failed: %w)", first.err, fixErr)
 	}
 	appendRefusedTools(result, fixRes.DeniedTools)

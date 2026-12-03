@@ -736,6 +736,7 @@ var crossingIdentifiers = map[string][]string{
 	"llm": {
 		"ChildEnv", "ResolveBare", "RefusedToolLabels",
 		"AgentPermissionArgs", "UpstreamHosts", "UpstreamURLsIn", "ClassifyClaudeFailure",
+		"ClaudeAuthFailure", "NotAuthenticatedError", "ClaudeAuthLatch.Observe", "ClaudeAuthLatch.Err",
 	},
 }
 
