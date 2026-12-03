@@ -1649,10 +1649,16 @@ var bundledDistfileMarkers = []string{"-vendor", "-crates", "-deps", "-node_modu
 // signatureSuffixes are the extensions of detached signatures, checksums and
 // attestations published beside a release archive: PyPI's PEP 740
 // `.provenance` (amd_debug_tools-0.3.1.tar.gz.provenance, 2026-11-29),
-// Sigstore bundles and in-toto statements.
+// Sigstore bundles and in-toto statements. Checksum lists published as text
+// count by their full suffix, not by `.txt`: net-analyzer/wireshark-5.0.0's
+// clear-signed wireshark-5.0.0-signatures.txt made the pick "cannot tell
+// which of 2 distfiles" on 2026-12-03, yet a bare `.txt` can be the release
+// itself (a word list, a data file), and dropping it would hide the only
+// distfile present.
 var signatureSuffixes = []string{
 	".sig", ".asc", ".sign", ".minisig", ".sha256", ".sha512", ".sha256sum", ".sha512sum",
 	".provenance", ".sigstore", ".sigstore.json", ".intoto.jsonl",
+	"-signatures.txt", "-checksums.txt", "SHA256SUMS", "SHA512SUMS",
 }
 
 // certificateSuffixes are the extensions of a signing certificate (cosign's

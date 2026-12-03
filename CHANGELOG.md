@@ -62,6 +62,14 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   emerge slot-conflict dump; it now waits with `bump dev-python/libvirt-python
   together with it (the installed dev-python/libvirt-python-12.9.0 pins
   app-emulation/libvirt:0/12.9.0)`.
+- **A checksum list published as text no longer hides the release archive.**
+  The options gate for `net-analyzer/wireshark-5.0.0` was skipped with
+  "cannot tell which of 2 distfiles ... belongs to version 5.0.0:
+  wireshark-5.0.0-signatures.txt, wireshark-5.0.0.tar.xz" (2026-12-03). The
+  distfile picker now sets aside names ending in `-signatures.txt`,
+  `-checksums.txt`, `SHA256SUMS` and `SHA512SUMS`, as it already did for
+  `.sig`, `.asc` and `.sha256`. Other `.txt` distfiles are still read, since
+  one can be the release itself.
 
 ## [0.52.0] - 2026-12-04
 

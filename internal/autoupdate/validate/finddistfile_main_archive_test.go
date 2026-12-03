@@ -20,6 +20,9 @@ func TestFindDistfile_TheReleaseArchiveWinsOverItsBundles(t *testing.T) {
 		{"parallel: a detached signature", "20261122", []string{"parallel-20261122.tar.bz2", "parallel-20261122.tar.bz2.sig"}, "parallel-20261122.tar.bz2"},
 		{"an armored signature", "2.0", []string{"m-2.0.tar.xz.asc", "m-2.0.tar.xz"}, "m-2.0.tar.xz"},
 		{"amd-debug-tools: a PEP 740 provenance", "0.3.1", []string{"amd_debug_tools-0.3.1.tar.gz", "amd_debug_tools-0.3.1.tar.gz.provenance"}, "amd_debug_tools-0.3.1.tar.gz"},
+		{"wireshark: a clear-signed signatures.txt", "5.0.0", []string{"wireshark-5.0.0-signatures.txt", "wireshark-5.0.0.tar.xz"}, "wireshark-5.0.0.tar.xz"},
+		{"a checksums.txt list", "2.0", []string{"m-2.0.tar.gz", "m-2.0-checksums.txt"}, "m-2.0.tar.gz"},
+		{"a SHA256SUMS list", "2.0", []string{"m-2.0-SHA256SUMS", "m-2.0.tar.gz"}, "m-2.0.tar.gz"},
 		{"a Sigstore bundle", "2.0", []string{"m-2.0.tar.gz.sigstore.json", "m-2.0.tar.gz"}, "m-2.0.tar.gz"},
 		{"a bare Sigstore bundle", "2.0", []string{"m-2.0.tar.gz", "m-2.0.tar.gz.sigstore"}, "m-2.0.tar.gz"},
 		{"an in-toto statement", "2.0", []string{"m-2.0.tar.gz", "m-2.0.intoto.jsonl"}, "m-2.0.tar.gz"},
@@ -103,6 +106,10 @@ func TestIsSignatureDistfile_ACertificateCanBeTheRelease(t *testing.T) {
 		"m-1.0.tar.gz.crt":        true,
 		"m-1.0.tar.gz.provenance": true,
 		"m-1.0.tar.gz":            false,
+		"m-1.0-signatures.txt":    true,
+		"m-1.0-checksums.txt":     true,
+		"SHA512SUMS":              true,
+		"words-1.0.txt":           false,
 	} {
 		if got := isSignatureDistfile(name); got != want {
 			t.Errorf("isSignatureDistfile(%q) = %v, want %v", name, got, want)
