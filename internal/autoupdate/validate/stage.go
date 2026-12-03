@@ -336,10 +336,10 @@ func splitContentAtom(key string) (category, pkg string, err error) {
 // something other than "one directory named this": empty, the two relative
 // directory names, a separator of either flavour, and a NUL byte.
 //
-// It deliberately says nothing about ':' or '@'. Role A's path elements — the
-// stage root's — legitimately carry both, because the retention identity is the
-// full registry key; only role B refuses them, and it does so in
-// splitContentAtom where the refusal can name the seam it guards.
+// It deliberately says nothing about ':' or '@'. Role A's identity legitimately
+// carries both, because the retention identity is the full registry key (its
+// directory name is stagedDirName's, ':' written as '.'); only role B refuses
+// them, in splitContentAtom where the refusal can name the seam it guards.
 func usableAsPathElement(kind, value string) error {
 	switch {
 	case value == "":

@@ -421,19 +421,20 @@ func DigestBytes(body []byte) string {
 }
 
 // StagedTreePath is where Stage puts, and a later run looks for, the tree of one
-// package and version: <stagingRoot>/<category>/<package>/<version>.
+// package and version: <StagedPackageDir>/<version>, which is
+// <stagingRoot>/<category>/<package>/<version> with a ":slot" written as ".slot".
 //
 // It is exported and shared with Stage itself so the layout is spelled ONCE. A
 // promoting run has to find a tree it did not create, and a second spelling of
 // the path would be a second spelling that can go stale — the failure being one
 // where nothing is ever reused and no error is ever printed.
 func StagedTreePath(stagingRoot, atom, version string) (string, error) {
-	category, pkg, err := splitStagedAtom(atom)
+	pkgDir, err := StagedPackageDir(stagingRoot, atom)
 	if err != nil {
 		return "", err
 	}
 	if err := usableAsPathElement("version", version); err != nil {
 		return "", fmt.Errorf("staging %s: %w", atom, err)
 	}
-	return filepath.Join(stagingRoot, category, pkg, version), nil
+	return filepath.Join(pkgDir, version), nil
 }
