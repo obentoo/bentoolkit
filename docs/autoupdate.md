@@ -1018,6 +1018,19 @@ dependency this host lacks, and the build gates are declined (WAIT) naming it.
   `/etc/portage/package.unmask`) or to validate the bump in a lab VM.
   `bentoo overlay cooldown confirm` is never suggested: it releases the
   version to every user, and a local validation is no reason to do that.
+- **A dependency no ebuild satisfies is the candidate's defect.** When the
+  resolve stops at `there are no ebuilds to satisfy "<atom>"` and the package
+  requiring `<atom>` is the candidate itself, no repository this host has
+  synced and no candidate of the run carries a matching version, so no system
+  could install the bump. The `dependencies` gate reports FAILED (HUMAN) naming
+  the atom, and the run's candidate of that package when it has one at another
+  version; the bump is not published. A partner such as
+  `dev-python/libvirt-python`, which pins `app-emulation/libvirt:0/${PV}`, has
+  to be published after, or with, the matching version of the package it pins.
+- **An installed package pinning the old version is named.** When the resolve
+  ends in a slot conflict because an installed package pins the candidate's
+  previous version, the bump stays WAIT with `bump <package> together with it
+  (the installed <cpv> pins <atom>)` instead of the raw emerge output.
 
 ##### The host backend's sandbox
 

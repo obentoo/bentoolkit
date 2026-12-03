@@ -1136,6 +1136,11 @@ func (a *Applier) hostDependencyGates(ctx context.Context, cand candidatePaths, 
 		if gates, ok := a.requiredUseResolveFailure(cand, pkg, version, depth, err); ok {
 			return gates, true
 		}
+		if res, ok := unsatisfiableDependencyFailure(pkg, version, err); ok {
+			return append(candidateDeclinedGates(depth, fmt.Sprintf(
+				"no build phase was run for %s-%s: one of its dependencies matches no ebuild (see the %s gate)",
+				pkg, version, validate.GateDependencies)), res), true
+		}
 		// UNDETERMINED. The caller still skips, but must NOT name a missing
 		// dependency, because it does not know of one.
 		//
@@ -1160,4 +1165,26 @@ func (a *Applier) hostDependencyGates(ctx context.Context, cand candidatePaths, 
 			pkg, version, validate.DependencyAction(missing))), true
 	}
 	return nil, false
+}
+
+// unsatisfiableDependencyFailure turns a pretend resolve that found no ebuild
+// for one of the candidate's own dependencies into a FAILED dependencies gate.
+// Nothing on any host can install such a candidate, so it is the candidate's
+// fault: read as undetermined it was a host-declined skip, which
+// PromotionDecision promotes beside any PASS, as if this host merely lacked it
+// (dev-python/libvirt-python-12.10.0 pins app-emulation/libvirt:0/12.10.0, which
+// no repository carried).
+func unsatisfiableDependencyFailure(pkg, version string, err error) (validate.GateResult, bool) {
+	var ude *validate.UnsatisfiableDependencyError
+	if !errors.As(err, &ude) {
+		return validate.GateResult{}, false
+	}
+	return validate.GateResult{
+		Gate:    validate.GateDependencies,
+		Outcome: validate.OutcomeFailed,
+		Reason: fmt.Sprintf("emerge found no ebuild for %s, a dependency of %s-%s: %s; publish a matching %s first, or bump them together",
+			ude.Atom, pkg, version, ude.Partner(), ude.Package),
+		Findings: []validate.Finding{{Gate: validate.GateDependencies, Severity: validate.SeverityError, Detail: ude.Error()}},
+		Declined: validate.DeclineCandidate,
+	}, true
 }

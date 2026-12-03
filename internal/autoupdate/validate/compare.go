@@ -53,6 +53,11 @@ const (
 	// that drops an implementation the overlay requires is uninstallable on a
 	// system configured for that implementation, whatever depth it builds to.
 	GateRequiredUse = "required-use"
+	// GateDependencies is outside the ladder and decides, like
+	// GateRequiredUse: it FAILS when the pretend resolve shows that one of the
+	// candidate's own dependencies matches no ebuild anywhere, so no system
+	// could install it.
+	GateDependencies = "dependencies"
 	// GateFetch is the one deciding gate a binary record has. There is no
 	// source to unpack, patch or build, so the question a check can answer is
 	// narrower: did the candidate's archives download, digest into a Manifest
