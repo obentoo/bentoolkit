@@ -1632,6 +1632,16 @@ msgstr ""
 msgid "(the same cause as %s)"
 msgstr ""
 
+#: cmd/bentoo/overlay_autoupdate_scan_live.go
+msgid "Checking for updates"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate_scan_live.go
+msgid "%d package(s) checked"
+msgid_plural "%d package(s) checked"
+msgstr[0] ""
+msgstr[1] ""
+
 #: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "Nothing to sweep: every unclaimed ebuild found is protected — see the groups above."
 msgstr ""
@@ -3658,6 +3668,22 @@ msgstr ""
 
 #: internal/autoupdate/applier_gates.go
 msgid "LLM build fixer repaired %s-%s using %s: %s"
+msgstr ""
+
+#: internal/autoupdate/checker_reporter.go
+msgid "no ebuild in the overlay"
+msgstr ""
+
+#: internal/autoupdate/checker_reporter.go
+msgid "skipped: %s"
+msgstr ""
+
+#: internal/autoupdate/checker_reporter.go
+msgid "%s and %s cannot be compared"
+msgstr ""
+
+#: internal/autoupdate/checker_reporter.go
+msgid "up to date (%s)"
 msgstr ""
 
 #: internal/autoupdate/files_version_warning.go

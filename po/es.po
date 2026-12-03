@@ -1815,6 +1815,16 @@ msgstr "No se copió nada: la revalidación rechaza el árbol staged hasta que e
 msgid "(the same cause as %s)"
 msgstr "(la misma causa que %s)"
 
+#: cmd/bentoo/overlay_autoupdate_scan_live.go
+msgid "Checking for updates"
+msgstr "Buscando actualizaciones"
+
+#: cmd/bentoo/overlay_autoupdate_scan_live.go
+msgid "%d package(s) checked"
+msgid_plural "%d package(s) checked"
+msgstr[0] "%d paquete comprobado"
+msgstr[1] "%d paquetes comprobados"
+
 #: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "Nothing to sweep: every unclaimed ebuild found is protected — see the groups above."
 msgstr "Nada que barrer: todos los ebuilds no reclamados que se han encontrado están protegidos; consulte los grupos anteriores."
@@ -4222,6 +4232,22 @@ msgstr "la puerta %s ha fallado para %s-%s; se está invocando al corrector de c
 #: internal/autoupdate/applier_gates.go
 msgid "LLM build fixer repaired %s-%s using %s: %s"
 msgstr "El corrector de compilaciones LLM ha reparado %s-%s utilizando %s: %s"
+
+#: internal/autoupdate/checker_reporter.go
+msgid "no ebuild in the overlay"
+msgstr "sin ebuild en el overlay"
+
+#: internal/autoupdate/checker_reporter.go
+msgid "skipped: %s"
+msgstr "omitido: %s"
+
+#: internal/autoupdate/checker_reporter.go
+msgid "%s and %s cannot be compared"
+msgstr "%s y %s no se pueden comparar"
+
+#: internal/autoupdate/checker_reporter.go
+msgid "up to date (%s)"
+msgstr "al día (%s)"
 
 #: internal/autoupdate/files_version_warning.go
 msgid "%s named for %s, and the ebuild builds ${FILESDIR} paths from a version variable — the %s ebuild will look for %s; copy or rename before src_prepare"

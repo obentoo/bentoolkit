@@ -1765,6 +1765,15 @@ msgstr "未复制任何内容：在这些路径一致之前，重新验证会拒
 msgid "(the same cause as %s)"
 msgstr "（与 %s 的原因相同）"
 
+#: cmd/bentoo/overlay_autoupdate_scan_live.go
+msgid "Checking for updates"
+msgstr "正在检查更新"
+
+#: cmd/bentoo/overlay_autoupdate_scan_live.go
+msgid "%d package(s) checked"
+msgid_plural "%d package(s) checked"
+msgstr[0] "已检查 %d 个软件包"
+
 #: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "Nothing to sweep: every unclaimed ebuild found is protected — see the groups above."
 msgstr "无需清理：找到的每个未认领的 ebuild 都受到保护 — 请参阅上方的组。"
@@ -4119,6 +4128,22 @@ msgstr "%s 关卡对 %s-%s 失败；正在调用 LLM 构建修复工具来修复
 #: internal/autoupdate/applier_gates.go
 msgid "LLM build fixer repaired %s-%s using %s: %s"
 msgstr "LLM 构建修复工具已使用 %s 修复 %s-%s： %s"
+
+#: internal/autoupdate/checker_reporter.go
+msgid "no ebuild in the overlay"
+msgstr "overlay 中没有 ebuild"
+
+#: internal/autoupdate/checker_reporter.go
+msgid "skipped: %s"
+msgstr "已跳过：%s"
+
+#: internal/autoupdate/checker_reporter.go
+msgid "%s and %s cannot be compared"
+msgstr "%s 与 %s 无法比较"
+
+#: internal/autoupdate/checker_reporter.go
+msgid "up to date (%s)"
+msgstr "已是最新（%s）"
 
 #: internal/autoupdate/files_version_warning.go
 msgid "%s named for %s, and the ebuild builds ${FILESDIR} paths from a version variable — the %s ebuild will look for %s; copy or rename before src_prepare"

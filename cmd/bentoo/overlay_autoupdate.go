@@ -918,10 +918,21 @@ func runAutoupdate(cmd *cobra.Command, args []string, o *autoupdateOptions, d *d
 		// *cobra.Command only to ask it one question.
 		return ar.runSweep(runCtx, overlayPath, args, ar.sweepConcurrency(cmd.Flags().Changed("concurrency")))
 	default:
-		// No flag specified, show help
-		cmd.Help() //nolint:errcheck // help output failure is not actionable
+		return showAutoupdateHelp(cmd)
+	}
+}
+
+// showAutoupdateHelp answers a run that named no action: it prints the help,
+// and refuses the run when some flag WAS given — --ui, --force, --only — since
+// every one of them only shapes an action. Printing the help and exiting 0 then
+// read as a run that worked and showed nothing. A bare `overlay autoupdate` is
+// a request for the help and exits 0.
+func showAutoupdateHelp(cmd *cobra.Command) error {
+	cmd.Help() //nolint:errcheck // help output failure is not actionable
+	if cmd.Flags().NFlag() == 0 {
 		return nil
 	}
+	return errors.New("no action was given, so nothing ran: pass one of --check, --list, --apply, --revive, --revive-list, --clean, --repair, --lint or --mark-auto-disabled")
 }
 
 // disableMissingEbuild auto-disables the entry of a package whose ebuild is
@@ -1017,21 +1028,13 @@ func (ar *autoupdateRun) runCheck(ctx context.Context, overlayPath, configDir st
 		opts = append(opts, autoupdate.WithoutRegistryWrites())
 	}
 
-	// Progress feedback: CheckAll fans out concurrently and otherwise prints
-	// nothing until the final table, so show a live [pct%] done/total counter on
-	// a single self-rewriting line (mirrors `overlay compare`). The callback is
-	// driven by CheckAll's atomic counter, so the count is monotonic even though
-	// it fires from many goroutines. Suppressed under --quiet; harmless on the
-	// single-package path (CheckPackage never fires it).
-	if !quiet {
-		opts = append(opts, autoupdate.WithProgressCallback(func(done, total uint64) {
-			percent := uint64(0)
-			if total > 0 {
-				percent = (done * 100) / total
-			}
-			fmt.Printf("\r  "+i18n.T("Checking: [%3d%%] %d/%d"), percent, done, total)
-		}))
-	}
+	// Progress feedback for the batch scan: a live region when this run draws
+	// one, else a one-line counter, else nothing under --quiet. Ctrl+C in the
+	// region cancels scanCtx alone; scanAll tells that apart from a signal.
+	scanCtx, cancelScan := context.WithCancel(ctx)
+	defer cancelScan()
+	scan := ar.newLiveScan(scanCtx, cancelScan, quiet || len(args) > 0)
+	opts = append(opts, scanProgressOption(scan, quiet))
 
 	// Capture the fully-assembled option set so the story-014 registry-fix
 	// re-check can build a FRESH Checker that reloads packages.toml after an agent
@@ -1079,14 +1082,10 @@ func (ar *autoupdateRun) runCheck(ctx context.Context, overlayPath, configDir st
 
 	// Check all packages. CheckAll never returns a fatal error: every
 	// per-package failure is captured in the BatchResult.
-	result := checker.CheckAll(ctx, ar.opts.force)
-
-	// Clear the progress line before rendering results so the counter does not
-	// bleed into the table. Mirrors `overlay compare`'s clear step.
-	if !quiet {
-		fmt.Print("\r                                        \r")
+	result, err := ar.scanAll(ctx, scanCtx, checker, scan, quiet, releaseLog)
+	if err != nil {
+		return err
 	}
-	releaseLog()
 
 	// Emit one stderr line per per-package failure. FormatFailures is called
 	// only after CheckAll has fully completed, so the output is deterministic.
@@ -1256,7 +1255,11 @@ func liveRegionStdinOK(log *slog.Logger, d *deps) bool {
 	if d.stdinPollable == nil || d.stdinPollable() {
 		return true
 	}
-	logging.OrDiscard(log).Debug("live region off: stdin cannot be polled (a regular file?), using plain output")
+	// Warn rather than Debug: the mode asked for a live region and this run
+	// draws none, which a Debug record would leave the operator to guess at.
+	// It shares the downgrade sentence's once-per-run guard, as the apply and
+	// the check both ask this question.
+	warnUIDowngrade(logging.OrDiscard(log), "stdin cannot be polled (a regular file?), so this run renders in plain")
 	return false
 }
 
