@@ -366,3 +366,113 @@ func TestGuardCompareUpstream(t *testing.T) {
 		})
 	}
 }
+
+// withFreshFetchHead gives the checkout behindCheckout made a FETCH_HEAD
+// written just now, which overlay.fetch_ttl treats as a fresh fetch.
+func withFreshFetchHead(t *testing.T, dir string, d *deps) {
+	t.Helper()
+	path := filepath.Join(dir, ".git", "FETCH_HEAD")
+	if err := os.WriteFile(path, []byte("0123abcd\t\tbranch 'master' of example.org:overlay\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mock, ok := d.overlayGit(dir).(*git.MockGitRunner)
+	if !ok {
+		t.Fatal("behindCheckout no longer hands out a MockGitRunner")
+	}
+	mock.GitPathFunc = func(context.Context, string) (string, error) { return path, nil }
+}
+
+// TestGuardOverlayUpstreamReusesAFreshFetch: a fetch younger than
+// overlay.fetch_ttl is reused, so a passphrase-protected ssh key is not asked
+// for on every command. An explicit --fetch and fetch_ttl: 0 still fetch.
+func TestGuardOverlayUpstreamReusesAFreshFetch(t *testing.T) {
+	zero := 0
+	cases := []struct {
+		name      string
+		set       func(o *autoupdateOptions)
+		cfg       *config.Config
+		wantFetch int
+	}{
+		{"--check reuses it", func(o *autoupdateOptions) { o.check = true }, &config.Config{}, 0},
+		{"--apply reuses it", func(o *autoupdateOptions) { o.apply = "all" }, &config.Config{}, 0},
+		{"explicit --fetch fetches", func(o *autoupdateOptions) {
+			o.check, o.fetchUpstream, o.fetchUpstreamSet = true, true, true
+		}, &config.Config{}, 1},
+		{"fetch_ttl 0 fetches", func(o *autoupdateOptions) { o.check = true }, &config.Config{Overlay: config.OverlayConfig{FetchTTL: &zero}}, 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir, d, fetches := behindCheckout(t, 0, nil)
+			withFreshFetchHead(t, dir, d)
+			o := testAutoupdateOptions()
+			c.set(o)
+			if err := testAutoupdateRunWith(o, d).guardOverlayUpstream(t.Context(), c.cfg, dir); err != nil {
+				t.Fatalf("guard = %v, want a pass on an up-to-date checkout", err)
+			}
+			if *fetches != c.wantFetch {
+				t.Errorf("fetched %d time(s), want %d", *fetches, c.wantFetch)
+			}
+		})
+	}
+}
+
+// TestGuardOverlayUpstreamFreshFetchIsNamed: a count taken on a reused fetch
+// says so, in the --check warning and in a writing mode's refusal.
+func TestGuardOverlayUpstreamFreshFetchIsNamed(t *testing.T) {
+	dir, d, fetches := behindCheckout(t, 4, nil)
+	withFreshFetchHead(t, dir, d)
+
+	o := testAutoupdateOptions()
+	o.check = true
+	ar := testAutoupdateRunWith(o, d)
+	var err error
+	stderr := captureStderr(t, func() { err = ar.guardOverlayUpstream(t.Context(), &config.Config{}, dir) })
+	if err != nil || !ar.behindReadOnly {
+		t.Fatalf("guard = %v, behindReadOnly = %v; want a read-only check", err, ar.behindReadOnly)
+	}
+	if !strings.Contains(stderr, "within overlay.fetch_ttl") || strings.Contains(stderr, "may itself be stale") {
+		t.Errorf("stderr does not name the reused fetch:\n%s", stderr)
+	}
+
+	o2 := testAutoupdateOptions()
+	o2.apply = "all"
+	err = testAutoupdateRunWith(o2, d).guardOverlayUpstream(t.Context(), &config.Config{}, dir)
+	if !errors.Is(err, overlay.ErrCheckoutBehind) || !strings.Contains(err.Error(), "s ago)") {
+		t.Fatalf("guard = %v, want a refusal saying how long ago the count's fetch was", err)
+	}
+	if *fetches != 0 {
+		t.Errorf("fetched %d time(s), want the fresh fetch reused", *fetches)
+	}
+}
+
+// TestGuardCompareUpstreamFetchTTL: compare reuses a fresh fetch for
+// --realign --depth, and an explicit --fetch fetches regardless.
+func TestGuardCompareUpstreamFetchTTL(t *testing.T) {
+	restoreFlagGlobals(t, &compareRealign, &compareDepth)
+	for _, c := range []struct {
+		name      string
+		fetchFlag bool
+		wantFetch int
+	}{
+		{"--realign --depth reuses it", false, 0},
+		{"explicit --fetch fetches", true, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir, d, fetches := behindCheckout(t, 0, nil)
+			withFreshFetchHead(t, dir, d)
+			cmd := subCommand(subCommand(newRootCmd(), "overlay"), "compare")
+			compareRealign, compareDepth = true, "compile"
+			if c.fetchFlag {
+				if err := cmd.Flags().Set("fetch", "true"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := guardCompareUpstream(t.Context(), nil, cmd, d, &config.Config{}, dir); err != nil {
+				t.Fatalf("guard = %v, want a pass", err)
+			}
+			if *fetches != c.wantFetch {
+				t.Errorf("fetched %d time(s), want %d", *fetches, c.wantFetch)
+			}
+		})
+	}
+}

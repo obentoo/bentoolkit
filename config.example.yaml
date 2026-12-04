@@ -38,6 +38,12 @@ overlay:
   # pre-commit hook included (default: 1800 = 30 minutes). A hook that
   # resolves the profile matrix takes over a minute.
   # commit_timeout: 1800
+  # Seconds a fetch of the remote stays fresh for the "behind its upstream"
+  # check of `overlay autoupdate` and `overlay compare` (default: 600 = 10
+  # minutes). Within it, those commands reuse the last fetch instead of
+  # fetching again, so an ssh key passphrase is asked for once, not on every
+  # command. 0 fetches every time; --fetch always fetches.
+  # fetch_ttl: 600
 
 # ----------------------------------------------------------------------------
 # git — the identity on the commits bentoo creates.

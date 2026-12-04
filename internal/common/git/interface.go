@@ -52,6 +52,11 @@ type GitExecutor interface {
 	// from `from` — the size of the range `from..to`.
 	CountRange(ctx context.Context, from, to string) (int, error)
 
+	// GitPath resolves name inside the repository's git directory the way git
+	// does (`git rev-parse --git-path`), so a linked worktree gets its own
+	// per-worktree file. The returned path is absolute.
+	GitPath(ctx context.Context, name string) (string, error)
+
 	// WorkDir returns the working directory of the git repository
 	WorkDir() string
 }

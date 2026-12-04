@@ -705,7 +705,7 @@ msgid "Write even though the overlay checkout is behind its upstream. Without it
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "Fetch the overlay's remote (overlay.remote, bounded to 60 seconds) before checking whether the checkout is behind its upstream. On by default for --check and every mode that writes; --fetch=false skips it and reads the remote-tracking ref as the last fetch left it. A failed fetch warns and the run continues on that ref"
+msgid "Fetch the overlay's remote (overlay.remote, bounded to 60 seconds) before checking whether the checkout is behind its upstream. On by default for --check and every mode that writes, unless the last fetch is younger than overlay.fetch_ttl (10 minutes by default); an explicit --fetch always fetches, --fetch=false skips it and reads the remote-tracking ref as the last fetch left it. A failed fetch warns and the run continues on that ref"
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
@@ -714,10 +714,6 @@ msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "(repair: bentoo overlay autoupdate --repair %s)"
-msgstr ""
-
-#: cmd/bentoo/overlay_autoupdate.go cmd/bentoo/overlay_compare.go
-msgid "Checking: [%3d%%] %d/%d"
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
@@ -1636,6 +1632,10 @@ msgstr ""
 msgid "Checking for updates"
 msgstr ""
 
+#: cmd/bentoo/overlay_autoupdate_scan_live.go cmd/bentoo/overlay_compare.go
+msgid "Checking: [%3d%%] %d/%d"
+msgstr ""
+
 #: cmd/bentoo/overlay_autoupdate_scan_live.go
 msgid "%d package(s) checked"
 msgid_plural "%d package(s) checked"
@@ -1932,7 +1932,7 @@ msgid "Run --realign --depth, which can publish realignments, even though the ov
 msgstr ""
 
 #: cmd/bentoo/overlay_compare.go
-msgid "Fetch the overlay's remote (overlay.remote, bounded to 60 seconds) before checking whether the checkout is behind its upstream. On by default for --realign --depth, which can publish; --fetch=false skips it. Without a fetch the check reads the remote-tracking ref as the last fetch left it. A failed fetch warns and the run continues on that ref"
+msgid "Fetch the overlay's remote (overlay.remote, bounded to 60 seconds) before checking whether the checkout is behind its upstream. On by default for --realign --depth, which can publish, unless the last fetch is younger than overlay.fetch_ttl (10 minutes by default); an explicit --fetch always fetches, --fetch=false skips it. Without a fetch the check reads the remote-tracking ref as the last fetch left it. A failed fetch warns and the run continues on that ref"
 msgstr ""
 
 #: cmd/bentoo/overlay_compare.go
@@ -3197,6 +3197,10 @@ msgstr[1] ""
 
 #: cmd/bentoo/overlay_upstream_guard.go
 msgid "Fetching the overlay remote failed, so the count uses the remote-tracking ref as the last fetch left it, which may itself be stale."
+msgstr ""
+
+#: cmd/bentoo/overlay_upstream_guard.go
+msgid "The count uses the remote-tracking ref as fetched %s ago, within overlay.fetch_ttl; pass --fetch to fetch again now."
 msgstr ""
 
 #: cmd/bentoo/overlay_upstream_guard.go

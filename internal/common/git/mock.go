@@ -21,6 +21,7 @@ type MockGitRunner struct {
 	CurrentBranchFunc func(ctx context.Context) (string, error)
 	UpstreamFunc      func(ctx context.Context) (string, error)
 	CountRangeFunc    func(ctx context.Context, from, to string) (int, error)
+	GitPathFunc       func(ctx context.Context, name string) (string, error)
 	workDir           string
 }
 
@@ -133,6 +134,15 @@ func (m *MockGitRunner) CountRange(ctx context.Context, from, to string) (int, e
 		return m.CountRangeFunc(ctx, from, to)
 	}
 	return 0, nil
+}
+
+// GitPath resolves name inside the git directory. Unconfigured, it fails with
+// ErrGitCommand, as git does outside a repository.
+func (m *MockGitRunner) GitPath(ctx context.Context, name string) (string, error) {
+	if m.GitPathFunc != nil {
+		return m.GitPathFunc(ctx, name)
+	}
+	return "", ErrGitCommand
 }
 
 // WorkDir returns the working directory of the git repository

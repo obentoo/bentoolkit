@@ -227,7 +227,10 @@ A plain compare reads the remote-tracking ref as the last fetch left it, which
 may itself be stale; the warning says so. `--fetch` refreshes it first
 (`overlay.remote`, bounded to 60 seconds), and `--realign --depth` does so by
 default (`--fetch=false` skips it); a failed fetch warns once and the count
-uses the local ref. A diverged checkout (ahead and behind) counts as
+uses the local ref. A fetch younger than `overlay.fetch_ttl` (default 10
+minutes, read from the mtime of the checkout's `FETCH_HEAD`) is reused instead
+of fetching again; an explicit `--fetch` always fetches, and `fetch_ttl: 0`
+turns the reuse off. A diverged checkout (ahead and behind) counts as
 behind. An overlay that is not the top of a git checkout, a detached `HEAD` and
 a branch with no upstream skip the check (logged at DEBUG).
 

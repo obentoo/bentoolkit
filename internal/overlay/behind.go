@@ -34,6 +34,13 @@ type UpstreamCheckOptions struct {
 	Remote string
 	// FetchTimeout bounds the fetch; zero means DefaultUpstreamFetchTimeout.
 	FetchTimeout time.Duration
+	// FetchTTL skips the fetch when the last one is younger than this, so a
+	// passphrase-protected ssh key is not asked for on every command; the
+	// count then uses the remote-tracking ref that fetch left. Zero always
+	// fetches. A caller honouring an explicit --fetch passes zero.
+	FetchTTL time.Duration
+	// Now is the clock FetchTTL is measured with; nil means time.Now.
+	Now func() time.Time
 	// Logger receives the skip and fetch diagnostics; nil discards them.
 	Logger *slog.Logger
 }
@@ -55,6 +62,10 @@ type UpstreamStatus struct {
 	// FetchFailed reports that the check asked for a fetch and it failed, so
 	// Behind is as of the last fetch that worked.
 	FetchFailed bool
+	// FetchSkippedFresh reports that the fetch was skipped because the last
+	// one, LastFetchAge ago, was within FetchTTL: Behind is as of then.
+	FetchSkippedFresh bool
+	LastFetchAge      time.Duration
 }
 
 // IsBehind reports whether the checkout lacks commits its upstream has.
@@ -77,6 +88,8 @@ func (s UpstreamStatus) Refusal() error {
 	switch {
 	case s.Fetched:
 		freshness = "just fetched"
+	case s.FetchSkippedFresh:
+		freshness = "fetched " + FormatFetchAge(s.LastFetchAge) + " ago"
 	case s.FetchFailed:
 		freshness = "as of the last fetch; this run's fetch failed"
 	}
@@ -116,11 +129,21 @@ func CheckUpstream(ctx context.Context, runner git.GitExecutor, opts UpstreamChe
 
 	status := UpstreamStatus{Branch: branch, Upstream: upstream}
 
-	if opts.Fetch {
-		remote := opts.Remote
-		if remote == "" {
-			remote = "origin"
+	remote := opts.Remote
+	if remote == "" {
+		remote = "origin"
+	}
+	if opts.Fetch && opts.FetchTTL > 0 {
+		if age, ok := lastFetchAge(ctx, runner, opts.Now); ok && age < opts.FetchTTL {
+			log.Debug("upstream fetch skipped: the last fetch is within overlay.fetch_ttl",
+				"path", runner.WorkDir(), "remote", remote, "upstream", upstream,
+				"age", FormatFetchAge(age), "ttl", opts.FetchTTL)
+			status.FetchSkippedFresh = true
+			status.LastFetchAge = age
 		}
+	}
+
+	if opts.Fetch && !status.FetchSkippedFresh {
 		timeout := opts.FetchTimeout
 		if timeout <= 0 {
 			timeout = DefaultUpstreamFetchTimeout
@@ -154,6 +177,43 @@ func CheckUpstream(ctx context.Context, runner git.GitExecutor, opts UpstreamChe
 	status.Behind = behind
 	status.Ahead = ahead
 	log.Debug("upstream check", "path", runner.WorkDir(), "branch", branch, "upstream", upstream,
-		"behind", behind, "ahead", ahead, "fetched", status.Fetched)
+		"behind", behind, "ahead", ahead, "fetched", status.Fetched, "fetch_skipped_fresh", status.FetchSkippedFresh)
 	return status
+}
+
+// lastFetchAge returns how long ago the checkout last fetched, read from the
+// mtime of its FETCH_HEAD, and false when that cannot be known.
+//
+// FETCH_HEAD rather than the reflog of the upstream ref: git rewrites
+// FETCH_HEAD on every fetch and pull, while a fetch that finds nothing new
+// leaves the remote-tracking ref, and so its reflog, untouched; the reflog
+// would make the common up-to-date case look stale forever. FETCH_HEAD is
+// per worktree (resolved with --git-path), so a fetch from another worktree
+// does not count here, which only costs an extra fetch. An empty file is
+// ignored: it is what a fetch that failed after opening it leaves. A fetch of
+// another remote also rewrites it; that is accepted, as the TTL is short.
+func lastFetchAge(ctx context.Context, runner git.GitExecutor, now func() time.Time) (time.Duration, bool) {
+	path, err := runner.GitPath(ctx, "FETCH_HEAD")
+	if err != nil {
+		return 0, false
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+		return 0, false
+	}
+	if now == nil {
+		now = time.Now
+	}
+	age := now().Sub(info.ModTime())
+	if age < 0 {
+		// A FETCH_HEAD from the future means a clock that moved; trust no age.
+		return 0, false
+	}
+	return age, true
+}
+
+// FormatFetchAge renders the age of the last fetch for a person: whole
+// seconds, so "3m12s" rather than git's nanosecond precision.
+func FormatFetchAge(age time.Duration) string {
+	return age.Round(time.Second).String()
 }

@@ -79,6 +79,27 @@ type OverlayConfig struct {
 	// hooks included, in SECONDS. Unset or non-positive means the default
 	// documented by git.CommitTimeout (30 minutes).
 	CommitTimeout int `yaml:"commit_timeout,omitempty"`
+	// FetchTTL is how long, in SECONDS, a fetch of the overlay remote stays
+	// fresh enough for the upstream guard to skip its own fetch. A pointer so
+	// that unset (DefaultFetchTTL) and an explicit 0 (always fetch) differ.
+	FetchTTL *int `yaml:"fetch_ttl,omitempty"`
+}
+
+// DefaultFetchTTL is overlay.fetch_ttl when unset: 10 minutes, in seconds.
+// Long enough that a few commands in a row ask for an ssh passphrase once;
+// short enough that a run still counts against a remote seen recently.
+const DefaultFetchTTL = 600
+
+// GetFetchTTL returns overlay.fetch_ttl as a duration: DefaultFetchTTL when
+// unset, and zero (always fetch) when set to zero or less.
+func (c *Config) GetFetchTTL() time.Duration {
+	if c == nil || c.Overlay.FetchTTL == nil {
+		return DefaultFetchTTL * time.Second
+	}
+	if *c.Overlay.FetchTTL <= 0 {
+		return 0
+	}
+	return time.Duration(*c.Overlay.FetchTTL) * time.Second
 }
 
 // GetCommitTimeout returns overlay.commit_timeout as a duration. Zero means

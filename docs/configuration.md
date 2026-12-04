@@ -44,6 +44,7 @@ autoupdate:
 |--------|-------------|----------|
 | `overlay.path` | Path to your local Bentoo overlay repository | Yes |
 | `overlay.commit_timeout` | Seconds `overlay commit` lets `git commit` run, the overlay's pre-commit hook included (default 1800 = 30 minutes). When it fires, git and every process below it are stopped: SIGTERM, then SIGKILL 5 s later | No |
+| `overlay.fetch_ttl` | Seconds a fetch of `overlay.remote` stays fresh for the "behind its upstream" check of `overlay autoupdate` and `overlay compare` (default 600 = 10 minutes). While the checkout's last fetch (the mtime of its `FETCH_HEAD`) is younger, the check reuses it instead of fetching again, so a passphrase-protected ssh key is asked for once per window, not on every command. `0` fetches every time; an explicit `--fetch` always fetches | No |
 | `git.user` | Git username for commits (fallback if not in ~/.gitconfig) | No |
 | `git.email` | Git email for commits (fallback if not in ~/.gitconfig) | No |
 | `repositories.<name>` | Custom repository definitions for the compare command | No |

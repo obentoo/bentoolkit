@@ -611,5 +611,23 @@ func (g *GitRunner) CountRange(ctx context.Context, from, to string) (int, error
 	return count, nil
 }
 
+// GitPath resolves name inside the git directory with `git rev-parse
+// --git-path`, which honours linked worktrees and GIT_DIR. git answers
+// relative to the working directory, so a relative answer is joined to it.
+func (g *GitRunner) GitPath(ctx context.Context, name string) (string, error) {
+	stdout, _, err := g.runCommand(ctx, localTimeout, "rev-parse", "--git-path", name)
+	if err != nil {
+		return "", err
+	}
+	path := strings.TrimSpace(stdout)
+	if path == "" {
+		return "", fmt.Errorf("%w: rev-parse --git-path %s printed nothing", ErrGitCommand, name)
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(g.workDir, path)
+	}
+	return path, nil
+}
+
 // Ensure GitRunner implements GitExecutor interface
 var _ GitExecutor = (*GitRunner)(nil)
