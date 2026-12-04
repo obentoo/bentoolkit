@@ -1161,6 +1161,12 @@ func (a *Applier) Apply(ctx context.Context, pkg string) (result *ApplyResult, _
 		if a.outcomeHint != nil {
 			hint = a.outcomeHint(result)
 		}
+		if result.Obsolete {
+			// Pruned, not failed: the overlay already holds the target, so the
+			// row carries the neutral mark the run summary's count agrees with.
+			tui.TaskSkippedWithHint(a.reporter, pkg, applySummary(result), hint)
+			return
+		}
 		tui.TaskDoneWithHint(a.reporter, pkg, result.Success, applySummary(result), hint, "")
 	}()
 
@@ -1515,6 +1521,14 @@ func (r *applyRun) execute(ctx context.Context) (*ApplyResult, error) {
 	// failing ones included — takes it back. A removal added after
 	// the fact is a removal one path will not have.
 	defer removeStagedDistdir(r.a.logger(), fetchedDistdir)
+	// Registered after the removal, so it runs first: a tarball this run
+	// generated and did not publish is kept where the next apply publishes it.
+	keptRoot := r.result.StagedPath
+	defer func() {
+		if !r.vendorPublished {
+			r.a.keepUnpublishedVendor(keptRoot, r.pkg, r.newVersion, r.result.Vendor)
+		}
+	}()
 	// And handed to the gates, which are its consumer. On a host
 	// that has never fetched this release, what this step just downloaded is the
 	// only copy of the candidate's archive in existence locally.
@@ -1540,11 +1554,16 @@ var testsValidateUnproven bool
 // refuseUnproven ends an apply that publishes only proven bumps when no
 // retained proof holds. Nothing is staged, fetched or written, and the
 // pending entry stays for the check that will prove it.
+//
+// The reason states what this apply did — nothing is validated here — so it
+// never repeats a "the gates run in this run" no gate honours.
 func (r *applyRun) refuseUnproven() *ApplyResult {
+	next := fmt.Sprintf("bentoo overlay autoupdate --check --llm %s", r.pkg)
 	r.result.Unproven = true
-	r.result.UnprovenReason = fmt.Sprintf("%s; run `bentoo overlay autoupdate --check --llm %s` to prove it, then apply again",
-		r.reuseWhy, r.pkg)
-	r.a.logger().Info("apply: not published, no valid proof", "package", r.pkg, "version", r.newVersion, "reason", r.reuseWhy)
+	r.result.UnprovenReason = fmt.Sprintf("%s; not published and kept in pending: run `%s` to prove it, then apply again",
+		r.reuseWhy, next)
+	r.a.logger().Info("apply: not published, no valid proof; kept in pending",
+		"package", r.pkg, "version", r.newVersion, "reason", r.reuseWhy, "next", next)
 	return r.result
 }
 
@@ -1626,6 +1645,11 @@ func (r *applyRun) reuseRetainedTree(ctx context.Context) (*ApplyResult, error) 
 
 	reuse := r.a.reusableStagedTree(r.pkg, r.newVersion, r.inputs, r.depth.Depth)
 	r.reuseWhy = reuse.reason
+	if !reuse.promote && reuse.err == nil && r.a.validateUnproven {
+		// The consequence is this run's to state, not the reuse decision's:
+		// only an applier that validates unproven bumps runs the gates now.
+		reuse.reason += ", so the gates run in this run"
+	}
 	if reuse.root != "" {
 		// Only when a tree was actually there. "Which of the two
 		// happened" is already on the result and in the summary line; what
@@ -1681,7 +1705,10 @@ func (r *applyRun) promoteRetained(ctx context.Context, reuse stagedReuse) (*App
 	if err := r.a.cooldownMask(r.pkg, r.newVersion, reuse.cand.ebuildPath, r.result); err != nil {
 		return r.fail(err)
 	}
-	if err := r.a.publishVendorDistfile(ctx, reuse.cand, r.pkg, r.newVersion, r.result.Vendor, r.result); err != nil {
+	// The tarball the check generated and kept is published before the
+	// Manifest that digests it, exactly as on the gating path.
+	r.result.Vendor = reuse.vendor
+	if err := r.a.publishRetainedVendor(ctx, reuse.cand, r.pkg, r.newVersion, reuse.vendor, r.result); err != nil {
 		return r.result, err
 	}
 	promoted, err := r.a.promote(ctx, reuse.cand, r.pkg, r.newVersion)

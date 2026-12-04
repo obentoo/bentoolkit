@@ -1287,6 +1287,9 @@ off. The region keeps to the terminal:
   Log lines bentoo routes into the region fold the same way, oldest first,
   into `… N earlier log line(s)`, after the finished packages and before any
   tail is cut; the run summary and a confirmation prompt are never dropped.
+- A pending entry the overlay already satisfies is pruned, not failed: its
+  row is marked `–` (`SKIP` in plain output), like the summary's `Obsolete`
+  count.
 - A failed package's `✗` row shows only the first line of its error. When the
   failure left a repair bundle (see
   [Repairing a failed bump](#repairing-a-failed-bump)), the row ends with
@@ -1558,9 +1561,10 @@ manifest fixer is never run for a failure the vendor step owns: no ebuild edit
 can produce a tarball.
 
 **`--check`** runs the validation gates on the generated tarball and never
-uploads it. The package's validation row carries the note
-`vendor tarball generated locally, not uploaded`, which the JSON report also
-holds in the row's `notes`.
+uploads it. It keeps the tarball at `<staged tree>/.bentoo-vendor/<file>` and
+records its name and URL beside the tree. The package's validation row carries
+the note `vendor tarball generated locally, not uploaded; …`, which the JSON
+report also holds in the row's `notes`.
 
 **`--apply`** publishes the tarball before the bump is promoted, because a
 Manifest that digests a tarball nobody can download breaks every user's
@@ -1589,8 +1593,13 @@ fetch.
   served by then, so the tarball is fetched, not regenerated.
 
 A retained staged tree whose record says it digested a tarball that was never
-published is not promoted as it is: the next `--apply` validates it again
-(`vendor tarball generated but not published; re-validating`).
+published is promoted only after `--apply` publishes the kept tarball, as
+above: with `upload_command` it is uploaded and its served bytes are compared
+with the staged Manifest's SHA512; without it, a URL that already serves those
+bytes (a manual upload) is accepted, and otherwise the result is
+`Upload pending` naming the kept file. No gate runs again. A tree whose record
+does not name the URL (written by an older release), or whose tarball is no
+longer kept, is not promoted: run `--check --llm <cat/pkg>` again.
 
 **A CDN can keep answering 404 after the upload.** Cloudflare in front of
 `distfiles.obentoo.org` was measured caching a GET 404 for a year
@@ -1621,6 +1630,10 @@ and writes onto a base the next push has to reconcile, so:
   repair sessions offered after the report and the registry reconciliation's
   pin writes are all skipped. The reconciliation still prints its
   divergences.
+- `--check --llm` prints, under its validation results, that they were
+  computed on a checkout N commit(s) behind: a READY row there can be a bump
+  upstream already made, which `--apply` (after `bentoo overlay pull`) prunes
+  as obsolete.
 - `--lint` only warns. `--list` (which reads `pending.json` alone) and
   `--revive-list` (which compares disabled entries with ::gentoo) are not
   checked.

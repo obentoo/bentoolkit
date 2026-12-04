@@ -33,6 +33,7 @@ const ellipsis = "…" // U+2026
 const (
 	glyphOK   = "✓" // U+2713
 	glyphFail = "✗" // U+2717
+	glyphSkip = "–" // U+2013, a task skipped: neither a success nor a failure
 )
 
 // Styles for the frame. lipgloss emits color escapes only when the active
@@ -98,9 +99,10 @@ func (t *task) tailLines() []string {
 }
 
 // historyEntry is a terminal task rendered above the active block as a one-line
-// ✓/✗ summary, ending with its hint when it carries one.
+// ✓/✗/– summary, ending with its hint when it carries one.
 type historyEntry struct {
 	ok      bool
+	skipped bool
 	label   string
 	summary string
 	hint    string
@@ -327,7 +329,7 @@ func (m *model) answerConfirm(v bool) {
 // otherwise turn one history row into a screenful.
 func (m *model) finishTask(msg TaskDoneMsg) {
 	summary, _, _ := strings.Cut(msg.Summary, "\n")
-	entry := historyEntry{ok: msg.OK, label: msg.ID, summary: summary, hint: msg.Hint}
+	entry := historyEntry{ok: msg.OK, skipped: msg.Skipped, label: msg.ID, summary: summary, hint: msg.Hint}
 	t := m.index[msg.ID]
 	if t == nil {
 		// Done for an unknown task: still count it and record the summary so the
@@ -439,7 +441,10 @@ func (m *model) headerRow() string {
 // readable; a row whose label and hint alone overflow is left to fitWidth.
 func historyRow(h historyEntry, width int) string {
 	glyph, gs := glyphOK, styleOK
-	if !h.ok {
+	switch {
+	case h.skipped:
+		glyph, gs = glyphSkip, styleTail
+	case !h.ok:
 		glyph, gs = glyphFail, styleFail
 	}
 	head := glyph + " " + h.label

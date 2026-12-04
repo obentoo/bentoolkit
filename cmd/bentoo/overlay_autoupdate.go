@@ -39,6 +39,7 @@ import (
 	"github.com/obentoo/bentoolkit/internal/common/provider"
 	"github.com/obentoo/bentoolkit/internal/common/report/render"
 	"github.com/obentoo/bentoolkit/internal/common/tui"
+	"github.com/obentoo/bentoolkit/internal/overlay"
 	"github.com/spf13/cobra"
 )
 
@@ -218,6 +219,10 @@ type autoupdateRun struct {
 	// every write that mode would make to the overlay or its registry is
 	// skipped.
 	behindReadOnly bool
+	// upstream is the guard's measurement when the checkout was behind its
+	// upstream, the zero value otherwise. --check names it under its
+	// validation results, which were computed on that stale tree.
+	upstream overlay.UpstreamStatus
 }
 
 // checkerSecretsOption routes a Checker's GitHub token resolution error to the

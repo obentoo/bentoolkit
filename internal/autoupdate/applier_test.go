@@ -19,6 +19,7 @@ import (
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate/registry"
 	"github.com/obentoo/bentoolkit/internal/common/ebuild"
+	"github.com/obentoo/bentoolkit/internal/common/tui"
 )
 
 // =============================================================================
@@ -2462,5 +2463,35 @@ func TestApply_RegistryWriteFailureWarnsButKeepsSuccess(t *testing.T) {
 	}
 	if !bytes.Equal(before, after) {
 		t.Errorf("packages.toml changed although the write failed:\n--- before ---\n%s\n--- after ---\n%s", before, after)
+	}
+}
+
+// An obsolete pending entry is pruned, not failed: its progress row is a SKIP,
+// in agreement with the run summary's "Obsolete" count.
+func TestApplyObsoleteReportsSkipNotFailure(t *testing.T) {
+	tmpDir := t.TempDir()
+	overlayDir := filepath.Join(tmpDir, "overlay")
+	configDir := filepath.Join(tmpDir, "config")
+	pkg := "test-cat/test-pkg"
+	createTestEbuildFile(t, overlayDir, pkg, "0.42.0")
+
+	pending, _ := NewPendingList(configDir)
+	if err := pending.Add(PendingUpdate{Package: pkg, CurrentVersion: "0.41.0", NewVersion: "0.42.0", Status: StatusPending}); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	applier, err := NewApplier(overlayDir, configDir, WithApplierPendingList(pending),
+		WithApplierReporter(tui.NewPlainReporter(&out, 0)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := applier.Apply(t.Context(), pkg)
+	if err != nil || !result.Obsolete {
+		t.Fatalf("Apply = (%+v, %v), want an obsolete result", result, err)
+	}
+	want := "[" + pkg + "] SKIP obsolete pending entry: overlay already at 0.42.0 (target 0.42.0)"
+	if !strings.Contains(out.String(), want) || strings.Contains(out.String(), "FAIL") {
+		t.Errorf("progress output %q, want the line %q and no FAIL", out.String(), want)
 	}
 }

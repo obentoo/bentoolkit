@@ -30,6 +30,31 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   as before; `mirror://` URIs and `RESTRICT=fetch` packages are left to it
   too. The log line `prefetch: downloaded distfiles before manifest` gives the
   count, bytes, failures and duration.
+### Fixed
+
+- **A vendor tarball `--check` generated no longer blocks every `--apply`.**
+  `--check --llm app-crypt/age` reported READY with "vendor tarball generated
+  locally, not uploaded", and every `--apply` then refused it as unproven
+  ("vendor tarball generated but not published; re-validating"), which sent
+  the operator back to `--check` in a loop (2026-12-03). `--check` now keeps
+  the tarball in the staged tree (`.bentoo-vendor/<file>`) and records its URL;
+  `--apply` publishes it with `autoupdate.vendor.upload_command`, checks the
+  served bytes against the staged Manifest, then promotes the proved tree
+  without running a gate again. With no upload command it accepts a URL that
+  already serves those bytes and otherwise reports `Upload pending` with the
+  file to upload. A tree checked by an older release must be checked again.
+- **An unproven bump's reason says what the apply did.** It read "…, so the
+  gates run in this run" or "re-validating" although `--apply` runs no gate;
+  it now ends "not published and kept in pending: run `bentoo overlay
+  autoupdate --check --llm <pkg>` to prove it, then apply again".
+- **An obsolete pending entry is no longer drawn as a failure.** Its `--apply`
+  row was `✗ … obsolete pending entry: overlay already at X (target X)` while
+  the summary counted it as pruned; the row is now marked `–` (`SKIP` in plain
+  output).
+- **`--check --llm` on a checkout behind its upstream says so under its
+  results.** READY rows computed on the stale tree could be bumps upstream had
+  already made; the report now ends with a warning naming the commit count and
+  `bentoo overlay pull`.
 
 ## [0.51.0] - 2026-12-02
 

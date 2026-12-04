@@ -66,8 +66,11 @@ type (
 	// Hint is an optional next step shown at the end of the task's history row;
 	// empty means none.
 	TaskDoneMsg struct {
-		ID             string
-		OK             bool
+		ID string
+		OK bool
+		// Skipped marks a task that ended without doing its work and without
+		// failing; its row carries the neutral glyph and OK is ignored.
+		Skipped        bool
 		Summary        string
 		CapturedOutput string
 		Hint           string

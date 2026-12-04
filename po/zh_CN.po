@@ -3566,6 +3566,11 @@ msgid "The count uses the remote-tracking ref as the last fetch left it, which m
 msgstr "该计数使用上一次 fetch 留下的远程跟踪 ref，它本身也可能已过时；传入 --fetch 以刷新它。"
 
 #: cmd/bentoo/overlay_upstream_guard.go
+msgid "These validation results were computed on a checkout %d commit(s) behind %s: a READY row may be a bump upstream already made, which --apply prunes as obsolete. Run 'bentoo overlay pull', then --check again."
+msgid_plural "These validation results were computed on a checkout %d commit(s) behind %s: a READY row may be a bump upstream already made, which --apply prunes as obsolete. Run 'bentoo overlay pull', then --check again."
+msgstr[0] "这些验证结果是在落后 %d 个 commit 于 %s 的 checkout 上计算的：READY 行可能是 upstream 已经完成的 bump，--apply 会将其作为过时条目移除。请运行 'bentoo overlay pull'，然后再次运行 --check。"
+
+#: cmd/bentoo/overlay_upstream_guard.go
 msgid "Nothing will be written to the overlay or packages.toml by this run; pass --allow-behind to write anyway."
 msgstr "本次运行不会向 overlay 或 packages.toml 写入任何内容；传入 --allow-behind 以仍然写入。"
 

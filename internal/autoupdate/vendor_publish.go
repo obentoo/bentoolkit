@@ -77,6 +77,60 @@ func (a *Applier) publishVendorDistfile(ctx context.Context, cand candidatePaths
 	return nil
 }
 
+// publishRetainedVendor publishes the tarball a retained tree digests before
+// the tree is promoted (see retainedVendor). With no upload command a tarball
+// the operator already uploaded is accepted once its served bytes match the
+// Manifest's; otherwise it is the same publication as on the gating path.
+func (a *Applier) publishRetainedVendor(ctx context.Context, cand candidatePaths, pkg, version string, out VendorOutcome, result *ApplyResult) error {
+	if !out.Generated {
+		return nil
+	}
+	if len(a.vendorConfig.UploadCommand) == 0 && a.vendorServed(ctx, out) {
+		a.logger().Info("vendor: the kept tarball is already served with the digested bytes",
+			"package", pkg, "version", version, "uri", out.URI)
+		return nil
+	}
+	return a.publishVendorDistfile(ctx, cand, pkg, version, out, result)
+}
+
+// vendorServed reports whether out.URI serves the bytes out.SHA512 digests,
+// asking once: it decides between "already uploaded" and "upload pending", and
+// a wrong no costs only the pending answer it would have given anyway.
+func (a *Applier) vendorServed(ctx context.Context, out VendorOutcome) bool {
+	if a.httpClient == nil {
+		return false
+	}
+	served, err := a.servedSHA512(ctx, out.URI)
+	if err != nil {
+		a.logger().Debug("vendor: the kept tarball is not served yet", "uri", out.URI, "err", err)
+		return false
+	}
+	return served == out.SHA512
+}
+
+// keepUnpublishedVendor copies a tarball this run generated and did not
+// publish into the staged tree at root, before the run's distdir is removed,
+// so the next --apply can publish it from there. A copy that fails is a WARN:
+// the record then names a tarball the tree does not hold, and the apply
+// refuses to promote the tree and says so.
+func (a *Applier) keepUnpublishedVendor(root, pkg, version string, out VendorOutcome) {
+	if root == "" || !out.Generated {
+		return
+	}
+	dir := filepath.Join(root, vendorKeptDir)
+	if sum, err := fileSHA512(filepath.Join(dir, out.File)); err == nil && sum == out.SHA512 {
+		return
+	}
+	kept, err := keepVendorTarball(out.Tarball, dir, out.File)
+	if err != nil {
+		a.logger().Warn("vendor: the generated tarball could not be kept in the staged tree; the next apply cannot publish it",
+			"package", pkg, "version", version, "root", root, "err", err)
+		return
+	}
+	a.logger().Info("vendor: generated tarball kept in the staged tree for the apply to publish",
+		"package", pkg, "version", version, "path", kept, "uri", out.URI)
+}
+
 // uploadVendorTarball runs the upload command, without a shell, on the
 // caller's context in its own process group, bounded by vendorUploadTimeout.
 func (a *Applier) uploadVendorTarball(ctx context.Context, pkg, version string, out VendorOutcome) error {
@@ -257,6 +311,10 @@ func (a *Applier) parkVendorTarball(cand candidatePaths, pkg, version string, ou
 // keepVendorTarball copies src to dir/file, world-readable like a distfile,
 // through a temporary file so a partial copy never takes the final name.
 func keepVendorTarball(src, dir, file string) (string, error) {
+	if dest := filepath.Join(dir, file); filepath.Clean(src) == dest {
+		// Already kept: the retained tree's own copy is being published.
+		return dest, nil
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: a directory of distfiles inside the staged tree, readable like one
 		return "", fmt.Errorf("create %s: %w", dir, err)
 	}

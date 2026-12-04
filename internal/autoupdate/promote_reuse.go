@@ -273,6 +273,10 @@ type stagedReuse struct {
 	promote bool
 	// reached is the depth the retained proof got to, for the report.
 	reached string
+	// vendor is the vendor tarball the retained tree digests and nobody serves
+	// yet, kept inside the tree; the promotion publishes it first. Zero when
+	// the record names none.
+	vendor VendorOutcome
 	// reason explains the verdict in BOTH directions and is never empty: the
 	// operator is told per package which of the two happened, and a bump that
 	// revalidated silently is indistinguishable from one nobody thought about.
@@ -312,11 +316,11 @@ func (a *Applier) reusableStagedTree(pkg, newVersion string, inputs stagedInputs
 	info, err := os.Stat(root)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return stagedReuse{reason: "no staged tree was retained for this package and version, so the gates run in this run"}
+		return stagedReuse{reason: "no staged tree was retained for this package and version"}
 	case err != nil:
-		return stagedReuse{reason: fmt.Sprintf("the retained tree %s could not be read (%v), so the gates run in this run", root, err)}
+		return stagedReuse{reason: fmt.Sprintf("the retained tree %s could not be read (%v)", root, err)}
 	case !info.IsDir():
-		return stagedReuse{reason: fmt.Sprintf("%s is not a staged tree directory, so the gates run in this run", root)}
+		return stagedReuse{reason: fmt.Sprintf("%s is not a staged tree directory", root)}
 	}
 
 	cand, err := stagedCandidate(root, pkg, newVersion)
@@ -332,7 +336,7 @@ func (a *Applier) reusableStagedTree(pkg, newVersion string, inputs stagedInputs
 		// Both spellings revalidate; only the unreadable one is worth a
 		// line in the log, because it says something about the machine.
 		if !errors.Is(err, validate.ErrNoStageRecord) {
-			a.logger().Warn("the validation record beside the retained tree could not be read; the bump is validated again",
+			a.logger().Warn("the validation record beside the retained tree could not be read; the retained tree is not promoted",
 				"root", root, "err", err, "package", pkg, "version", newVersion)
 		}
 		return stagedReuse{root: root, reason: fmt.Sprintf("the retained tree %s carries no readable validation record, and absence of a claim is not a passing claim", root)}
@@ -368,7 +372,7 @@ func (a *Applier) reusableStagedTree(pkg, newVersion string, inputs stagedInputs
 	}
 	proved, why := record.Proves(want)
 	if !proved {
-		return stagedReuse{root: root, reason: why + ", so the gates run in this run"}
+		return stagedReuse{root: root, reason: why}
 	}
 
 	if record.EbuildDigest != inputs.ebuild {
@@ -380,18 +384,9 @@ func (a *Applier) reusableStagedTree(pkg, newVersion string, inputs stagedInputs
 		return stagedReuse{root: root, reason: "the per-package substitutions this bump carries changed since the retained tree was proved, so its candidate is not the one this run would stage"}
 	}
 
-	// Before the distfile comparison, which can stop the apply: a tree that
-	// cannot be promoted anyway is revalidated, and revalidating runs the vendor
-	// step again — the only thing that can generate the tarball and publish it.
-	if record.VendorUnpublished != "" {
-		a.logger().Info("vendor: the retained tree digests a tarball that was never published; validating again",
-			"package", pkg, "version", newVersion, "root", root, "file", record.VendorUnpublished)
-		return stagedReuse{root: root, reason: "vendor tarball generated but not published; re-validating"}
-	}
-
 	validatedAs, nowRecords, err := comparedDistfileDigests(record, inputs, cand)
 	if err != nil {
-		return stagedReuse{root: root, reason: fmt.Sprintf("the distfiles the retained tree was proved against could not be compared (%v), so the gates run in this run", err)}
+		return stagedReuse{root: root, reason: fmt.Sprintf("the distfiles the retained tree was proved against could not be compared (%v)", err)}
 	}
 	if validatedAs != nowRecords {
 		return stagedReuse{
@@ -410,16 +405,25 @@ func (a *Applier) reusableStagedTree(pkg, newVersion string, inputs stagedInputs
 	// proof, or a record from before the field existed, is validated again.
 	current, err := os.ReadFile(cand.ebuildPath)
 	if err != nil {
-		return stagedReuse{root: root, reason: fmt.Sprintf("the retained tree's candidate %s could not be read (%v), so the gates run in this run", cand.ebuildPath, err)}
+		return stagedReuse{root: root, reason: fmt.Sprintf("the retained tree's candidate %s could not be read (%v)", cand.ebuildPath, err)}
 	}
 	switch currentDigest := validate.DigestBytes(current); {
 	case record.ValidatedDigest == "":
-		return stagedReuse{root: root, reason: "the record carries no validated digest, so it does not say which bytes the gates read and the gates run in this run"}
+		return stagedReuse{root: root, reason: "the record carries no validated digest, so it does not say which bytes the gates read"}
 	case record.ValidatedDigest != currentDigest:
 		return stagedReuse{root: root, reason: fmt.Sprintf(
 			"the retained tree's gates read a candidate whose bytes digest to %s and the staged candidate now digests to %s, "+
-				"so it was edited after its proof and the gates run in this run",
+				"so it was edited after its proof",
 			short(record.ValidatedDigest), short(currentDigest))}
+	}
+
+	// Last, because only a tree that may otherwise be promoted is worth
+	// publishing a tarball for: the promotion uploads the one the check kept.
+	vendored, vendorWhy := retainedVendor(root, cand, record)
+	if vendorWhy != "" {
+		a.logger().Info("vendor: the retained tree digests a tarball that was never published and cannot be published from it",
+			"package", pkg, "version", newVersion, "root", root, "file", record.VendorUnpublished, "reason", vendorWhy)
+		return stagedReuse{root: root, reason: vendorWhy}
 	}
 
 	return stagedReuse{
@@ -427,8 +431,61 @@ func (a *Applier) reusableStagedTree(pkg, newVersion string, inputs stagedInputs
 		cand:    cand,
 		promote: true,
 		reached: record.Depth.String(),
+		vendor:  vendored,
 		reason:  why + ", over inputs that have not changed since, so it is promoted without running a gate again",
 	}
+}
+
+// retainedVendor rebuilds the outcome of the vendor step that wrote record, so
+// the promotion can publish the tarball the retained tree's Manifest digests.
+// It is the zero outcome when the record names no unpublished tarball. why is
+// non-empty when the tree may not be promoted: the record does not say where
+// the tarball is served from, the tarball is not kept in the tree, or the
+// staged Manifest does not digest it.
+func retainedVendor(root string, cand candidatePaths, record validate.StageRecord) (out VendorOutcome, why string) {
+	file := record.VendorUnpublished
+	switch {
+	case file == "":
+		return VendorOutcome{}, ""
+	case !bareName(file):
+		return VendorOutcome{}, fmt.Sprintf("the retained tree's record names the unpublished vendor tarball %q, which is not a file name", file)
+	case record.VendorURI == "":
+		return VendorOutcome{}, fmt.Sprintf("the retained tree digests the vendor tarball %s, which was never published, "+
+			"and its record (written by an older release) does not say where it is served from", file)
+	}
+	kept := filepath.Join(root, vendorKeptDir, file)
+	if _, err := os.Stat(kept); err != nil {
+		return VendorOutcome{}, fmt.Sprintf("the retained tree digests the vendor tarball %s, which was never published "+
+			"and is not kept at %s to publish now", file, kept)
+	}
+	sum, err := manifestSHA512(filepath.Join(cand.pkgDir, "Manifest"), file)
+	if err != nil || sum == "" {
+		return VendorOutcome{}, fmt.Sprintf("the staged Manifest gives no SHA512 for the vendor tarball %s (%v), "+
+			"so the bytes to publish cannot be checked", file, err)
+	}
+	return VendorOutcome{Generated: true, Tarball: kept, File: file, URI: record.VendorURI, SHA512: sum}, ""
+}
+
+// manifestSHA512 returns the SHA512 the Manifest at path records for file, ""
+// when no DIST line names it or the line carries no SHA512.
+func manifestSHA512(path, file string) (string, error) {
+	body, err := os.ReadFile(path) //nolint:gosec // the Manifest of a staged candidate
+	if err != nil {
+		return "", fmt.Errorf("reading the Manifest %s: %w", path, err)
+	}
+	for line := range strings.Lines(string(body)) {
+		fields := strings.Fields(line)
+		// DIST <filename> <size> <HASHNAME> <hash> [<HASHNAME> <hash> …]
+		if len(fields) < 5 || fields[0] != "DIST" || fields[1] != file {
+			continue
+		}
+		for i := 3; i+1 < len(fields); i += 2 {
+			if fields[i] == "SHA512" {
+				return fields[i+1], nil
+			}
+		}
+	}
+	return "", nil
 }
 
 // short trims a digest for a sentence a human reads. The full value lives in the
@@ -451,10 +508,10 @@ func short(digest string) string {
 //
 // validatedEbuild is the candidate the gates read when they passed, "" when
 // they did not: its bytes are digested at this moment into ValidatedDigest.
-// vendorUnpublished is the vendor tarball the run generated and did not publish
-// (see unpublishedVendor), so the next apply does not promote a Manifest that
-// digests a tarball nobody serves.
-func (a *Applier) recordStagedProof(ctx context.Context, root, pkg, version string, inputs stagedInputs, gates []validate.GateResult, depth validate.Depth, validatedEbuild, vendorUnpublished string) {
+// vendor is the vendor tarball the run generated and did not publish (see
+// unpublishedVendor), so the next apply publishes it before it promotes a
+// Manifest that digests it.
+func (a *Applier) recordStagedProof(ctx context.Context, root, pkg, version string, inputs stagedInputs, gates []validate.GateResult, depth validate.Depth, validatedEbuild string, vendor VendorOutcome) {
 	if root == "" {
 		return
 	}
@@ -499,7 +556,8 @@ func (a *Applier) recordStagedProof(ctx context.Context, root, pkg, version stri
 		SubstitutionDigest:      inputs.substitutions,
 		DistfileDigest:          inputs.distfile,
 		CandidateDistfileDigest: a.recordedCandidateDistfile(root, pkg, version, inputs),
-		VendorUnpublished:       vendorUnpublished,
+		VendorUnpublished:       vendor.File,
+		VendorURI:               vendor.URI,
 		Backend:                 a.buildBackend.Name(),
 		Environment:             a.recordedEnvironment(),
 		RecordedAt:              time.Now().UTC(),
@@ -529,14 +587,14 @@ func (a *Applier) validatedDigest(path, pkg, version string) string {
 	return validate.DigestBytes(body)
 }
 
-// unpublishedVendor names the vendor tarball out generated when published is
-// false, and is empty otherwise. published means the tarball was uploaded and
-// its served bytes verified; every other exit leaves it unserved.
-func unpublishedVendor(out VendorOutcome, published bool) string {
+// unpublishedVendor is out when it generated a tarball and published is
+// false, and the zero outcome otherwise. published means the tarball was
+// uploaded and its served bytes verified; every other exit leaves it unserved.
+func unpublishedVendor(out VendorOutcome, published bool) VendorOutcome {
 	if !out.Generated || published {
-		return ""
+		return VendorOutcome{}
 	}
-	return out.File
+	return out
 }
 
 // proofState is the State the report derives for these gates at this depth,
