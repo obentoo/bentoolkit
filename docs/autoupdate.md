@@ -1011,11 +1011,13 @@ dependency this host lacks, and the build gates are declined (WAIT) naming it.
 - **Versions held by the cooldown are named as such.** A dependency the
   overlay's cooldown block masks is an overlay version waiting for time, not a
   broken one. A host that links `.autoupdate/cooldown.unmask` resolves it and
-  only lacks it installed. A host that does not link it gets a refused resolve,
-  which is read as the same answer rather than "could not be determined". Either
-  way the reason names the cooldown and the two ways forward: release the
-  version with `bentoo overlay cooldown confirm =<atom>` and install it, or
-  validate the bump in a lab VM.
+  only lacks it installed: the reason is a plain `install <atom>`, noting that
+  users still wait for it. A host that does not link it gets a refused resolve,
+  which is read as the same answer rather than "could not be determined", and
+  the reason says how to unmask it on this host (link `cooldown.unmask` into
+  `/etc/portage/package.unmask`) or to validate the bump in a lab VM.
+  `bentoo overlay cooldown confirm` is never suggested: it releases the
+  version to every user, and a local validation is no reason to do that.
 
 ##### The host backend's sandbox
 

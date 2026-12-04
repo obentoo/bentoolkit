@@ -9,6 +9,17 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Fixed
+
+- **A validation no longer tells you to release a version from the cooldown.**
+  When a bump needed an overlay version still under the cooldown, the WAIT
+  reason suggested `bentoo overlay cooldown confirm`, which publishes that
+  version to every user, even on a host that already unmasks it through
+  `cooldown.unmask` and only lacked it installed (media-libs/mesa and
+  dev-util/mesa_clc on 2026-12-04). Such a version is now a plain `install`;
+  on a host that does not unmask it, the reason says how to link
+  `cooldown.unmask` or to validate in a lab VM.
+
 ## [0.52.0] - 2026-12-04
 
 ### Changed
