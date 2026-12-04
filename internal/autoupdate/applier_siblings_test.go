@@ -148,9 +148,11 @@ func TestHostDependencyGates_NamesASameRunSibling(t *testing.T) {
 	}
 }
 
-// TestHostDependencyGates_NamesACooldownHeldDependency is the vulkan-layers
-// case: the dependency is an overlay version the cooldown masks.
-func TestHostDependencyGates_NamesACooldownHeldDependency(t *testing.T) {
+// TestHostDependencyGates_ACooldownHeldDependencyThisHostResolvesIsAPlainInstall
+// is the vulkan-layers case on a host that links cooldown.unmask: the resolve
+// succeeds, so the reason is an install, never a `cooldown confirm` that would
+// release the version to every user.
+func TestHostDependencyGates_ACooldownHeldDependencyThisHostResolvesIsAPlainInstall(t *testing.T) {
 	t.Setenv("PORTAGE_REPOSITORIES", "[gentoo]\nlocation = /var/db/repos/gentoo\n")
 	a := siblingsApplier(t)
 	a.cooldown = &cooldownState{loaded: true, block: &cooldown.Block{Days: 7, Entries: []cooldown.Entry{
@@ -164,7 +166,11 @@ func TestHostDependencyGates_NamesACooldownHeldDependency(t *testing.T) {
 	if !stop || len(gates) == 0 {
 		t.Fatalf("stop=%v gates=%v, want the build gates declined", stop, gates)
 	}
-	if reason := gates[0].Reason; !strings.Contains(reason, "`bentoo overlay cooldown confirm =dev-util/vulkan-utility-libraries-1.4.369_p20261123`") {
-		t.Errorf("reason = %q, want the cooldown named", reason)
+	reason := gates[0].Reason
+	if !strings.Contains(reason, "; install dev-util/vulkan-utility-libraries-1.4.369_p20261123 (") {
+		t.Errorf("reason = %q, want the held dependency named as an install", reason)
+	}
+	if strings.Contains(reason, "cooldown confirm") {
+		t.Errorf("reason = %q, recommends releasing a version this host already resolves", reason)
 	}
 }
