@@ -9,6 +9,19 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Changed
+
+- **The "behind its upstream" check reuses a recent fetch.** `overlay
+  autoupdate` (`--check` and every mode that writes) and `overlay compare
+  --realign --depth` fetched the overlay remote on every run, so with an ssh
+  key behind a passphrase and no agent, each command asked for the passphrase
+  again, even a minute apart. A fetch younger than the new
+  `overlay.fetch_ttl` (seconds, default 600 = 10 minutes; read from the mtime
+  of the checkout's `FETCH_HEAD`, which every fetch and pull rewrites) is now
+  reused, and the warning or refusal says how old it is ("fetched 3m12s ago").
+  An explicit `--fetch` always fetches; `fetch_ttl: 0` restores the old
+  behaviour.
+
 ## [0.51.0] - 2026-12-02
 
 ### Added

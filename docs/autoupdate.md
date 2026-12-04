@@ -1620,7 +1620,15 @@ count against the last fetch let `--check` write pins and `--clean` sweep while
 origin held two commits nobody had fetched. A failed fetch (offline) logs one
 WARN, the warning says the fetch failed, and the count uses the local
 remote-tracking ref, so a network outage never fails the run. `--fetch=false`
-skips the fetch; `--lint` without `--fix` fetches only with `--fetch`. A diverged checkout
+skips the fetch; `--lint` without `--fix` fetches only with `--fetch`.
+
+A fetch is reused for `overlay.fetch_ttl` seconds (default 600 = 10 minutes):
+while the checkout's last fetch or pull (the mtime of its `FETCH_HEAD`) is
+younger than that, the count uses the remote-tracking ref it left, and a
+warning or refusal says "fetched 3m12s ago" instead of "just fetched". Several
+commands in a row therefore ask for an ssh key passphrase once, not each time.
+An explicit `--fetch` always fetches; `overlay.fetch_ttl: 0` fetches every
+time. A diverged checkout
 (ahead and behind) counts as behind. An overlay that is not the top of a git
 checkout, a detached `HEAD` and a branch with no upstream skip the check
 (logged at DEBUG).

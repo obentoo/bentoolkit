@@ -205,3 +205,109 @@ func TestIsCheckoutRoot(t *testing.T) {
 		t.Fatal("a .git directory or a worktree's .git file is not a checkout root")
 	}
 }
+
+// fetchHeadAged writes a non-empty FETCH_HEAD whose mtime is age before now,
+// and points the mock's GitPath at it.
+func fetchHeadAged(t *testing.T, mock *git.MockGitRunner, now time.Time, age time.Duration) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "FETCH_HEAD")
+	if err := os.WriteFile(path, []byte("0123abcd\t\tbranch 'master' of example.org:overlay\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stamp := now.Add(-age)
+	if err := os.Chtimes(path, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	mock.GitPathFunc = func(_ context.Context, name string) (string, error) {
+		if name != "FETCH_HEAD" {
+			t.Errorf("GitPath(%q), want FETCH_HEAD", name)
+		}
+		return path, nil
+	}
+}
+
+// TestCheckUpstreamFetchTTL covers the decision to reuse a recent fetch: a
+// FETCH_HEAD younger than the TTL skips the network, anything else fetches.
+func TestCheckUpstreamFetchTTL(t *testing.T) {
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	const ttl = 10 * time.Minute
+
+	cases := []struct {
+		name      string
+		setup     func(t *testing.T, m *git.MockGitRunner)
+		ttl       time.Duration
+		wantFetch bool
+	}{
+		{"fresh FETCH_HEAD skips the fetch", func(t *testing.T, m *git.MockGitRunner) { fetchHeadAged(t, m, now, 3*time.Minute) }, ttl, false},
+		{"stale FETCH_HEAD fetches", func(t *testing.T, m *git.MockGitRunner) { fetchHeadAged(t, m, now, 11*time.Minute) }, ttl, true},
+		{"ttl 0 always fetches", func(t *testing.T, m *git.MockGitRunner) { fetchHeadAged(t, m, now, time.Second) }, 0, true},
+		{"missing FETCH_HEAD fetches", func(t *testing.T, m *git.MockGitRunner) {
+			missing := filepath.Join(t.TempDir(), "FETCH_HEAD")
+			m.GitPathFunc = func(context.Context, string) (string, error) { return missing, nil }
+		}, ttl, true},
+		{"empty FETCH_HEAD fetches", func(t *testing.T, m *git.MockGitRunner) {
+			empty := filepath.Join(t.TempDir(), "FETCH_HEAD")
+			if err := os.WriteFile(empty, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			m.GitPathFunc = func(context.Context, string) (string, error) { return empty, nil }
+		}, ttl, true},
+		{"unresolvable git path fetches", func(*testing.T, *git.MockGitRunner) {}, ttl, true},
+		{"FETCH_HEAD from the future fetches", func(t *testing.T, m *git.MockGitRunner) { fetchHeadAged(t, m, now, -time.Hour) }, ttl, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := git.NewMockGitRunner("/overlay")
+			tc.setup(t, mock)
+			fetched := false
+			mock.FetchFunc = func(context.Context, string) error { fetched = true; return nil }
+			mock.CountRangeFunc = rangeCounts(2, 0)
+			log, buf := bufferLogger()
+
+			status := CheckUpstream(context.Background(), mock, UpstreamCheckOptions{Fetch: true, FetchTTL: tc.ttl, Now: clock, Logger: log})
+
+			if fetched != tc.wantFetch {
+				t.Fatalf("fetched = %v, want %v", fetched, tc.wantFetch)
+			}
+			if status.Fetched != tc.wantFetch || status.FetchSkippedFresh == tc.wantFetch {
+				t.Fatalf("status = %+v, want Fetched=%v FetchSkippedFresh=%v", status, tc.wantFetch, !tc.wantFetch)
+			}
+			if !status.IsBehind() || status.Behind != 2 {
+				t.Fatalf("status = %+v, want 2 behind either way", status)
+			}
+			if tc.wantFetch {
+				return
+			}
+			if status.LastFetchAge != 3*time.Minute {
+				t.Errorf("LastFetchAge = %v, want 3m", status.LastFetchAge)
+			}
+			if got := status.Refusal().Error(); !strings.Contains(got, "fetched 3m0s ago") {
+				t.Errorf("Refusal() = %q, want it to say when the reused fetch happened", got)
+			}
+			if !strings.Contains(buf.String(), "upstream fetch skipped") || !strings.Contains(buf.String(), "ttl=10m0s") {
+				t.Errorf("log = %q, want the skip with its age and ttl", buf.String())
+			}
+		})
+	}
+}
+
+// TestCheckUpstreamFetchTTLNeedsAFetchRequest: with Fetch off the TTL is
+// irrelevant, so FETCH_HEAD is not even looked up.
+func TestCheckUpstreamFetchTTLNeedsAFetchRequest(t *testing.T) {
+	mock := git.NewMockGitRunner("/overlay")
+	mock.GitPathFunc = func(context.Context, string) (string, error) {
+		t.Error("GitPath called without a fetch request")
+		return "", git.ErrGitCommand
+	}
+	status := CheckUpstream(context.Background(), mock, UpstreamCheckOptions{FetchTTL: time.Hour})
+	if status.Fetched || status.FetchSkippedFresh {
+		t.Fatalf("status = %+v, want neither fetched nor skipped as fresh", status)
+	}
+}
+
+func TestFormatFetchAge(t *testing.T) {
+	if got := FormatFetchAge(3*time.Minute + 12*time.Second + 400*time.Millisecond); got != "3m12s" {
+		t.Fatalf("FormatFetchAge = %q, want 3m12s", got)
+	}
+}

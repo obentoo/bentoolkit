@@ -939,3 +939,44 @@ func TestGitRunnerRebase(t *testing.T) {
 		t.Errorf("HEAD is %q, want the local commit replayed on top", strings.TrimSpace(subject))
 	}
 }
+
+// TestGitRunnerGitPath checks that FETCH_HEAD resolves to an absolute path in
+// the checkout's own git directory, a linked worktree's included, and that a
+// directory outside any repository is an error.
+func TestGitRunnerGitPath(t *testing.T) {
+	ctx := context.Background()
+	runner, dir := initTestRepo(t)
+
+	got, err := runner.GitPath(ctx, "FETCH_HEAD")
+	if err != nil {
+		t.Fatalf("GitPath() error = %v", err)
+	}
+	if want := filepath.Join(dir, ".git", "FETCH_HEAD"); got != want {
+		t.Errorf("GitPath() = %q, want %q", got, want)
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.Add(ctx, "a.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.Commit(ctx, "a", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	wtDir := filepath.Join(t.TempDir(), "wt")
+	if _, _, err := runner.runCommand(ctx, localTimeout, "worktree", "add", "-b", "wt", wtDir); err != nil {
+		t.Skipf("cannot add a worktree: %v", err)
+	}
+	got, err = NewGitRunner(wtDir).GitPath(ctx, "FETCH_HEAD")
+	if err != nil {
+		t.Fatalf("worktree GitPath() error = %v", err)
+	}
+	if want := filepath.Join(dir, ".git", "worktrees", "wt", "FETCH_HEAD"); got != want {
+		t.Errorf("worktree GitPath() = %q, want %q", got, want)
+	}
+
+	if _, err := NewGitRunner(t.TempDir()).GitPath(ctx, "FETCH_HEAD"); err == nil {
+		t.Error("GitPath() outside a repository succeeded")
+	}
+}
