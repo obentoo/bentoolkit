@@ -4275,6 +4275,12 @@ msgstr "removeu o distfile incompleto %s que a etapa de manifesto com falha para
 msgid "could not remove every distfile the failed manifest step for %s left in %s: %v"
 msgstr "não foi possível remover todos os distfiles que a etapa de manifesto com falha para %s deixou em %s: %v"
 
+#: internal/autoupdate/sweep_prefetch.go
+msgid "prefetched %d distfile(s) in parallel for %s"
+msgid_plural "prefetched %d distfile(s) in parallel for %s"
+msgstr[0] "baixou %d distfile em paralelo para %s"
+msgstr[1] "baixou %d distfiles em paralelo para %s"
+
 #: internal/common/report/autoupdate_check.go
 msgid "Version Check Results"
 msgstr "Resultados da verificação de versão"

@@ -44,7 +44,7 @@ type Fetchable struct{ URI, Name string }
 // missing SRC_URI= line or an unparseable SRC_URI value is returned as an
 // error, so an unreadable entry is never mistaken for a refusal.
 func Classify(entry io.Reader, hosts []string) (c Candidate, ok bool, err error) {
-	inherit, srcURI, err := readEntry(entry)
+	inherit, srcURI, _, err := readEntry(entry)
 	if err != nil {
 		return Candidate{}, false, err
 	}
@@ -84,9 +84,27 @@ func Classify(entry io.Reader, hosts []string) (c Candidate, ok bool, err error)
 	}, true, nil
 }
 
-// readEntry returns the INHERIT= and SRC_URI= values of an md5-cache entry.
-// A missing INHERIT= reads as empty; a missing SRC_URI= is an error.
-func readEntry(entry io.Reader) (inherit, srcURI string, err error) {
+// EntryFetchables reads one md5-cache entry and returns its SRC_URI members,
+// flattened by ParseSrcURI, and the whitespace-separated tokens of its
+// RESTRICT= value (USE-conditional syntax included, as written). A missing
+// RESTRICT= reads as no tokens; a missing SRC_URI= or an unparseable value is
+// an error.
+func EntryFetchables(entry io.Reader) ([]Fetchable, []string, error) {
+	_, srcURI, restrict, err := readEntry(entry)
+	if err != nil {
+		return nil, nil, err
+	}
+	fetchables, err := ParseSrcURI(srcURI)
+	if err != nil {
+		return nil, nil, fmt.Errorf("read md5-cache entry: SRC_URI: %w", err)
+	}
+	return fetchables, strings.Fields(restrict), nil
+}
+
+// readEntry returns the INHERIT=, SRC_URI= and RESTRICT= values of an
+// md5-cache entry. A missing INHERIT= or RESTRICT= reads as empty; a missing
+// SRC_URI= is an error.
+func readEntry(entry io.Reader) (inherit, srcURI, restrict string, err error) {
 	sc := bufio.NewScanner(entry)
 	sc.Buffer(make([]byte, 0, 64*1024), maxEntryLine)
 	haveSrcURI := false
@@ -100,15 +118,17 @@ func readEntry(entry io.Reader) (inherit, srcURI string, err error) {
 			inherit = value
 		case "SRC_URI":
 			srcURI, haveSrcURI = value, true
+		case "RESTRICT":
+			restrict = value
 		}
 	}
 	if err := sc.Err(); err != nil {
-		return "", "", fmt.Errorf("read md5-cache entry: %w", err)
+		return "", "", "", fmt.Errorf("read md5-cache entry: %w", err)
 	}
 	if !haveSrcURI {
-		return "", "", fmt.Errorf("read md5-cache entry: %w", errNoSrcURI)
+		return "", "", "", fmt.Errorf("read md5-cache entry: %w", errNoSrcURI)
 	}
-	return inherit, srcURI, nil
+	return inherit, srcURI, restrict, nil
 }
 
 // hostAllowed reports whether uri's host, lower-cased, is one of hosts. The

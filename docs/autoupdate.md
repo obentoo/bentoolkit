@@ -1241,6 +1241,20 @@ The error names the limit that fired and the key that raises it, for example
 environment's failure, not the ebuild's: the bump is WAIT and the LLM
 manifest fixer is not called.
 
+Portage downloads one package's distfiles one after another, so a staged
+manifest first downloads the missing ones itself, in parallel:
+`autoupdate.manifest.fetch_jobs` at a time (default 8). The list is the
+candidate's own expanded SRC_URI, read with egencache; renamed files
+(`uri -> name`) are stored under their name. It skips files already in the
+distdir (linked from the cache, or produced by the vendor step), `mirror://`
+and other non-http(s) URIs, and every file of a `RESTRICT=fetch` package
+except a `fetch+` URI. Each file is written under a temporary name and renamed
+once complete. The step is best effort: a file it cannot download (an error,
+no byte for half the stall timeout, an interrupted run) is removed and left
+for `pkgdev`, which still verifies every digest. It runs under the stall
+timeout and the ceiling, and its bytes count as progress. The published
+`pkgdev manifest` on the host DISTDIR (`overlay sweep`) does not prefetch.
+
 A staged manifest also links the published Manifest's version-free distfiles
 (a Rust package's crates, a data archive every release shares) from the
 distfiles cache or the host DISTDIR, so a bump downloads only what changed.

@@ -182,6 +182,9 @@ type ManifestConfig struct {
 	StallTimeout int `yaml:"stall_timeout,omitempty"`
 	// Timeout is the absolute ceiling of one run, in seconds.
 	Timeout int `yaml:"timeout,omitempty"`
+	// FetchJobs is how many distfiles of one package are downloaded at once
+	// before pkgdev manifest runs.
+	FetchJobs int `yaml:"fetch_jobs,omitempty"`
 }
 
 // BuildConfig is the autoupdate.build block.

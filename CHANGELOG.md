@@ -21,6 +21,15 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   reused, and the warning or refusal says how old it is ("fetched 3m12s ago").
   An explicit `--fetch` always fetches; `fetch_ttl: 0` restores the old
   behaviour.
+- **A bump's distfiles download in parallel.** Portage fetches one package's
+  distfiles one after another, so a Rust or Go package with hundreds of crates
+  spent most of its manifest step on round trips. Before `pkgdev manifest`
+  runs on a staged bump, the missing http(s) distfiles of its SRC_URI are now
+  downloaded `autoupdate.manifest.fetch_jobs` at a time (default 8), and
+  `pkgdev` only digests them. A file that fails is left for `pkgdev` to fetch
+  as before; `mirror://` URIs and `RESTRICT=fetch` packages are left to it
+  too. The log line `prefetch: downloaded distfiles before manifest` gives the
+  count, bytes, failures and duration.
 
 ## [0.51.0] - 2026-12-02
 

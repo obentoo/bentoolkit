@@ -201,7 +201,7 @@ func TestManifestSlotWaitGivesUpWithTheContext(t *testing.T) {
 
 func TestManifestLimitsDefaults(t *testing.T) {
 	got := ManifestLimits{Concurrency: -1}.withDefaults()
-	want := ManifestLimits{Concurrency: DefaultManifestConcurrency, StallTimeout: DefaultManifestStallTimeout, Timeout: DefaultManifestTimeout}
+	want := ManifestLimits{Concurrency: DefaultManifestConcurrency, StallTimeout: DefaultManifestStallTimeout, Timeout: DefaultManifestTimeout, FetchJobs: DefaultManifestFetchJobs}
 	if got != want {
 		t.Errorf("withDefaults = %+v, want %+v", got, want)
 	}

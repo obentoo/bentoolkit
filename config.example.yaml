@@ -167,10 +167,14 @@ autoupdate:
   # stopped when it shows no progress (no output, no byte added to the
   # distdir) for `stall_timeout` seconds, and in any case after `timeout`
   # seconds. --manifest-concurrency overrides `concurrency` for one run.
+  # Before pkgdev runs, a staged bump's missing http(s) distfiles are
+  # downloaded `fetch_jobs` at a time (Portage fetches them one by one); a file
+  # that fails is left for pkgdev to fetch.
   # manifest:
   #   concurrency: 4        # runs downloading at once (default 4)
   #   stall_timeout: 300    # seconds without progress (default 300)
   #   timeout: 3600         # absolute ceiling of one run, seconds (default 3600)
+  #   fetch_jobs: 8         # distfiles of one package downloaded at once (default 8)
 
   # --------------------------------------------------------------------------
   # vendor — the Go vendor-tarball step.
