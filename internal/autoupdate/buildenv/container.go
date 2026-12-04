@@ -60,6 +60,9 @@ type Container struct {
 	// rootful runtime (Docker's daemon, Podman run as root) would hand it over
 	// against the host.
 	sysAdmin bool
+	// cpus and memory cap the container (--cpus, --memory); empty is uncapped.
+	// Set by WithLimits.
+	cpus, memory string
 }
 
 // containerSeq numbers the containers this process starts.
@@ -137,6 +140,7 @@ func (c *Container) Start(ctx context.Context) error {
 	if c.sysAdmin {
 		args = append(args, "--cap-add=SYS_ADMIN,NET_ADMIN")
 	}
+	args = append(args, c.limitArgs()...)
 	args = append(args, c.image, "sleep", "infinity")
 	cmd := c.seams.command()(ctx, c.runtime, args...)
 	cmd.Stdout, cmd.Stderr = &out, &out

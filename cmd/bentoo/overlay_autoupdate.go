@@ -2779,7 +2779,12 @@ func (ar *autoupdateRun) openBuildEnvironment(ctx context.Context) (closeEnv fun
 	var transport buildenv.Transport
 	switch ar.validate.Environment {
 	case validate.BackendContainer:
-		transport, err = buildenv.NewContainer(ctx, ar.validate.Container.Runtime, ar.validate.Container.Image, buildenv.ContainerSeams{})
+		var c *buildenv.Container
+		c, err = buildenv.NewContainer(ctx, ar.validate.Container.Runtime, ar.validate.Container.Image, buildenv.ContainerSeams{})
+		if err == nil {
+			err = c.WithLimits(ar.validate.Container.CPUs, ar.validate.Container.Memory)
+		}
+		transport = c
 	case validate.BackendVM:
 		transport, err = buildenv.NewVM(ctx, ar.validate.VM.Shidashi, ar.validate.VM.ISO, ar.validate.VM.Worker, buildenv.VMSeams{})
 	default:

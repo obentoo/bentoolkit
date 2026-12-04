@@ -1094,7 +1094,19 @@ autoupdate:
     container:
       image: localhost/bentoo-build:2026.11.12   # required
       runtime: podman                            # optional: podman, then docker
+      cpus: 8                                    # optional: run --cpus
+      memory: 16g                                # optional: run --memory
 ```
+
+`cpus` and `memory` cap every build container (`run --cpus`, `run --memory`);
+unset, the container may use the whole host. The container gets none of this
+host's environment, so `MAKEOPTS` or `GOMAXPROCS` set here never reach the
+build: the image's own `make.conf` sizes it, and an image made on a larger
+machine (the 2026.11.12 one carries `MAKEOPTS="-j32 -l32"`) would take every
+core. Set `cpus` to the host's budget, and give the image a `MAKEOPTS` to match,
+so make does not start more jobs than the cap lets run. A value that is not a
+positive number of CPUs, or a size with `b`, `k`, `m` or `g`, stops the run
+before any work, naming the key.
 
 One container is started at the first build and removed at the end of the
 run. For every bump, bentoo:
