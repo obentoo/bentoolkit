@@ -655,6 +655,7 @@ func (ar *autoupdateRun) presentCheckReport(run report.Run, planPrinted bool) {
 		if err := renderCheckReportIn(mode, run.Sections(content), device); err != nil {
 			ar.log().Warn("the report could not be rendered", "err", err)
 		}
+		ar.noteStaleValidation(len(r.Results))
 
 		// A run that found something pending names the command that lists it.
 		//

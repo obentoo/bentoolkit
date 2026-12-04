@@ -77,6 +77,21 @@ func enforceOverlayUpstream(log *slog.Logger, status overlay.UpstreamStatus, wri
 	return true, nil
 }
 
+// noteStaleValidation warns, under a check's validation results, that they
+// were computed on a checkout behind its upstream. A READY row there can be a
+// bump upstream already published, which --apply then prunes as obsolete;
+// the note says so before the operator acts on the row. It prints nothing
+// when the checkout was current or no package was validated.
+func (ar *autoupdateRun) noteStaleValidation(validated int) {
+	if validated == 0 || !ar.upstream.IsBehind() {
+		return
+	}
+	output.Warning.Printf(i18n.TCount("These validation results were computed on a checkout %d commit(s) behind %s: "+
+		"a READY row may be a bump upstream already made, which --apply prunes as obsolete. "+
+		"Run 'bentoo overlay pull', then --check again.", ar.upstream.Behind)+"\n",
+		ar.upstream.Behind, ar.upstream.Upstream)
+}
+
 // upstreamGuardScope says whether the selected autoupdate mode reads the
 // overlay (checked) and whether it writes to it or to its registry (writes).
 // It mirrors the dispatch in runAutoupdate. --check is read-only here: it
@@ -127,6 +142,9 @@ func (ar *autoupdateRun) guardOverlayUpstream(ctx context.Context, cfg *config.C
 	}
 	forceFetch := ar.opts.fetchUpstreamSet && ar.opts.fetchUpstream
 	status := overlayUpstreamStatus(ctx, ar.log(), ar.deps, cfg, overlayPath, ar.upstreamFetch(writes), forceFetch)
+	if status.IsBehind() {
+		ar.upstream = status
+	}
 	readOnly, err := enforceOverlayUpstream(ar.log(), status, writes, ar.opts.allowBehind)
 	if err != nil {
 		return err

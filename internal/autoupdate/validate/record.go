@@ -158,9 +158,15 @@ type StageRecord struct {
 	// not publish, empty when it generated none or published the one it did. The
 	// tree's Manifest digests that tarball, so promoting the tree as it stands
 	// would publish an ebuild whose vendor distfile nobody serves; reuse refuses
-	// while it is set and the vendor step runs again. A record written before the
-	// field existed reads as empty.
+	// while it is set unless the tarball is kept in the tree and the apply
+	// publishes it first. A record written before the field existed reads as
+	// empty.
 	VendorUnpublished string `json:"vendor_unpublished,omitempty"`
+	// VendorURI is the URL VendorUnpublished must be served from, so an apply
+	// that promotes the tree can upload the kept tarball there and verify it.
+	// Empty on a record written before the field existed, which is not promoted
+	// while VendorUnpublished is set.
+	VendorURI string `json:"vendor_uri,omitempty"`
 
 	// Backend names where the gates ran: "host" today; the VM and container
 	// backends will name themselves.
@@ -200,6 +206,7 @@ type stageRecordWire struct {
 	DistfileDigest     string       `json:"distfile_digest,omitempty"`
 	CandidateDistfile  *string      `json:"candidate_distfile_digest,omitempty"`
 	VendorUnpublished  string       `json:"vendor_unpublished,omitempty"`
+	VendorURI          string       `json:"vendor_uri,omitempty"`
 	Backend            string       `json:"backend,omitempty"`
 	Environment        string       `json:"environment,omitempty"`
 	RecordedAt         time.Time    `json:"recorded_at,omitzero"`
@@ -250,6 +257,7 @@ func WriteStageRecord(stagedRoot string, rec StageRecord) error {
 		DistfileDigest:     rec.DistfileDigest,
 		CandidateDistfile:  rec.CandidateDistfileDigest,
 		VendorUnpublished:  rec.VendorUnpublished,
+		VendorURI:          rec.VendorURI,
 		Backend:            rec.Backend,
 		Environment:        rec.Environment,
 		RecordedAt:         rec.RecordedAt,
@@ -333,6 +341,7 @@ func ReadStageRecord(stagedRoot string) (StageRecord, error) {
 		DistfileDigest:          wire.DistfileDigest,
 		CandidateDistfileDigest: wire.CandidateDistfile,
 		VendorUnpublished:       wire.VendorUnpublished,
+		VendorURI:               wire.VendorURI,
 		Backend:                 wire.Backend,
 		Environment:             wire.Environment,
 		RecordedAt:              wire.RecordedAt,
@@ -402,7 +411,7 @@ func (r StageRecord) Proves(want Depth) (bool, string) {
 		return false, fmt.Sprintf("the retained tree's own record shows %s FAILED, so it is evidence that this bump did NOT pass",
 			gateList(failed))
 	case len(passed) == 0:
-		return false, "the retained tree's record shows every gate that decides anything reporting SKIPPED, so nothing was ever measured about this candidate and it will be proved again"
+		return false, "the retained tree's record shows every gate that decides anything reporting SKIPPED, so nothing was ever measured about this candidate"
 	}
 	return true, fmt.Sprintf("the retained tree was already proved at depth %s: %s reported PASS and no gate that decides anything FAILED",
 		r.Depth, gateList(passed))

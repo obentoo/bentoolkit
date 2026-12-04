@@ -204,6 +204,10 @@ func (a *Applier) Validate(ctx context.Context, pkg string, ceiling validate.Dep
 	// that publishes nothing. --check's failure mode is quieter, not
 	// smaller: a plan that reports "proved" for a bump nothing read.
 	defer removeStagedDistdir(a.logger(), fetchedDistdir)
+	// Registered after the removal, so it runs first: the tarball the vendor
+	// step generated is kept in the staged tree, where --apply publishes it
+	// from before it promotes the tree.
+	defer func() { a.keepUnpublishedVendor(stagedRoot, pkg, newVersion, local.Vendor) }()
 	cand.fetchedDistdir = fetchedDistdir
 	if err != nil {
 		// DeclineCandidate on both halves, for the reason the staging
@@ -333,8 +337,11 @@ func checkResult(pkg, version string, local *ApplyResult, depth validate.DepthDe
 }
 
 // VendorGeneratedNote marks a check whose gates ran on a vendor tarball this
-// run generated: a check never uploads one.
-const VendorGeneratedNote = "vendor tarball generated locally, not uploaded"
+// run generated: a check never uploads one. It is kept in the staged tree and
+// --apply publishes it before it promotes the bump.
+const VendorGeneratedNote = "vendor tarball generated locally, not uploaded; " +
+	"--apply uploads it with autoupdate.vendor.upload_command before publishing, " +
+	"or asks for a manual upload when none is configured"
 
 // checkSkipped is the answer for a package no gate could be run for at all.
 //

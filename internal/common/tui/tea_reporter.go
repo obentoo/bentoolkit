@@ -57,6 +57,10 @@ func (r *teaReporter) TaskDoneHint(id string, ok bool, summary, hint, capturedOu
 	r.s.Send(TaskDoneMsg{ID: id, OK: ok, Summary: summary, CapturedOutput: capturedOutput, Hint: hint})
 }
 
+func (r *teaReporter) TaskSkipped(id, summary, hint string) {
+	r.s.Send(TaskDoneMsg{ID: id, Skipped: true, Summary: summary, Hint: hint})
+}
+
 func (r *teaReporter) Log(level, text string) {
 	r.s.Send(LogMsg{Level: level, Text: text})
 }

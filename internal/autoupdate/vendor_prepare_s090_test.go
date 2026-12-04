@@ -229,6 +229,12 @@ func (e *s090Exec) fn(ctx context.Context, name string, arg ...string) *exec.Cmd
 		}
 		if data, err := os.ReadFile(filepath.Join(view.distdir, e.vendorFile)); err == nil {
 			view.vendor = data
+			// The DIST line pkgdev would write for the tarball it digested.
+			if ok && e.stagedRoot != "" {
+				sum := sha512.Sum512(data)
+				_ = os.WriteFile(filepath.Join(e.stagedRoot, s090Pkg, "Manifest"), fmt.Appendf(nil,
+					"DIST %s %d BLAKE2B ee SHA512 %s\n", e.vendorFile, len(data), hex.EncodeToString(sum[:])), 0o644)
+			}
 		}
 		e.pkgdev = append(e.pkgdev, view)
 	case s090Uploader:

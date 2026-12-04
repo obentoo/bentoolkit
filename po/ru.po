@@ -3764,6 +3764,13 @@ msgid "The count uses the remote-tracking ref as the last fetch left it, which m
 msgstr "Подсчёт использует ref удалённого отслеживания в том виде, в каком его оставил последний fetch, и он сам может быть устаревшим; передайте --fetch, чтобы обновить его."
 
 #: cmd/bentoo/overlay_upstream_guard.go
+msgid "These validation results were computed on a checkout %d commit(s) behind %s: a READY row may be a bump upstream already made, which --apply prunes as obsolete. Run 'bentoo overlay pull', then --check again."
+msgid_plural "These validation results were computed on a checkout %d commit(s) behind %s: a READY row may be a bump upstream already made, which --apply prunes as obsolete. Run 'bentoo overlay pull', then --check again."
+msgstr[0] "Эти результаты проверки получены на checkout, отстающем на %d commit от %s: строка READY может оказаться bump, который upstream уже сделал, и --apply удалит его как устаревший. Выполните 'bentoo overlay pull', затем снова --check."
+msgstr[1] "Эти результаты проверки получены на checkout, отстающем на %d commit'а от %s: строка READY может оказаться bump, который upstream уже сделал, и --apply удалит его как устаревший. Выполните 'bentoo overlay pull', затем снова --check."
+msgstr[2] "Эти результаты проверки получены на checkout, отстающем на %d commit'ов от %s: строка READY может оказаться bump, который upstream уже сделал, и --apply удалит его как устаревший. Выполните 'bentoo overlay pull', затем снова --check."
+
+#: cmd/bentoo/overlay_upstream_guard.go
 msgid "Nothing will be written to the overlay or packages.toml by this run; pass --allow-behind to write anyway."
 msgstr "Этот запуск ничего не запишет в оверлей или packages.toml; передайте --allow-behind, чтобы всё же выполнить запись."
 

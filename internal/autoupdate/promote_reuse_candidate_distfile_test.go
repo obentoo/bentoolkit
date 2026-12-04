@@ -107,7 +107,7 @@ func TestRecordStagedProof_WritesTheCandidateScopedDigest(t *testing.T) {
 		t.Fatalf("stagedInputsFor: %v", err)
 	}
 	gates := provedRecord(validate.DepthConfigure, "", "").Gates
-	applier.recordStagedProof(t.Context(), staged, pkg, "1.29.2", inputs, gates, validate.DepthConfigure, "", "")
+	applier.recordStagedProof(t.Context(), staged, pkg, "1.29.2", inputs, gates, validate.DepthConfigure, "", VendorOutcome{})
 
 	rec, err := validate.ReadStageRecord(staged)
 	if err != nil {

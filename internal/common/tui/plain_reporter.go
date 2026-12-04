@@ -104,6 +104,12 @@ func (r *plainReporter) TaskDone(id string, ok bool, summary, _ string) {
 	r.writeLine(fmt.Sprintf("[%s] %s %s", id, status, summary))
 }
 
+// TaskSkipped emits a terminal SKIP line carrying the summary: the task ended
+// without failing and without doing its work.
+func (r *plainReporter) TaskSkipped(id, summary, _ string) {
+	r.writeLine(fmt.Sprintf("[%s] SKIP %s", id, summary))
+}
+
 // Log emits a non-task-scoped line. The level is omitted from the output; the
 // text alone is the transcript line.
 func (r *plainReporter) Log(_, text string) {

@@ -476,3 +476,33 @@ func TestGuardCompareUpstreamFetchTTL(t *testing.T) {
 		})
 	}
 }
+
+// A check run behind its upstream says so under its validation results, with
+// the count and the upstream; a current checkout, or a run that validated
+// nothing, adds no note.
+func TestNoteStaleValidationNamesTheGap(t *testing.T) {
+	dir, d, _ := behindCheckout(t, 7, nil)
+	o := testAutoupdateOptions()
+	o.check = true
+	ar := testAutoupdateRunWith(o, d)
+	captureStderr(t, func() {
+		if err := ar.guardOverlayUpstream(t.Context(), &config.Config{}, dir); err != nil {
+			t.Fatalf("guard = %v", err)
+		}
+	})
+
+	out := captureStdout(t, func() { ar.noteStaleValidation(2) })
+	for _, want := range []string{"7 commit(s) behind origin/master", "obsolete", "bentoo overlay pull"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("note %q is missing %q", out, want)
+		}
+	}
+	if out := captureStdout(t, func() { ar.noteStaleValidation(0) }); out != "" {
+		t.Errorf("a run that validated nothing printed %q", out)
+	}
+
+	current := testAutoupdateRunWith(o, defaultDeps())
+	if out := captureStdout(t, func() { current.noteStaleValidation(2) }); out != "" {
+		t.Errorf("a current checkout printed %q", out)
+	}
+}
