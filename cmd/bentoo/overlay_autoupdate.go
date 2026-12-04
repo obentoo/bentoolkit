@@ -1850,6 +1850,7 @@ func (o *autoupdateOptions) resolveAutoupdateValidatePolicy(cfg *config.Config, 
 		Concurrency:  manifestCfg.Concurrency,
 		StallTimeout: time.Duration(manifestCfg.StallTimeout) * time.Second,
 		Timeout:      time.Duration(manifestCfg.Timeout) * time.Second,
+		FetchJobs:    manifestCfg.FetchJobs,
 	}
 	if cmd.Flags().Changed("manifest-concurrency") {
 		if o.manifestConcurrency < 1 {

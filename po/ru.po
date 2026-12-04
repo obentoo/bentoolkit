@@ -4374,6 +4374,13 @@ msgstr "удалён незавершённый файл дистрибутив�
 msgid "could not remove every distfile the failed manifest step for %s left in %s: %v"
 msgstr "не удалось удалить все distfile, оставшиеся после неудачного этапа создания манифеста для %s в %s: %v"
 
+#: internal/autoupdate/sweep_prefetch.go
+msgid "prefetched %d distfile(s) in parallel for %s"
+msgid_plural "prefetched %d distfile(s) in parallel for %s"
+msgstr[0] "загружен %d distfile параллельно для %s"
+msgstr[1] "загружено %d distfile параллельно для %s"
+msgstr[2] "загружено %d distfile параллельно для %s"
+
 #: internal/common/report/autoupdate_check.go
 msgid "Version Check Results"
 msgstr "Результаты проверки версии"

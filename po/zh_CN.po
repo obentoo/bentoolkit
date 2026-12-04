@@ -4170,6 +4170,11 @@ msgstr "已移除不完整的 distfile %s，%s 的清单步骤失败，该文件
 msgid "could not remove every distfile the failed manifest step for %s left in %s: %v"
 msgstr "无法删除 %s 的清单步骤失败后遗留在 %s 中的所有 distfile：%v"
 
+#: internal/autoupdate/sweep_prefetch.go
+msgid "prefetched %d distfile(s) in parallel for %s"
+msgid_plural "prefetched %d distfile(s) in parallel for %s"
+msgstr[0] "已为 %[2]s 并行预取 %[1]d 个 distfile"
+
 #: internal/common/report/autoupdate_check.go
 msgid "Version Check Results"
 msgstr "版本检查结果"

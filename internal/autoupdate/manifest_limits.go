@@ -29,6 +29,12 @@ const DefaultManifestStallTimeout = 5 * time.Minute
 // for the rest of the day.
 const DefaultManifestTimeout = time.Hour
 
+// DefaultManifestFetchJobs is how many distfiles of ONE staged package the
+// prefetch before `pkgdev manifest` downloads at once. Portage fetches a
+// package's distfiles one after another, so a Rust or Go package with hundreds
+// of crates spent most of its run waiting on round trips.
+const DefaultManifestFetchJobs = 8
+
 // egencacheTimeout bounds the local egencache run that reads the staged
 // candidate's expanded SRC_URI. It touches no network, so it keeps a fixed
 // budget rather than the manifest limits.
@@ -36,7 +42,7 @@ const egencacheTimeout = 5 * time.Minute
 
 // ManifestLimits are the limits a manifest run executes under. A zero field
 // means its default (DefaultManifestConcurrency, DefaultManifestStallTimeout,
-// DefaultManifestTimeout).
+// DefaultManifestTimeout, DefaultManifestFetchJobs).
 type ManifestLimits struct {
 	// Concurrency is how many manifest runs may download at once.
 	Concurrency int
@@ -44,6 +50,9 @@ type ManifestLimits struct {
 	StallTimeout time.Duration
 	// Timeout stops a run that is still going after this long.
 	Timeout time.Duration
+	// FetchJobs is how many distfiles of one package the prefetch downloads
+	// at once.
+	FetchJobs int
 }
 
 // withDefaults fills every zero or negative field with its default.
@@ -56,6 +65,9 @@ func (l ManifestLimits) withDefaults() ManifestLimits {
 	}
 	if l.Timeout <= 0 {
 		l.Timeout = DefaultManifestTimeout
+	}
+	if l.FetchJobs < 1 {
+		l.FetchJobs = DefaultManifestFetchJobs
 	}
 	return l
 }

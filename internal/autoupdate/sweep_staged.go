@@ -128,6 +128,13 @@ func (s *sweeper) runStagedManifestIn(ctx context.Context, suppliedDistdir, stag
 	opCtx, watch := withManifestWatch(ctx, s.manifestLimits, func() int64 { return distdirBytes(distdir) })
 	defer watch.stop()
 
+	// Portage fetches one package's distfiles one after another, so the
+	// missing ones are downloaded here in parallel first. Under the watch, so
+	// both limits bound it and its bytes count as progress; after the seeding
+	// and the vendor step, so it fetches only what is still absent. Best
+	// effort: whatever it could not fetch, pkgdev fetches below.
+	s.prefetchStagedDistfiles(opCtx, stagedRoot, pkg, version, distdir)
+
 	// `--force` ONLY where the caller supplied the directory. There it is the
 	// whole point — a complete Manifest is not re-manifested without it, so the
 	// re-check would accept the agent's digests and fetch nothing. The files are

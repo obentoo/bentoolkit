@@ -3712,6 +3712,12 @@ msgstr ""
 msgid "could not remove every distfile the failed manifest step for %s left in %s: %v"
 msgstr ""
 
+#: internal/autoupdate/sweep_prefetch.go
+msgid "prefetched %d distfile(s) in parallel for %s"
+msgid_plural "prefetched %d distfile(s) in parallel for %s"
+msgstr[0] ""
+msgstr[1] ""
+
 #: internal/common/report/autoupdate_check.go
 msgid "Version Check Results"
 msgstr ""
