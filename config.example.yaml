@@ -148,6 +148,12 @@ autoupdate:
   #   container:
   #     image: localhost/bentoo-build:2026.11.12
   #     runtime: podman
+  #     # Caps for each build container (`run --cpus`, `run --memory`); unset
+  #     # is uncapped. The container sees none of this host's MAKEOPTS, so cpus
+  #     # is what holds a build to a CPU budget. cpus is a number of CPUs (8,
+  #     # 2.5); memory a size with b, k, m or g (16g, 8192m).
+  #     cpus: 8
+  #     memory: 16g
   #   # The vm backend: a Shidashi build VM (`shidashi vm start --dev`). iso
   #   # unset boots Shidashi's newest minimal ISO; shidashi unset is the one
   #   # on PATH, which must have `vm start --dev`. worker runs the VM on that

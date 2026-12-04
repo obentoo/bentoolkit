@@ -9,6 +9,15 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Added
+
+- **CPU and memory caps for the container build backend.**
+  `autoupdate.build.container.cpus` and `.memory` become `run --cpus` and
+  `run --memory` on every build container. The container sees none of the
+  host's `MAKEOPTS`, so a build image made on a bigger machine took every core
+  of the host it ran on (the 2026.11.12 image carries `-j32`). Unset keeps the
+  old, uncapped behaviour; an invalid value stops the run naming the key.
+
 ### Fixed
 
 - **A validation no longer tells you to release a version from the cooldown.**

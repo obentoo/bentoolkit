@@ -223,6 +223,13 @@ type BuildContainerConfig struct {
 	Image string `yaml:"image,omitempty"`
 	// Runtime is "podman" or "docker"; unset picks Podman, then Docker.
 	Runtime string `yaml:"runtime,omitempty"`
+	// CPUs caps each build container (`run --cpus`), such as "8"; unset is
+	// uncapped. The container sees none of this host's MAKEOPTS, so this is
+	// the only knob that holds a build to a host's CPU budget.
+	CPUs string `yaml:"cpus,omitempty"`
+	// Memory caps each build container (`run --memory`), such as "16g";
+	// unset is uncapped.
+	Memory string `yaml:"memory,omitempty"`
 }
 
 // GetBuildBackend returns autoupdate.build.backend with surrounding
