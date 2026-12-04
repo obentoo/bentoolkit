@@ -339,8 +339,8 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh pr view "$PR_NUMBER" --json labels \
-               --jq '.labels[].name' | grep -qx 'no-changelog'; then
+          labels=$(gh pr view "$PR_NUMBER" --json labels --jq '.labels[].name') || labels=''
+          if grep -qx 'no-changelog' <<<"$labels"; then
             echo "Labelled no-changelog; skipping."
             exit 0
           fi
@@ -357,7 +357,7 @@ jobs:
             exit 0
           fi
 
-          if echo "$changed" | grep -qx 'CHANGELOG.md'; then
+          if grep -qx 'CHANGELOG.md' <<<"$changed"; then
             echo "Changelog updated alongside:"
             # shellcheck disable=SC2001 # a per-line indent; ${var//} cannot anchor at each line
             echo "$relevant" | sed 's/^/  /'
