@@ -2753,8 +2753,8 @@ func literalReplacement(value string) string {
 // configured, performs a single agentic repair-and-retry:
 //
 //  1. Run `pkgdev manifest`; on success, return nil (no fix needed).
-//  2. When the failure belongs to the machine, not the ebuild, report that and
-//     return without invoking a fixer (see refuseFixOnEnvironmentFailure).
+//  2. A failure of the machine, or a distfile upstream has not published yet,
+//     returns without a fixer (refuseFixOn{EnvironmentFailure,UnpublishedUpstream}).
 //  3. If no fixer is wired, return the original error (legacy fail-fast).
 //  4. Otherwise let the fixer edit the ebuild, then re-run `pkgdev manifest`
 //     ONCE; that run — bentoo's own, not the agent's self-report — decides:
@@ -2801,6 +2801,13 @@ func (a *Applier) runManifestAndFix(ctx context.Context, cand candidatePaths, pk
 		errors.Is(firstErr, ErrVendorStale) || errors.Is(firstErr, ErrVendorGenerate) {
 		a.logger().Info("vendor-owned failure; LLM fixer not invoked", "package", pkg, "version", version)
 		return distdir, firstErr
+	}
+
+	// A file upstream has not uploaded yet, at a URL of the shape the
+	// published version fetched: the bump waits. Before the nil-fixer return,
+	// as the environment gate is, because the verdict is a fact about upstream.
+	if waitErr := a.refuseFixOnUnpublishedUpstream(ctx, sw, cand, pkg, version, distdir, firstErr); waitErr != nil {
+		return distdir, waitErr
 	}
 
 	if a.fixer == nil {

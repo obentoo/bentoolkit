@@ -20,6 +20,16 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ### Fixed
 
+- **A distfile upstream has not uploaded yet makes the bump WAIT, not HUMAN.**
+  A release tagged before its archives were uploaded failed the manifest step
+  on a 404, the LLM fixer was invoked although no ebuild edit could help, and
+  the bump ended HUMAN (dev-util/goose-bin 1.62.0,
+  app-editors/antigravity-bin 2.10.0.5643617398816768 and dev-util/codex
+  0.174.0 on 2026-12-04). When the 404 URL has the same shape as the URL the
+  published version fetched, and that URL still answers, the check now reports
+  WAIT naming both URLs and skips the fixer. A 404 on a URL of any other shape
+  still goes to the fixer, which can repair a changed template.
+
 - **A validation no longer tells you to release a version from the cooldown.**
   When a bump needed an overlay version still under the cooldown, the WAIT
   reason suggested `bentoo overlay cooldown confirm`, which publishes that
