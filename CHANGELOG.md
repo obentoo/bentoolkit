@@ -43,6 +43,12 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   the 9.20.0 sentence sat under the table. The row now carries the finding for
   the version it shows, and one about another version says "older version
   9.19.0 (newest: 9.20.0)".
+- **pkgcheck in a staged tree reads the package's `metadata.xml`.** Staging
+  copied the ebuild and `files/` but not `metadata.xml`, so the QA note after
+  an LLM fix reported findings the published package does not have:
+  `MissingRemoteId` and `UnknownUseFlags: 'aws', 'local-inference'` for
+  dev-util/goose-1.62.0, whose `metadata.xml` declares both. The staged tree
+  now carries it (a link stays a link), and those findings are gone.
 - **A validation no longer tells you to release a version from the cooldown.**
   When a bump needed an overlay version still under the cooldown, the WAIT
   reason suggested `bentoo overlay cooldown confirm`, which publishes that

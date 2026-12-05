@@ -1489,6 +1489,10 @@ over as before. That mark is the only part of the bundle `--apply`
 and `--check` read; everything else in it is for `--repair` and for you.
 
 Staged trees live under `<autoupdate>/staging/<category>/<package>/<version>`.
+Each holds the candidate ebuild with the package's `files/` and `metadata.xml`,
+plus the overlay's `eclass/` and `profiles/`, so pkgcheck there (the QA gate,
+and the QA note after an LLM fix) reads the same remote-ids and USE flag
+descriptions as in the published overlay.
 For a slotted key the package directory writes the slot's `:` as `.`
 (`net-libs/nodejs:26` → `staging/net-libs/nodejs.26/…`), because the staged
 tree is the build fixer's own directory and a `:` cannot appear in its

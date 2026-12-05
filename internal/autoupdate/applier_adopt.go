@@ -272,7 +272,8 @@ const packageMetadataFile = "metadata.xml"
 //
 // files/ is compared in both directions, recursively: staging copies it, so any
 // difference is an edit. metadata.xml only counts when the staged directory has
-// one, because staging never copies it.
+// one: staging copies it when the published package has one, and a tree staged
+// before it did carries none.
 //
 // A path only the published directory carries counts only when reaches says
 // the candidate could pick it up. A bump routinely drops a patch upstream
