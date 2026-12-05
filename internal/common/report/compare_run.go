@@ -443,6 +443,13 @@ type VerdictTally struct {
 	// not be counted as one recommended for removal, which is the rule the
 	// producer's own verdict table is written to guarantee.
 	Unknown int `json:"unknown"`
+	// KeepOnlyLocal is how many of Keep exist only in the overlay: kept
+	// because the compared repository carries nothing that could replace them,
+	// with no comparison behind the verdict. It is a SUBSET of Keep, never a
+	// fifth column, so the four counts above still sum to Scanned. The summary
+	// states it apart because a plain run lists no row for these packages, and
+	// a "keep" count that included them read as hundreds of missing rows.
+	KeepOnlyLocal int `json:"keep_only_local"`
 }
 
 // GroupKeep is the rule that fills CompareRun.KeepGroups: the kept packages
@@ -1419,8 +1426,7 @@ func compareSummarySection(r CompareRun, opts SectionOptions) Section {
 		Title: opts.t(i18n.N("Summary")),
 		Lead: []string{
 			fmt.Sprintf(opts.t(i18n.N("%d scanned · %d in both · %d only here")), r.Scanned, r.InBoth, r.OnlyLocal),
-			fmt.Sprintf(opts.t(i18n.N("keep %d · redundant %d · needs rebase %d · unknown %d")),
-				r.Verdicts.Keep, r.Verdicts.Redundant, r.Verdicts.NeedsRebase, r.Verdicts.Unknown),
+			compareVerdictLine(r, opts),
 			fmt.Sprintf(opts.t(i18n.N("Verdicts count every package scanned; %d of %d have no row above.")), unlisted, r.Scanned),
 		},
 		// The run's own sentences go LAST, under the tally, and the last block
@@ -1440,6 +1446,28 @@ func compareSummarySection(r CompareRun, opts SectionOptions) Section {
 		// --export stays English.
 		Notes: compareTranslateAll(r.Notes, opts),
 	}
+}
+
+// compareVerdictLine is the summary's verdict tally. Packages that exist only
+// in the overlay are kept without any comparison, and a plain run lists no row
+// for them, so they get their own column instead of hiding inside "keep": the
+// keep column then counts the Keep block of a plain run, and the five
+// columns still sum to Scanned. A run with none prints the four columns as
+// before. A KeepOnlyLocal larger than Keep is a malformed payload and is
+// floored at zero, as the unlisted count is.
+func compareVerdictLine(r CompareRun, opts SectionOptions) string {
+	onlyLocal := r.Verdicts.KeepOnlyLocal
+	if onlyLocal <= 0 {
+		return fmt.Sprintf(opts.t(i18n.N("keep %d · redundant %d · needs rebase %d · unknown %d")),
+			r.Verdicts.Keep, r.Verdicts.Redundant, r.Verdicts.NeedsRebase, r.Verdicts.Unknown)
+	}
+
+	compared := r.Verdicts.Keep - onlyLocal
+	if compared < 0 {
+		compared = 0
+	}
+	return fmt.Sprintf(opts.t(i18n.N("keep %d · redundant %d · needs rebase %d · unknown %d · only here, kept without comparison %d")),
+		compared, r.Verdicts.Redundant, r.Verdicts.NeedsRebase, r.Verdicts.Unknown, onlyLocal)
 }
 
 // compareTranslateAll returns a fresh slice holding each message in the

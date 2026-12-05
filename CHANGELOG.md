@@ -30,6 +30,19 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   WAIT naming both URLs and skips the fixer. A 404 on a URL of any other shape
   still goes to the fixer, which can repair a changed template.
 
+- **`overlay compare`'s summary counts match the rows it lists.** Packages
+  ::gentoo does not carry are always kept but get no row in a plain run, and
+  the summary counted them inside `keep`: on 2026-12-05 it read "keep 636"
+  over a Keep block of 405 rows. They now have their own column ("only here,
+  kept without comparison 231"), `keep` counts the compared packages, and the
+  five columns sum to the scanned total. The `--export` JSON keeps
+  `verdicts.keep` unchanged and adds `verdicts.keep_only_local`.
+- **A "still shaped as a mirror" note names the version it is about.** The
+  row carried the finding of whichever version the scan met first, so
+  `app-text/calibre 9.20.0` read "version 9.19.0 is ahead of ::gentoo…" while
+  the 9.20.0 sentence sat under the table. The row now carries the finding for
+  the version it shows, and one about another version says "older version
+  9.19.0 (newest: 9.20.0)".
 - **A validation no longer tells you to release a version from the cooldown.**
   When a bump needed an overlay version still under the cooldown, the WAIT
   reason suggested `bentoo overlay cooldown confirm`, which publishes that

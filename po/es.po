@@ -4748,12 +4748,16 @@ msgid "%d scanned · %d in both · %d only here"
 msgstr "%d analizados · %d en ambos · %d solo aquí"
 
 #: internal/common/report/compare_run.go
+msgid "Verdicts count every package scanned; %d of %d have no row above."
+msgstr "Los veredictos contabilizan todos los paquetes analizados; %d de %d no tienen ninguna fila encima."
+
+#: internal/common/report/compare_run.go
 msgid "keep %d · redundant %d · needs rebase %d · unknown %d"
 msgstr "conservar %d · redundante %d · necesita rebase %d · desconocido %d"
 
 #: internal/common/report/compare_run.go
-msgid "Verdicts count every package scanned; %d of %d have no row above."
-msgstr "Los veredictos contabilizan todos los paquetes analizados; %d de %d no tienen ninguna fila encima."
+msgid "keep %d · redundant %d · needs rebase %d · unknown %d · only here, kept without comparison %d"
+msgstr "conservar %d · redundante %d · necesita rebase %d · desconocido %d · solo aquí, conservados sin comparación %d"
 
 #: internal/common/report/compare_run.go
 msgid "Beside the reason on each row, the run established more about these packages:"

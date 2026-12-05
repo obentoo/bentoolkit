@@ -258,7 +258,8 @@
       "keep": 7,
       "redundant": 4,
       "needs_rebase": 2,
-      "unknown": 7
+      "unknown": 7,
+      "keep_only_local": 0
     },
     "unread": 12,
     "notes": [

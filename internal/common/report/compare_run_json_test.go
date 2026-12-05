@@ -141,7 +141,7 @@ var (
 	}
 	keepGroupKeys     = []string{"by_category", "label", "local_version", "members", "remote_version"}
 	categoryCountKeys = []string{"category", "count"}
-	verdictTallyKeys  = []string{"keep", "needs_rebase", "redundant", "unknown"}
+	verdictTallyKeys  = []string{"keep", "keep_only_local", "needs_rebase", "redundant", "unknown"}
 )
 
 // TestComparePayloadPublishesEveryKeyAtItsZeroValue is the omitempty guard, and
