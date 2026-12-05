@@ -921,7 +921,7 @@ Each planned bump ends in one of four states, shown in the STATE column of
 | State | Meaning | What to do |
 |---|---|---|
 | READY | proven at the depth the policy asked for | `--apply` may publish it |
-| WAIT | only the environment stood in the way: a missing or blocking package, an upstream timeout or 5xx, a full disk, another bump this one requires | run the check again later, or fix the host |
+| WAIT | only the environment stood in the way: a missing or blocking package, an upstream timeout or 5xx, a file upstream has not published yet, a full disk, another bump this one requires | run the check again later, or fix the host |
 | HUMAN | a gate failed, the candidate itself could not be read, or nothing recorded whose fault it was | look at the ebuild or the registry entry |
 | EXCLUDED | the policy asked for no gate (`depth = none`) | nothing was proven; raise the depth to validate it |
 
@@ -1269,6 +1269,34 @@ The error names the limit that fired and the key that raises it, for example
 (autoupdate.manifest.stall_timeout raises it)`. Either one is the
 environment's failure, not the ebuild's: the bump is WAIT and the LLM
 manifest fixer is not called.
+
+**A file upstream has not published yet.** Upstreams often tag a release
+before every archive is uploaded (a GitHub release with half its assets, a
+vendor page ahead of its CDN, a fork's crates tarball). When a staged
+manifest fails, the check probes (HEAD) each candidate distfile the run could
+not fetch, and the bump is WAIT, with the LLM manifest fixer not called, when:
+
+1. the file's URL answers `404`;
+2. a published version of the package fetched a URL of the **same shape**:
+   identical once every run of digits is ignored, read from the overlay's
+   committed md5-cache and listed in the published Manifest. One SRC_URI
+   template gives that for two versions, however the version is spelled
+   (`v${PV}`, or a derived `MY_PV`);
+3. that published URL still answers `200`.
+
+The reason names both URLs:
+
+```text
+dev-util/goose-bin-1.62.0: upstream has not published goose-bin-1.62.0-amd64.tar.bz2 yet: https://github.com/aaif-goose/goose/releases/download/v1.62.0/goose-x86_64-unknown-linux-gnu.tar.bz2 answers HTTP 404, while https://github.com/aaif-goose/goose/releases/download/v1.61.1/goose-x86_64-unknown-linux-gnu.tar.bz2 of the published 1.61.1 still answers; retry later, …
+```
+
+Any other 404 still goes to the fixer, which can point SRC_URI elsewhere: a
+URL no published version used (a changed template), or a published URL that
+fails too (the host moved). So does any other status, a probe that could not
+answer, or a run with no published md5-cache entry to compare with. At most
+16 URLs are probed per failure. The probe cannot tell a late upload from an
+asset upstream renamed for good: both read as WAIT, and a WAIT that repeats
+over several days for the same URL means the SRC_URI needs a hand edit.
 
 Portage downloads one package's distfiles one after another, so a staged
 manifest first downloads the missing ones itself, in parallel:
