@@ -120,8 +120,8 @@ type StageRequest struct {
 
 // Stage builds a self-consistent single-package Portage repository holding one
 // candidate ebuild and returns its root, <StagingRoot>/<category>/<package>/
-// <version>: eclass/ and profiles/ copied from the overlay, metadata/layout.conf,
-// its own profiles/repo_name, and <category>/<package>/<package>-<version>.ebuild.
+// <version>: the overlay's eclass/ and profiles/, metadata/layout.conf, its own
+// profiles/repo_name and the package's ebuild, files/ and metadata.xml.
 //
 //   - It refuses a StagingRoot inside the overlay: a staged candidate there is an
 //     unclaimed ebuild that `overlay autoupdate --clean` would delete.
@@ -131,8 +131,9 @@ type StageRequest struct {
 //     conflict) and written AFTER the profiles/ copy, which would clobber it.
 //   - Restaging replaces the tree at the same path, which is why the applier's
 //     copyEbuild, refusing an existing destination, is not reused.
-//   - No Manifest and no other version travels; Run writes Options.StagedManifest
-//     into the tree before the build gates, as only the caller knows its bytes.
+//   - The package's files/ and metadata.xml travel; no Manifest and no other
+//     version does. Run writes Options.StagedManifest into the tree before the
+//     build gates, as only the caller knows its bytes.
 //
 // Every failure wraps ErrStageUnpreparable and returns an EMPTY path, because a
 // path handed back is a path somebody will build in.
@@ -266,7 +267,55 @@ func stage(req StageRequest) (stagedRoot string, err error) {
 		return "", fmt.Errorf("carrying %s from overlay %s into staged tree %s: %w", pkgFiles, overlayRoot, stagedRoot, err)
 	}
 
+	// And its metadata.xml, which pkgcheck reads for every package-level check
+	// that is about declarations: without it, the QA run after an LLM fix
+	// reported MissingRemoteId and UnknownUseFlags for dev-util/goose-1.62.0,
+	// whose published metadata.xml declares both the remote-id and the flags.
+	// A missing source is nothing to copy (a package the overlay is adding).
+	if err := carryPackageFile(overlayRoot, stagedRoot, filepath.Join(category, pkg, packageMetadataName)); err != nil {
+		return "", err
+	}
+
 	return stagedRoot, nil
+}
+
+// packageMetadataName is the package's metadata file, staged beside the
+// candidate so QA reads the declarations the published package carries.
+const packageMetadataName = "metadata.xml"
+
+// carryPackageFile copies one file at rel from the overlay into the staged
+// tree as carryRepoDir copies an entry: a regular file keeps its mode, a link
+// is recreated as the same link (so the adopt guard, which compares entries
+// without following links, sees no difference), and anything else is refused.
+// An absent source is not an error.
+func carryPackageFile(overlayRoot, stagedRoot, rel string) error {
+	src := filepath.Join(overlayRoot, rel)
+	dst := filepath.Join(stagedRoot, rel)
+	info, err := os.Lstat(src)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("reading %s: %w", src, err)
+	}
+	switch {
+	case info.Mode()&fs.ModeSymlink != 0:
+		link, err := os.Readlink(src)
+		if err != nil {
+			return fmt.Errorf("reading the link %s: %w", src, err)
+		}
+		if err := os.Symlink(link, dst); err != nil {
+			return fmt.Errorf("recreating the link %s -> %s at %s: %w", src, link, dst, err)
+		}
+		return nil
+	case info.Mode().IsRegular():
+		if err := copyRegularFile(src, dst); err != nil {
+			return fmt.Errorf("carrying %s from overlay %s into staged tree %s: %w", rel, overlayRoot, stagedRoot, err)
+		}
+		return nil
+	default:
+		return fmt.Errorf("%s is a %s, which staging cannot copy into a repository", src, info.Mode().Type())
+	}
 }
 
 // splitStagedAtom reads "category/package" into its two halves.

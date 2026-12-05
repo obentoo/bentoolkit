@@ -116,6 +116,8 @@ func buildCompareReport(rep *overlay.CompareReport, repository string, unfiltere
 		Redundant:   rep.VerdictRedundantCount,
 		NeedsRebase: rep.VerdictNeedsRebaseCount,
 		Unknown:     rep.VerdictUnknownCount,
+
+		KeepOnlyLocal: rep.VerdictKeepOnlyLocalCount,
 	}
 
 	// The whole run's rows, whatever the operator asked to see. A caller that

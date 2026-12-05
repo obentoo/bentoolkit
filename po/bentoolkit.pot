@@ -4183,11 +4183,15 @@ msgid "%d scanned · %d in both · %d only here"
 msgstr ""
 
 #: internal/common/report/compare_run.go
+msgid "Verdicts count every package scanned; %d of %d have no row above."
+msgstr ""
+
+#: internal/common/report/compare_run.go
 msgid "keep %d · redundant %d · needs rebase %d · unknown %d"
 msgstr ""
 
 #: internal/common/report/compare_run.go
-msgid "Verdicts count every package scanned; %d of %d have no row above."
+msgid "keep %d · redundant %d · needs rebase %d · unknown %d · only here, kept without comparison %d"
 msgstr ""
 
 #: internal/common/report/compare_run.go

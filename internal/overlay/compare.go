@@ -522,6 +522,11 @@ type CompareReport struct {
 	VerdictRedundantCount   int
 	VerdictNeedsRebaseCount int
 	VerdictUnknownCount     int
+	// VerdictKeepOnlyLocalCount is the part of VerdictKeepCount that exists
+	// only in the overlay: kept because nothing upstream could replace it, not
+	// because a comparison said so. The summary states it apart, so "keep"
+	// there matches the rows a plain run lists (which omit these packages).
+	VerdictKeepOnlyLocalCount int
 
 	// BaselineSkipped is non-empty when the review could not run at all: no
 	// ::gentoo tree could be located, so NOTHING was examined. The text names
@@ -831,6 +836,9 @@ func CompareWithProvider(ctx context.Context, localPackages []repo.PackageInfo, 
 			switch result.Verdict {
 			case VerdictKeep:
 				report.VerdictKeepCount++
+				if result.Status == StatusNotInRemote {
+					report.VerdictKeepOnlyLocalCount++
+				}
 			case VerdictRedundant:
 				report.VerdictRedundantCount++
 			case VerdictNeedsRebase:

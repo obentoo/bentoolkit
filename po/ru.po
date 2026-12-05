@@ -4880,12 +4880,16 @@ msgid "%d scanned · %d in both · %d only here"
 msgstr "%d просканировано · %d в обоих · %d только здесь"
 
 #: internal/common/report/compare_run.go
+msgid "Verdicts count every package scanned; %d of %d have no row above."
+msgstr "В подсчёте вердиктов учитывается каждый проверенный пакет; %d из %d не имеют строки выше."
+
+#: internal/common/report/compare_run.go
 msgid "keep %d · redundant %d · needs rebase %d · unknown %d"
 msgstr "сохранить %d · избыточные %d · требуется перебазирование %d · неизвестные %d"
 
 #: internal/common/report/compare_run.go
-msgid "Verdicts count every package scanned; %d of %d have no row above."
-msgstr "В подсчёте вердиктов учитывается каждый проверенный пакет; %d из %d не имеют строки выше."
+msgid "keep %d · redundant %d · needs rebase %d · unknown %d · only here, kept without comparison %d"
+msgstr "сохранить %d · избыточные %d · требуется перебазирование %d · неизвестные %d · только здесь, сохранены без сравнения %d"
 
 #: internal/common/report/compare_run.go
 msgid "Beside the reason on each row, the run established more about these packages:"

@@ -783,3 +783,31 @@ func TestCompareRunRedundantLeadExcludesProvedOurs(t *testing.T) {
 		}
 	})
 }
+
+// TestCompareRunSummaryStatesOnlyLocalKeepApart: the packages kept only for
+// existing here have no row on a plain run, so the keep column must not count
+// them. On the 2026-12-05 run "keep 636" stood over a Keep block of 405 rows;
+// the line now reads keep 405 and names the 231 apart, and the five columns
+// still sum to Scanned.
+func TestCompareRunSummaryStatesOnlyLocalKeepApart(t *testing.T) {
+	run := compareFixture()
+	run.Verdicts.KeepOnlyLocal = 99
+
+	lead := run.Sections(SectionOptions{})[5].Lead
+	if len(lead) != 3 {
+		t.Fatalf("the summary states %d line(s) %q, want 3", len(lead), lead)
+	}
+	want := "keep 159 · redundant 11 · needs rebase 0 · unknown 10 · only here, kept without comparison 99"
+	if lead[1] != want {
+		t.Errorf("verdict line is %q, want %q", lead[1], want)
+	}
+
+	t.Run("a malformed subset larger than keep floors at zero", func(t *testing.T) {
+		run := compareFixture()
+		run.Verdicts.KeepOnlyLocal = run.Verdicts.Keep + 5
+		line := run.Sections(SectionOptions{})[5].Lead[1]
+		if !strings.HasPrefix(line, "keep 0 · ") {
+			t.Errorf("verdict line is %q, want it to start with keep 0", line)
+		}
+	})
+}

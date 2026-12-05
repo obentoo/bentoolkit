@@ -4610,12 +4610,16 @@ msgid "%d scanned · %d in both · %d only here"
 msgstr "%d 已扫描 · %d 两者都有 · %d 仅此处有"
 
 #: internal/common/report/compare_run.go
+msgid "Verdicts count every package scanned; %d of %d have no row above."
+msgstr "裁定结果统计了每个已扫描的软件包；%d 个软件包（共 %d 个）在上方没有对应的行。"
+
+#: internal/common/report/compare_run.go
 msgid "keep %d · redundant %d · needs rebase %d · unknown %d"
 msgstr "保留 %d · 多余 %d · 需要变基 %d · 未知 %d"
 
 #: internal/common/report/compare_run.go
-msgid "Verdicts count every package scanned; %d of %d have no row above."
-msgstr "裁定结果统计了每个已扫描的软件包；%d 个软件包（共 %d 个）在上方没有对应的行。"
+msgid "keep %d · redundant %d · needs rebase %d · unknown %d · only here, kept without comparison %d"
+msgstr "保留 %d · 多余 %d · 需要变基 %d · 未知 %d · 仅在此处，未经比较即保留 %d"
 
 #: internal/common/report/compare_run.go
 msgid "Beside the reason on each row, the run established more about these packages:"

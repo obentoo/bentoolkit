@@ -189,6 +189,8 @@ func TestBuildCompareReport(t *testing.T) {
 			VerdictRedundantCount:   11,
 			VerdictNeedsRebaseCount: 0,
 			VerdictUnknownCount:     10,
+
+			VerdictKeepOnlyLocalCount: 99,
 		}
 
 		payload := compareComparePayload(t, buildCompareReport(rep, "gentoo", nil))
@@ -201,7 +203,7 @@ func TestBuildCompareReport(t *testing.T) {
 		if payload.OnlyLocal != 99 {
 			t.Errorf("OnlyLocal = %d, want 99", payload.OnlyLocal)
 		}
-		want := report.VerdictTally{Keep: 258, Redundant: 11, NeedsRebase: 0, Unknown: 10}
+		want := report.VerdictTally{Keep: 258, Redundant: 11, NeedsRebase: 0, Unknown: 10, KeepOnlyLocal: 99}
 		if payload.Verdicts != want {
 			t.Errorf("Verdicts = %+v, want %+v", payload.Verdicts, want)
 		}

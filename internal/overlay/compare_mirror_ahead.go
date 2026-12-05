@@ -96,10 +96,15 @@ func carriedBaseVersions(dir, pn string) map[string]bool {
 
 // mirrorAheadFindings turns every result's MirrorAhead entries into findings.
 // They are findings only: nothing that decides a verdict reads them.
+//
+// The finding for the version the row shows (LocalVersion) comes first: the
+// report puts a package's first finding on its row and the rest under the
+// table, and the overlay scan lists versions in directory order, so a row
+// showing calibre 9.20.0 used to carry the 9.19.0 sentence.
 func mirrorAheadFindings(results []CompareResult) []Finding {
 	var out []Finding
 	for _, r := range results {
-		for _, m := range r.MirrorAhead {
+		for _, m := range shownVersionFirst(r.MirrorAhead, r.LocalVersion) {
 			var conds []string
 			if m.Keywords {
 				conds = append(conds, "its KEYWORDS is not the ~amd64 baseline")
@@ -107,14 +112,35 @@ func mirrorAheadFindings(results []CompareResult) []Finding {
 			if m.Header {
 				conds = append(conds, "it still carries the \""+mirrorHeaderMarker+"\" header")
 			}
+			subject := "version " + m.Version
+			if r.LocalVersion != "" && m.Version != r.LocalVersion {
+				// The row's columns show the newest version; a sentence about
+				// another one says so, or it reads as being about the one shown.
+				subject = fmt.Sprintf("older version %s (newest: %s)", m.Version, r.LocalVersion)
+			}
 			out = append(out, Finding{
 				Kind:    FindingMirrorAhead,
 				Atom:    r.Category + "/" + r.Package,
 				Version: m.Version,
-				Detail: fmt.Sprintf("version %s is ahead of ::gentoo but still shaped as a mirror: %s",
-					m.Version, strings.Join(conds, ", and ")),
+				Detail: fmt.Sprintf("%s is ahead of ::gentoo but still shaped as a mirror: %s",
+					subject, strings.Join(conds, ", and ")),
 			})
 		}
 	}
 	return out
+}
+
+// shownVersionFirst returns entries with the one for shown moved to the front,
+// the others keeping their order. The input is never modified.
+func shownVersionFirst(entries []MirrorAhead, shown string) []MirrorAhead {
+	for i, m := range entries {
+		if m.Version != shown || i == 0 {
+			continue
+		}
+		out := make([]MirrorAhead, 0, len(entries))
+		out = append(out, m)
+		out = append(out, entries[:i]...)
+		return append(out, entries[i+1:]...)
+	}
+	return entries
 }

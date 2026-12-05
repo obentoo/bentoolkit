@@ -3,6 +3,7 @@ package overlay
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/obentoo/bentoolkit/internal/gentoo/repo"
@@ -41,5 +42,57 @@ func TestMirrorAheadMultiLineKeywordsIsNotBaseline(t *testing.T) {
 	got := mirrorAheadVersions(pkg, &localRootedFakeProvider{root: gentoo}, overlay)
 	if len(got) != 1 || got[0].Version != "1.1" || !got[0].Keywords || got[0].Header {
 		t.Errorf("a multi-line KEYWORDS must read as not ~amd64: got %+v", got)
+	}
+}
+
+// TestMirrorAheadFindingForShownVersionLeads pins the order the report relies
+// on: its first finding becomes the row's reason, so the sentence beside a row
+// showing 9.20.0 must be about 9.20.0, not the older 9.19.0 the scan met first.
+func TestMirrorAheadFindingForShownVersionLeads(t *testing.T) {
+	results := []CompareResult{{
+		Category:     "app-text",
+		Package:      "calibre",
+		LocalVersion: "9.20.0",
+		MirrorAhead: []MirrorAhead{
+			{Version: "9.19.0", Keywords: true},
+			{Version: "9.20.0", Keywords: true},
+		},
+	}}
+
+	got := mirrorAheadFindings(results)
+	if len(got) != 2 {
+		t.Fatalf("got %d finding(s), want 2: %+v", len(got), got)
+	}
+	if got[0].Version != "9.20.0" || got[1].Version != "9.19.0" {
+		t.Errorf("finding order is %s, %s; want the shown 9.20.0 first", got[0].Version, got[1].Version)
+	}
+	if !strings.HasPrefix(got[0].Detail, "version 9.20.0 is ahead") {
+		t.Errorf("the shown version's finding reads %q", got[0].Detail)
+	}
+	if !strings.HasPrefix(got[1].Detail, "older version 9.19.0 (newest: 9.20.0) is ahead") {
+		t.Errorf("the older version's finding does not say it is older: %q", got[1].Detail)
+	}
+	if results[0].MirrorAhead[0].Version != "9.19.0" {
+		t.Errorf("the result's own MirrorAhead was reordered: %+v", results[0].MirrorAhead)
+	}
+}
+
+// TestMirrorAheadFindingOrderKeptWithoutShownVersion: when the shown version
+// is not mirror-shaped, nothing is reordered and each sentence still names its
+// own version.
+func TestMirrorAheadFindingOrderKeptWithoutShownVersion(t *testing.T) {
+	results := []CompareResult{{
+		Category:     "dev-libs",
+		Package:      "p",
+		LocalVersion: "3.0",
+		MirrorAhead:  []MirrorAhead{{Version: "1.0", Header: true}, {Version: "2.0", Keywords: true}},
+	}}
+
+	got := mirrorAheadFindings(results)
+	if len(got) != 2 || got[0].Version != "1.0" || got[1].Version != "2.0" {
+		t.Fatalf("got %+v, want 1.0 then 2.0", got)
+	}
+	if !strings.HasPrefix(got[0].Detail, "older version 1.0 (newest: 3.0) ") {
+		t.Errorf("finding %q does not name its version", got[0].Detail)
 	}
 }

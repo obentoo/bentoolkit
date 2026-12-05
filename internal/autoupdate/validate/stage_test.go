@@ -1081,3 +1081,61 @@ func TestStage_TwoReleaseLinesKeepDistinctRepoNames(t *testing.T) {
 			"deriving from the full key or registering the second staged tree is a Portage repository conflict", stable)
 	}
 }
+
+// TestStage_CarriesThePackageMetadata: pkgcheck reads metadata.xml for the
+// remote-id and USE flag checks, and the QA run after an LLM fix of
+// dev-util/goose-1.62.0 reported MissingRemoteId and UnknownUseFlags because
+// the staged package directory had none. The published file travels byte for
+// byte, with its mode; a package without one stages without one.
+func TestStage_CarriesThePackageMetadata(t *testing.T) {
+	overlay := sourceOverlay(t)
+	const meta = "<?xml version=\"1.0\"?>\n<pkgmetadata><use><flag name=\"aws\">x</flag></use></pkgmetadata>\n"
+	src := filepath.Join(overlay, "media-plugins", "gst-plugins-qt6", "metadata.xml")
+	if err := os.WriteFile(src, []byte(meta), 0o640); err != nil {
+		t.Fatal(err)
+	}
+
+	staged, err := Stage(stagedFor(t, overlay, filepath.Join(t.TempDir(), "staging"), "EAPI=8\n"))
+	if err != nil {
+		t.Fatalf("Stage: %v", err)
+	}
+	dst := filepath.Join(staged, "media-plugins", "gst-plugins-qt6", "metadata.xml")
+	got, err := os.ReadFile(dst)
+	if err != nil {
+		t.Fatalf("the staged package carries no metadata.xml: %v", err)
+	}
+	if string(got) != meta {
+		t.Errorf("staged metadata.xml is %q, want the published %q", got, meta)
+	}
+	if info, err := os.Stat(dst); err != nil || info.Mode().Perm() != 0o640 {
+		t.Errorf("staged metadata.xml mode = %v (err %v), want the published 0640", info.Mode().Perm(), err)
+	}
+
+	t.Run("a package without one stages without one", func(t *testing.T) {
+		if err := os.Remove(src); err != nil {
+			t.Fatal(err)
+		}
+		staged, err := Stage(stagedFor(t, overlay, filepath.Join(t.TempDir(), "staging"), "EAPI=8\n"))
+		if err != nil {
+			t.Fatalf("Stage: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(staged, "media-plugins", "gst-plugins-qt6", "metadata.xml")); !os.IsNotExist(err) {
+			t.Errorf("a metadata.xml appeared from nowhere: %v", err)
+		}
+	})
+
+	t.Run("a linked metadata.xml stages as the same link", func(t *testing.T) {
+		if err := os.Symlink("../other/metadata.xml", src); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Remove(src) })
+		staged, err := Stage(stagedFor(t, overlay, filepath.Join(t.TempDir(), "staging"), "EAPI=8\n"))
+		if err != nil {
+			t.Fatalf("Stage: %v", err)
+		}
+		link, err := os.Readlink(filepath.Join(staged, "media-plugins", "gst-plugins-qt6", "metadata.xml"))
+		if err != nil || link != "../other/metadata.xml" {
+			t.Errorf("staged metadata.xml link = %q (err %v), want the published ../other/metadata.xml", link, err)
+		}
+	})
+}

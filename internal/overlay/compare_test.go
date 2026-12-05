@@ -599,3 +599,27 @@ func TestCompareWithProvider_ContextCancelledUpfront(t *testing.T) {
 		t.Errorf("provider was called %d time(s); expected 0", got)
 	}
 }
+
+// TestCompareWithProviderCountsOnlyLocalKeepApart pins the subset counter the
+// summary uses: a package the remote does not carry is kept and counted in
+// VerdictKeepCount AND VerdictKeepOnlyLocalCount, while a package kept for
+// being ahead counts in the first only.
+func TestCompareWithProviderCountsOnlyLocalKeepApart(t *testing.T) {
+	prov := &fakeProvider{versions: map[string][]string{"cat/ahead": {"1.0"}}}
+	pkgs := []repo.PackageInfo{
+		{Category: "cat", Package: "ahead", LatestVersion: "2.0"},
+		{Category: "cat", Package: "ours", LatestVersion: "1.0"},
+	}
+
+	report, err := CompareWithProvider(context.Background(), pkgs, prov, CompareOptions{
+		Concurrency: 1,
+		Divergence:  map[string]Divergence{"cat/ahead": {}},
+	})
+	if err != nil {
+		t.Fatalf("CompareWithProvider: %v", err)
+	}
+	if report.VerdictKeepCount != 2 || report.VerdictKeepOnlyLocalCount != 1 {
+		t.Errorf("keep = %d, keep only-local = %d; want 2 and 1",
+			report.VerdictKeepCount, report.VerdictKeepOnlyLocalCount)
+	}
+}

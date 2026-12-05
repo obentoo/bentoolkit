@@ -267,7 +267,35 @@ tree (`provider: local` or `--clone`), compare reads every overlay version
 or it still carries the "Mirrored from ::gentoo" header. The finding names
 the version and the condition, in the terminal and in the `--export` JSON. It
 is a finding only: the verdict, the schema and the exit status are unchanged.
-An API provider has no content to read and never produces it.
+An API provider has no content to read and never produces it. The row carries
+the finding for the version it shows; a finding about an older version goes
+under the table and says so ("older version 9.19.0 (newest: 9.20.0) is
+ahead…").
+
+**The summary's verdict line.** Every scanned package gets a verdict, and a
+package ::gentoo does not carry is always `keep`: nothing upstream could
+replace it. A plain run lists no row for those packages, so the summary counts
+them in their own column instead of inside `keep`:
+
+```
+639 scanned · 408 in both · 231 only here
+keep 404 · redundant 3 · needs rebase 1 · unknown 0 · only here, kept without comparison 231
+```
+
+`keep` now matches the Keep block, and the five columns sum to the scanned
+total. The `--export` JSON keeps `verdicts.keep` as the full count (635 here)
+and adds `verdicts.keep_only_local` (231), the part of it with no comparison
+behind it.
+
+**Redundant includes undeclared divergence, on purpose.** `redundant` is a
+verdict about versions: ::gentoo ships ours (or a newer one) and no registry
+entry declares a reason to keep our copy. A copy that differs from ::gentoo's
+without a declaration therefore stays in the Redundant block, with its
+difference in the DIFF column (`+2/-0`) and on its row ("undeclared divergence
+… no entry declares why"). It is not a separate group because the fix is one of
+two decisions only a person can take: declare the change (`patched`, which
+moves it to Keep) or drop it. `overlay prune` makes that split by content
+before it removes anything (Identical against Diverging, below).
 
 **python3_15 mirrors ::gentoo overtook.** With the same local tree, compare
 measures every SLOT whose best overlay ebuild lists `python3_15` against
