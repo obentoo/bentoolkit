@@ -9,6 +9,8 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+## [0.53.0] - 2026-12-05
+
 ### Added
 
 - **CPU and memory caps for the container build backend.**
@@ -2938,7 +2940,8 @@ below for why that is a measurement rather than a hope.
   existing fixer messages are byte for byte what they were, because a review
   told "claude fixer aborted" would be told about an operation it never ran.
 
-[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.52.0...HEAD
+[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.53.0...HEAD
+[0.53.0]: https://github.com/obentoo/bentoolkit/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/obentoo/bentoolkit/compare/v0.51.0...v0.52.0
 [0.51.0]: https://github.com/obentoo/bentoolkit/compare/v0.50.3...v0.51.0
 [0.50.3]: https://github.com/obentoo/bentoolkit/compare/v0.50.2...v0.50.3
