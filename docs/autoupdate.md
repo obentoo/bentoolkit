@@ -581,7 +581,11 @@ someone has built it:
   promotion), then masks the new candidate. The installable snapshot moves
   every day and is always at least `days` old; the candidate is the latest
   commit. A failed graduation never fails the candidate, and the summary lists
-  `graduated` atoms. A single-commit endpoint (`/commits/<ref>`) cannot be asked
+  `graduated` atoms. `--apply` publishes only what a check proved, and no check
+  stages the graduation target: unless a retained, proven tree for that exact
+  version exists, the graduation is skipped, logged only at DEBUG
+  (`cooldown: graduation target not proven`), and the candidate is applied as
+  usual. A single-commit endpoint (`/commits/<ref>`) cannot be asked
   for an older commit and keeps the release rule above.
 - **Automatic exemptions.** A version is promoted unmasked, with the reason in
   the log and the summary, when `--urgent <pkg>` names it (a security fix that

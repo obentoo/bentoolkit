@@ -1562,8 +1562,18 @@ var testsValidateUnproven bool
 // The reason states what this apply did — nothing is validated here — so it
 // never repeats a "the gates run in this run" no gate honours.
 func (r *applyRun) refuseUnproven() *ApplyResult {
-	next := fmt.Sprintf("bentoo overlay autoupdate --check --llm %s", r.pkg)
 	r.result.Unproven = true
+	if r.a.graduating {
+		// A graduation target is queued beside the candidate and never staged
+		// by a check, and its pending entry is applyGraduation's throwaway one:
+		// "kept in pending" would be false, and naming the target at INFO on
+		// every run reads as a stale candidate re-proposed for ever.
+		r.result.UnprovenReason = r.reuseWhy
+		r.a.logger().Debug("cooldown: graduation target not proven; the installable snapshot stays",
+			"package", r.pkg, "version", r.newVersion, "reason", r.reuseWhy)
+		return r.result
+	}
+	next := fmt.Sprintf("bentoo overlay autoupdate --check --llm %s", r.pkg)
 	r.result.UnprovenReason = fmt.Sprintf("%s; not published and kept in pending: run `%s` to prove it, then apply again",
 		r.reuseWhy, next)
 	r.a.logger().Info("apply: not published, no valid proof; kept in pending",

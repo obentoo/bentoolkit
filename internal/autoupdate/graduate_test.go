@@ -1,9 +1,11 @@
 package autoupdate
 
 import (
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -11,6 +13,7 @@ import (
 	"time"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate/registry"
+	"github.com/obentoo/bentoolkit/internal/autoupdate/validate"
 )
 
 func TestGraduationURL(t *testing.T) {
@@ -211,5 +214,66 @@ func TestCooldownApply_GraduatesTheInstallableSnapshotThenMasksTheCandidate(t *t
 	}
 	if pin := f.pin(pkg); pin != "1.0_p20261107" {
 		t.Errorf("registry pin = %q, want the candidate 1.0_p20261107", pin)
+	}
+}
+
+// An apply that publishes only proven bumps has no proof for a graduation
+// target: no check stages it. The graduation is skipped at DEBUG, never
+// logged as a candidate "kept in pending" on every run (2026-12-05: mesa,
+// obscura and the vulkan snapshots), and the proven candidate is still
+// published and masked.
+func TestCooldownApply_UnprovenGraduationIsSkippedQuietly(t *testing.T) {
+	const pkg = "media-libs/cooldown-snap"
+	const shaOld, shaCand, shaGrad, shaHead = "1111111111111111111111111111111111111111",
+		"2222222222222222222222222222222222222222", "3333333333333333333333333333333333333333",
+		"4444444444444444444444444444444444444444"
+	ebuildText := func(sha string) string {
+		return "EAPI=8\nDESCRIPTION=\"x\"\nHOMEPAGE=\"https://example.com\"\nGIT_COMMIT=\"" + sha +
+			"\"\nSRC_URI=\"\"\nLICENSE=\"MIT\"\nSLOT=\"0\"\nKEYWORDS=\"~amd64\"\n"
+	}
+	since := cooldownNow.Add(-24 * time.Hour).Format(time.RFC3339)
+	mask := blockWith("# cooldown since=" + since + " origin=autoupdate line=" + pkg + "\n=" + pkg + "-1.0_p20261106\n")
+	cfgs := map[string]registry.PackageConfig{pkg: {Track: "commit", URL: "https://api.github.com/repos/o/r/commits?sha=main"}}
+	f := newCooldownFixture(t, []cooldownBump{{pkg, "1.0_p20261106", "1.0_p20261107"}}, nil, cfgs, mask,
+		WithApplierRunCaptured(capturedFrom(func(*exec.Cmd) ([]byte, error) { return []byte(cleanCompile), nil })),
+		WithApplierDistdir(t.TempDir(), ""))
+	createTestEbuildFileWithContent(t, f.overlay, pkg, "1.0_p20261020", ebuildText(shaOld))
+	createTestEbuildFileWithContent(t, f.overlay, pkg, "1.0_p20261106", ebuildText(shaCand))
+	if err := f.pending.Add(PendingUpdate{Package: pkg, CurrentVersion: "1.0_p20261106", NewVersion: "1.0_p20261107",
+		CommitHash: shaHead, GraduateVersion: "1.0_p20261031", GraduateCommit: shaGrad, Status: StatusPending}); err != nil {
+		t.Fatal(err)
+	}
+	f.a.validateUnproven = false
+	f.a.proofMaxAge = 7 * 24 * time.Hour
+	f.a.Validate(t.Context(), pkg, validate.DepthCompile)
+
+	r := applyOne(t, f, pkg)
+
+	if !r.Success || r.Unproven {
+		t.Fatalf("the proven candidate was not published: success=%v unproven=%q err=%v", r.Success, r.UnprovenReason, r.Error)
+	}
+	if r.Graduated != nil {
+		t.Errorf("Graduated = %+v, want nil: nothing was attempted", r.Graduated)
+	}
+	if f.ebuildExists(pkg, "1.0_p20261031") {
+		t.Error("the unproven graduation target was published")
+	}
+	if _, masked := entryFor(f.block(t), pkg, "1.0_p20261107"); !masked {
+		t.Errorf("the candidate is not masked:\n%s", f.mask(t))
+	}
+	f.logs.mu.Lock()
+	defer f.logs.mu.Unlock()
+	debug := false
+	for _, rec := range f.logs.records {
+		if rec.attrs["version"] != "1.0_p20261031" {
+			continue
+		}
+		if rec.level > slog.LevelDebug {
+			t.Errorf("the graduation target is logged at %s: %q %v", rec.level, rec.msg, rec.attrs)
+		}
+		debug = debug || strings.Contains(rec.msg, "graduation target not proven")
+	}
+	if !debug {
+		t.Error("no DEBUG line says the graduation target was not proven")
 	}
 }

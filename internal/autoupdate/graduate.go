@@ -138,8 +138,9 @@ func (a *Applier) liberatedVersion(key string) (string, error) {
 // It runs on a view of the Applier with its own throwaway pending list, so the
 // candidate's pending entry, its status and the registry pin are never
 // touched: the candidate apply that follows owns those. Nothing is done when
-// the line has no unmasked version or is already at or past the target. The
-// returned result is nil when nothing was attempted.
+// the line has no unmasked version or is already at or past the target, or
+// when the apply publishes only proven bumps and no check proved the target.
+// The returned result is nil when nothing was attempted.
 func (a *Applier) applyGraduation(ctx context.Context, key string, upd PendingUpdate) *ApplyResult {
 	current, err := a.liberatedVersion(key)
 	if err != nil {
@@ -183,6 +184,11 @@ func (a *Applier) applyGraduation(ctx context.Context, key string, upd PendingUp
 	// The error is also on res.Error, logged below; a failed graduation never
 	// fails the candidate, so it is not returned.
 	res, _ := view.Apply(ctx, key)
+	if res != nil && res.Unproven {
+		// Nothing was attempted: no check proved the target (refuseUnproven
+		// logged it at DEBUG). The candidate apply goes on.
+		return nil
+	}
 	if res != nil {
 		res.Graduation = true
 		if res.Success {

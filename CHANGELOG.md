@@ -58,6 +58,14 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   on 2026-12-05). Such an entry is now withdrawn when the apply ends without
   the version; the `--apply` that publishes it adds the entry with its own
   time.
+- **An unproven snapshot graduation is no longer reported as a pending
+  bump.** For a `track = "commit"` line under the cooldown, `--apply` first
+  tries to graduate the installable snapshot to the commit the check queued
+  beside the candidate. No check proves that version, so every `--apply` logged
+  it as `apply: not published, no valid proof; kept in pending` next to the
+  candidate it had just published (mesa, obscura and the vulkan snapshots on
+  2026-12-05), although nothing was kept in pending. The skipped graduation is
+  now logged at DEBUG only, and the candidate is applied as before.
 - **A validation no longer tells you to release a version from the cooldown.**
   When a bump needed an overlay version still under the cooldown, the WAIT
   reason suggested `bentoo overlay cooldown confirm`, which publishes that
