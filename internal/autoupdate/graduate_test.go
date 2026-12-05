@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate/registry"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/validate"
+	"github.com/obentoo/bentoolkit/internal/common/tui"
 )
 
 func TestGraduationURL(t *testing.T) {
@@ -275,5 +277,283 @@ func TestCooldownApply_UnprovenGraduationIsSkippedQuietly(t *testing.T) {
 	}
 	if !debug {
 		t.Error("no DEBUG line says the graduation target was not proven")
+	}
+}
+
+// graduationFixture is a commit-tracked line under the cooldown whose check
+// queued the candidate 1.0_p20261107 and the graduation target 1.0_p20261031
+// beside it. The line holds 1.0_p20261020 unmasked and, when maskedCandidate
+// is set, the earlier candidate 1.0_p20261106 masked. The apply publishes only
+// proven bumps, as in production.
+func graduationFixture(t *testing.T, maskedCandidate bool) (*cooldownFixture, string) {
+	t.Helper()
+	const pkg = "media-libs/cooldown-snap"
+	ebuildText := func(sha string) string {
+		return "EAPI=8\nDESCRIPTION=\"x\"\nHOMEPAGE=\"https://example.com\"\nGIT_COMMIT=\"" + sha +
+			"\"\nSRC_URI=\"\"\nLICENSE=\"MIT\"\nSLOT=\"0\"\nKEYWORDS=\"~amd64\"\n"
+	}
+	from, mask := "1.0_p20261020", blockWith()
+	if maskedCandidate {
+		since := cooldownNow.Add(-24 * time.Hour).Format(time.RFC3339)
+		from, mask = "1.0_p20261106", blockWith("# cooldown since="+since+" origin=autoupdate line="+pkg+"\n="+pkg+"-1.0_p20261106\n")
+	}
+	cfgs := map[string]registry.PackageConfig{pkg: {Track: "commit", URL: "https://api.github.com/repos/o/r/commits?sha=main"}}
+	f := newCooldownFixture(t, []cooldownBump{{pkg, from, "1.0_p20261107"}}, nil, cfgs, mask,
+		WithApplierRunCaptured(capturedFrom(func(*exec.Cmd) ([]byte, error) { return []byte(cleanCompile), nil })),
+		WithApplierDistdir(t.TempDir(), ""))
+	createTestEbuildFileWithContent(t, f.overlay, pkg, "1.0_p20261020", ebuildText("1111111111111111111111111111111111111111"))
+	if maskedCandidate {
+		createTestEbuildFileWithContent(t, f.overlay, pkg, "1.0_p20261106", ebuildText("2222222222222222222222222222222222222222"))
+	}
+	queueGraduation(t, f, pkg, from, time.Time{})
+	f.a.validateUnproven = false
+	f.a.proofMaxAge = 7 * 24 * time.Hour
+	return f, pkg
+}
+
+const gradCommit = "3333333333333333333333333333333333333333"
+
+// queueGraduation writes the candidate entry a check queues; a zero
+// detectedAt is the pending list's now.
+func queueGraduation(t *testing.T, f *cooldownFixture, pkg, from string, detectedAt time.Time) {
+	t.Helper()
+	if err := f.pending.Add(PendingUpdate{Package: pkg, CurrentVersion: from, NewVersion: "1.0_p20261107",
+		CommitHash: "4444444444444444444444444444444444444444", GraduateVersion: "1.0_p20261031",
+		GraduateCommit: gradCommit, Status: StatusPending, DetectedAt: detectedAt}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// checkBoth proves what a --check --llm proves for the line: the candidate,
+// then the graduation target beside it.
+func checkBoth(t *testing.T, f *cooldownFixture, pkg string) validate.EbuildResult {
+	t.Helper()
+	if cand := f.a.Validate(t.Context(), pkg, validate.DepthCompile); cand.WorstOutcome() == validate.OutcomeFailed {
+		t.Fatalf("the candidate's check failed: %+v", cand.Gates)
+	}
+	return f.a.ValidateGraduation(t.Context(), pkg, validate.DepthCompile)
+}
+
+// The check proves the graduation target as it proves a candidate: staged
+// under its own version from the line's newest unmasked one, pinned to the
+// graduation commit, with an applier record beside it taken after the check
+// queued it. Nothing is published and the candidate's entry is untouched.
+func TestValidateGraduation_StagesTheTargetAndRecordsItsProof(t *testing.T) {
+	f, pkg := graduationFixture(t, true)
+	queued, _ := f.pending.Get(pkg)
+
+	res := checkBoth(t, f, pkg)
+
+	if res.WorstOutcome() == validate.OutcomeFailed || res.Gates[len(res.Gates)-1].Outcome != validate.OutcomePass {
+		t.Fatalf("the graduation target's gates = %+v, want its deepest gate passed", res.Gates)
+	}
+	if res.Version != "1.0_p20261031" || !slices.Contains(res.Notes, GraduationTargetNote) {
+		t.Errorf("result = %s notes %q, want 1.0_p20261031 with the graduation note", res.Version, res.Notes)
+	}
+	root, err := validate.StagedTreePath(f.a.stagingRoot, pkg, "1.0_p20261031")
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, err := validate.ReadStageRecord(root)
+	if err != nil {
+		t.Fatalf("no record beside the target's staged tree: %v", err)
+	}
+	if record.ProducedBy != validate.ProducedByApplier || record.ValidatedDigest == "" || record.RecordedAt.Before(queued.DetectedAt) {
+		t.Errorf("record = %+v, want the applier's proof of the validated bytes, taken after %s", record, queued.DetectedAt)
+	}
+	requested, err := validate.ParseDepth(res.DepthRequested)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if proved, why := record.Proves(requested); !proved {
+		t.Errorf("the record does not prove the requested depth %s: %s", requested, why)
+	}
+	staged, err := os.ReadFile(filepath.Join(root, "media-libs", "cooldown-snap", "cooldown-snap-1.0_p20261031.ebuild"))
+	if err != nil || !strings.Contains(string(staged), gradCommit) {
+		t.Errorf("the staged target does not pin the graduation commit (err %v):\n%s", err, staged)
+	}
+	if f.ebuildExists(pkg, "1.0_p20261031") {
+		t.Error("the check published the graduation target")
+	}
+	if after, ok := f.pending.Get(pkg); !ok || after.NewVersion != "1.0_p20261107" || after.Status != StatusPending {
+		t.Errorf("the candidate's pending entry changed: %+v", after)
+	}
+}
+
+// A record without a graduation target, or one the line already holds, is
+// reported SKIPPED and stages nothing; GraduationUpdates plans neither.
+func TestValidateGraduation_NothingToGraduate(t *testing.T) {
+	for name, mutate := range map[string]func(*PendingUpdate){
+		"no target (a line outside the cooldown, a release-tracked record)": func(u *PendingUpdate) {
+			u.GraduateVersion, u.GraduateCommit = "", ""
+		},
+		"the installable snapshot is already past it": func(u *PendingUpdate) { u.GraduateVersion = "1.0_p20261010" },
+		"the target is the line's masked candidate":   func(u *PendingUpdate) { u.GraduateVersion = "1.0_p20261106" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, pkg := graduationFixture(t, true)
+			upd, _ := f.pending.Get(pkg)
+			mutate(upd)
+			if err := f.pending.Add(*upd); err != nil {
+				t.Fatal(err)
+			}
+			if got := GraduationUpdates(nil, f.overlay, f.a.configs, []PendingUpdate{*upd}); len(got) != 0 {
+				t.Errorf("GraduationUpdates = %+v, want none", got)
+			}
+			res := f.a.ValidateGraduation(t.Context(), pkg, validate.DepthCompile)
+			if len(res.Gates) != 1 || res.Gates[0].Outcome != validate.OutcomeSkipped {
+				t.Errorf("gates = %+v, want one SKIPPED", res.Gates)
+			}
+			if entries, _ := os.ReadDir(f.a.stagingRoot); len(entries) != 0 {
+				t.Errorf("something was staged: %v", entries)
+			}
+		})
+	}
+}
+
+// GraduationUpdates plans the target from the line's newest unmasked version
+// and leaves an update without one alone.
+func TestGraduationUpdates_PlansTheTargetFromTheUnmaskedVersion(t *testing.T) {
+	f, pkg := graduationFixture(t, true)
+	upd, _ := f.pending.Get(pkg)
+	plain := PendingUpdate{Package: "dev-libs/plain", CurrentVersion: "1.0", NewVersion: "1.1"}
+
+	got := GraduationUpdates(nil, f.overlay, f.a.configs, []PendingUpdate{plain, *upd})
+
+	if len(got) != 1 || got[0].Package != pkg || got[0].CurrentVersion != "1.0_p20261020" ||
+		got[0].NewVersion != "1.0_p20261031" || got[0].CommitHash != gradCommit || got[0].GraduateVersion != "" {
+		t.Errorf("GraduationUpdates = %+v, want one bump 1.0_p20261020 -> 1.0_p20261031 @ the graduation commit", got)
+	}
+}
+
+// What the check proved is graduated: the installable snapshot moves to the
+// target, unmasked, at INFO, and the candidate is still published and masked
+// on its own proof. Without a masked candidate the graduation raises the
+// line's newest version, and the candidate's proof (taken from the version
+// before it) must still hold.
+func TestCooldownApply_GraduatesTheTargetTheCheckProved(t *testing.T) {
+	for name, maskedCandidate := range map[string]bool{"masked candidate in the line": true, "no masked version": false} {
+		t.Run(name, func(t *testing.T) {
+			f, pkg := graduationFixture(t, maskedCandidate)
+			checkBoth(t, f, pkg)
+
+			r := applyOne(t, f, pkg)
+
+			if !r.Success || r.Unproven {
+				t.Fatalf("the proven candidate was not published: unproven=%q err=%v", r.UnprovenReason, r.Error)
+			}
+			g := r.Graduated
+			if g == nil || !g.Success || g.OldVersion != "1.0_p20261020" || g.NewVersion != "1.0_p20261031" ||
+				g.ValidationSource != ValidationSourceStaged {
+				t.Fatalf("graduation = %+v, want 1.0_p20261020 -> 1.0_p20261031 promoted from the check's tree", g)
+			}
+			b := f.block(t)
+			if _, masked := entryFor(b, pkg, "1.0_p20261031"); masked {
+				t.Errorf("the graduated snapshot is masked:\n%s", f.mask(t))
+			}
+			if _, masked := entryFor(b, pkg, "1.0_p20261107"); !masked {
+				t.Errorf("the candidate is not masked:\n%s", f.mask(t))
+			}
+			if maskedCandidate && f.ebuildExists(pkg, "1.0_p20261106") {
+				t.Error("the superseded candidate is still in the tree")
+			}
+			grad, err := os.ReadFile(filepath.Join(f.overlay, "media-libs", "cooldown-snap", "cooldown-snap-1.0_p20261031.ebuild"))
+			if err != nil || !strings.Contains(string(grad), gradCommit) {
+				t.Errorf("the graduated ebuild does not pin the graduation commit (err %v):\n%s", err, grad)
+			}
+			if pin := f.pin(pkg); pin != "1.0_p20261107" {
+				t.Errorf("registry pin = %q, want the candidate", pin)
+			}
+			if !f.logged(slog.LevelInfo, "cooldown: graduated", "1.0_p20261031") {
+				t.Error("no INFO line says the line graduated")
+			}
+		})
+	}
+}
+
+// Only the proof the check that queued the target took graduates it. A proof
+// from an earlier check of the same version (the entry was queued again after
+// it, by a check that proved nothing) is skipped quietly, and the candidate is
+// published as usual.
+func TestCooldownApply_GraduationProofFromAnEarlierCheckIsSkippedQuietly(t *testing.T) {
+	f, pkg := graduationFixture(t, true)
+	checkBoth(t, f, pkg)
+	queueGraduation(t, f, pkg, "1.0_p20261106", time.Now().Add(time.Hour))
+	f.logs.mu.Lock()
+	f.logs.records = nil
+	f.logs.mu.Unlock()
+
+	r := applyOne(t, f, pkg)
+
+	if !r.Success || r.Unproven {
+		t.Fatalf("the proven candidate was not published: unproven=%q err=%v", r.UnprovenReason, r.Error)
+	}
+	if r.Graduated != nil {
+		t.Errorf("Graduated = %+v, want nil: the target's proof is older than the check that queued it", r.Graduated)
+	}
+	if f.ebuildExists(pkg, "1.0_p20261031") {
+		t.Error("the graduation target was published on an earlier check's proof")
+	}
+	f.logs.mu.Lock()
+	defer f.logs.mu.Unlock()
+	stale := false
+	for _, rec := range f.logs.records {
+		if rec.attrs["version"] != "1.0_p20261031" {
+			continue
+		}
+		if rec.level > slog.LevelDebug {
+			t.Errorf("the graduation target is logged at %s: %q %v", rec.level, rec.msg, rec.attrs)
+		}
+		stale = stale || strings.Contains(rec.attrs["reason"], "before the check that queued this version")
+	}
+	if !stale {
+		t.Error("no DEBUG line says the target's proof predates the check that queued it")
+	}
+}
+
+// logged reports whether a record at level with msg names version.
+func (f *cooldownFixture) logged(level slog.Level, msg, version string) bool {
+	f.logs.mu.Lock()
+	defer f.logs.mu.Unlock()
+	for _, rec := range f.logs.records {
+		if rec.level == level && rec.msg == msg && rec.attrs["version"] == version {
+			return true
+		}
+	}
+	return false
+}
+
+// idRecorder records the task id of every call.
+type idRecorder struct{ ids, labels []string }
+
+func (r *idRecorder) BatchStart(int) {}
+func (r *idRecorder) TaskStart(id, label string) {
+	r.ids, r.labels = append(r.ids, id), append(r.labels, label)
+}
+func (r *idRecorder) TaskStage(id, _ string)                             { r.ids = append(r.ids, id) }
+func (r *idRecorder) TaskProgress(id string, _ float64)                  { r.ids = append(r.ids, id) }
+func (r *idRecorder) TaskLine(id string, _ tui.Stream, _ string, _ bool) { r.ids = append(r.ids, id) }
+func (r *idRecorder) TaskDone(id string, _ bool, _, _ string)            { r.ids = append(r.ids, id) }
+func (r *idRecorder) Log(string, string)                                 {}
+func (r *idRecorder) BatchDone(string)                                   {}
+
+// The graduation target's task is its own row in the live region: every call
+// about the candidate's package id moves to the graduation id, others pass.
+func TestRelabelledReporter_MovesOnlyThePackagesTask(t *testing.T) {
+	rec := &idRecorder{}
+	r := &relabelledReporter{inner: rec, from: "a/b", id: "a/b@graduation", label: "a/b (graduation to 2)"}
+	r.BatchStart(1)
+	r.TaskStart("a/b", "a/b")
+	r.TaskStage("a/b", "manifest")
+	r.TaskProgress("a/b", 0.5)
+	r.TaskLine("a/b", tui.Stream(0), "x", true)
+	r.TaskDoneHint("a/b", true, "READY", "", "")
+	r.TaskSkipped("a/b", "skipped", "")
+	r.TaskDone("c/d", true, "", "")
+	r.Log("info", "x")
+	r.BatchDone("")
+	want := []string{"a/b@graduation", "a/b@graduation", "a/b@graduation", "a/b@graduation", "a/b@graduation", "a/b@graduation", "c/d"}
+	if !slices.Equal(rec.ids, want) || !slices.Equal(rec.labels, []string{"a/b (graduation to 2)"}) {
+		t.Errorf("ids = %v labels = %v, want %v", rec.ids, rec.labels, want)
 	}
 }

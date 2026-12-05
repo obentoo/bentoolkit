@@ -86,7 +86,7 @@ func (a *Applier) Validate(ctx context.Context, pkg string, ceiling validate.Dep
 	}
 	newVersion = a.candidateVersion(pkg, newVersion, update)
 
-	currentVersion, err := a.resolveCurrentVersion(pkg)
+	currentVersion, err := a.bumpBaseVersion(pkg)
 	if err != nil {
 		return checkSkipped(pkg, newVersion, fmt.Sprintf("the current version of %s could not be resolved against the overlay: %v", pkg, err))
 	}

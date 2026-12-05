@@ -370,6 +370,11 @@ func (a *Applier) reusableStagedTree(pkg, newVersion string, inputs stagedInputs
 				age.Round(time.Hour), a.proofMaxAge)}
 		}
 	}
+	if !a.proofNotBefore.IsZero() && record.RecordedAt.Before(a.proofNotBefore) {
+		return stagedReuse{root: root, reason: fmt.Sprintf(
+			"the retained tree was proved at %s, before the check that queued this version at %s, so it is not that check's proof",
+			record.RecordedAt.UTC().Format(time.RFC3339), a.proofNotBefore.UTC().Format(time.RFC3339))}
+	}
 	proved, why := record.Proves(want)
 	if !proved {
 		return stagedReuse{root: root, reason: why}

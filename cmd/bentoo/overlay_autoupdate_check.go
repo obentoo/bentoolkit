@@ -28,6 +28,7 @@ import (
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/parse"
+	"github.com/obentoo/bentoolkit/internal/autoupdate/registry"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/validate"
 	"github.com/obentoo/bentoolkit/internal/common/config"
 	"github.com/obentoo/bentoolkit/internal/common/i18n"
@@ -66,6 +67,10 @@ type validationPlanEntry struct {
 	// field rather than derived at print time because the reason has to
 	// travel with it: such a package is counted as skipped, not validated.
 	Skipped bool
+	// Graduation marks the graduation target a commit-tracked line under the
+	// cooldown queued beside its candidate (the entry before it): validated
+	// through Applier.ValidateGraduation, so --apply can graduate it.
+	Graduation bool
 	// ConfirmedDepth is the deepest depth the operator approved for the WHOLE
 	// run, handed to the gate runner with each entry. It is the ceiling for
 	// escalation: a reviewer may raise a bump up to it without asking again, and a
@@ -211,6 +216,38 @@ func planValidation(
 	}
 
 	return plan
+}
+
+// withGraduations returns updates with each graduation bump placed right
+// after its candidate, and which positions of the result are graduations.
+func withGraduations(updates, graduations []autoupdate.PendingUpdate) ([]autoupdate.PendingUpdate, []bool) {
+	if len(graduations) == 0 {
+		return updates, nil
+	}
+	byPackage := make(map[string]autoupdate.PendingUpdate, len(graduations))
+	for _, g := range graduations {
+		byPackage[g.Package] = g
+	}
+	out := make([]autoupdate.PendingUpdate, 0, len(updates)+len(graduations))
+	marks := make([]bool, 0, cap(out))
+	for _, update := range updates {
+		out, marks = append(out, update), append(marks, false)
+		if g, ok := byPackage[update.Package]; ok {
+			out, marks = append(out, g), append(marks, true)
+		}
+	}
+	return out, marks
+}
+
+// markGraduations flags the entries graduation marks, and says so in their
+// reason, which is all the plan and the report show of the difference.
+func (p *validationPlan) markGraduations(graduation []bool) {
+	for i, is := range graduation {
+		if is && i < len(p.Entries) {
+			p.Entries[i].Graduation = true
+			p.Entries[i].Reason = "graduation target of the cooldown (the installable snapshot, unmasked); " + p.Entries[i].Reason
+		}
+	}
 }
 
 // capBudget applies the build budget to every entry, the same way the run's
@@ -457,8 +494,17 @@ func (ar *autoupdateRun) runPendingValidation(ctx context.Context, overlayPath, 
 		}
 	}
 
-	plan := planValidation(updates, ar.validate.Policy, ar.validate.Depth,
+	// The graduation targets are planned too, each right after its
+	// candidate: --apply graduates only what this check proves.
+	packagesCfg := loadPackagesConfigForApply(ar.log(), overlayPath)
+	var configs map[string]registry.PackageConfig
+	if packagesCfg != nil {
+		configs = packagesCfg.Packages
+	}
+	planned, graduation := withGraduations(updates, autoupdate.GraduationUpdates(ar.log(), overlayPath, configs, updates))
+	plan := planValidation(planned, ar.validate.Policy, ar.validate.Depth,
 		func(update autoupdate.PendingUpdate) string { return tier[update.Package] })
+	plan.markGraduations(graduation)
 	plan.capBudget(ar.validate.Budget)
 
 	// Printed here rather than left to runValidationCheck, because the
@@ -487,7 +533,7 @@ func (ar *autoupdateRun) runPendingValidation(ctx context.Context, overlayPath, 
 	defer release()
 
 	opts := []autoupdate.ApplierOption{
-		autoupdate.WithApplierPackagesConfig(loadPackagesConfigForApply(ar.log(), overlayPath)),
+		autoupdate.WithApplierPackagesConfig(packagesCfg),
 		applierFixerOption(ar.log(), llmCfg),
 	}
 	opts = append(opts, applierGentooPathOption())
@@ -520,6 +566,9 @@ func (ar *autoupdateRun) runPendingValidation(ctx context.Context, overlayPath, 
 		ceiling, err := validate.ParseDepth(entry.ConfirmedDepth)
 		if err != nil {
 			ceiling = validate.DepthNone
+		}
+		if entry.Graduation {
+			return applier.ValidateGraduation(checkCtx, entry.Package, ceiling)
 		}
 		return applier.Validate(checkCtx, entry.Package, ceiling)
 	}, release)

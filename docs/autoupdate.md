@@ -581,12 +581,27 @@ someone has built it:
   promotion), then masks the new candidate. The installable snapshot moves
   every day and is always at least `days` old; the candidate is the latest
   commit. A failed graduation never fails the candidate, and the summary lists
-  `graduated` atoms. `--apply` publishes only what a check proved, and no check
-  stages the graduation target: unless a retained, proven tree for that exact
-  version exists, the graduation is skipped, logged only at DEBUG
-  (`cooldown: graduation target not proven`), and the candidate is applied as
-  usual. A single-commit endpoint (`/commits/<ref>`) cannot be asked
-  for an older commit and keeps the release rule above.
+  `graduated` atoms. `--apply` publishes only what a check proved, so
+  `--check --llm` proves the graduation target too: it is planned right after
+  its candidate (its plan reason starts `graduation target of the cooldown`,
+  priced and counted like any bump, under the same budget and confirmation),
+  staged under its own version from the line's newest unmasked version with
+  the graduation commit, and its row in the report carries its own verdict
+  (READY, WAIT, HUMAN…) and a graduation note. One extra validation per
+  graduating line per check; it is not planned when the line has no unmasked
+  version, is already at or past the target, or already holds the target (an
+  earlier candidate, still masked: the candidate apply retires it as
+  superseded, and the next check's target moves past it). `--apply` graduates
+  only on **that check's** proof: a record taken before the check queued the
+  target (the pending entry's `detected_at`) is refused, even for the same
+  version, besides the usual `proof.max_age_days`. A graduation is logged at
+  INFO (`cooldown: graduated`); one without such a proof is skipped, logged
+  only at DEBUG (`cooldown: graduation target not proven`), and the candidate
+  is applied as usual. The candidate keeps the proof its check took: it is
+  staged from the version resolved before the graduation, and the graduation
+  never runs `--clean` (the candidate's apply does). A single-commit endpoint
+  (`/commits/<ref>`) cannot be asked for an older commit and keeps the release
+  rule above.
 - **Automatic exemptions.** A version is promoted unmasked, with the reason in
   the log and the summary, when `--urgent <pkg>` names it (a security fix that
   must not wait; `cat/pkg` or a record key, repeatable, only with `--apply` or

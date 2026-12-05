@@ -58,6 +58,15 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   on 2026-12-05). Such an entry is now withdrawn when the apply ends without
   the version; the `--apply` that publishes it adds the entry with its own
   time.
+- **The installable snapshot of a commit-tracked line moves again.** For a
+  `track = "commit"` line under the cooldown (mesa, obscura, the vulkan
+  snapshots), `--check` queues a graduation target beside the candidate, but
+  since `--apply` publishes only proven bumps and no check proved that
+  version, the unmasked snapshot never moved. `--check --llm` now plans,
+  stages and validates the graduation target right after its candidate, with
+  its own row and verdict in the report, and `--apply` graduates it on that
+  check's proof, logged at INFO. A proof older than the check that queued the
+  target is not used; such a graduation is skipped at DEBUG as before.
 - **An unproven snapshot graduation is no longer reported as a pending
   bump.** For a `track = "commit"` line under the cooldown, `--apply` first
   tries to graduate the installable snapshot to the commit the check queued
