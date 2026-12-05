@@ -2908,6 +2908,9 @@ func (a *Applier) runManifestAndFix(ctx context.Context, cand candidatePaths, pk
 	})
 	progressDone()
 	if fixErr != nil {
+		if errors.Is(fixErr, llm.ErrClaudeNotAuthenticated) {
+			return distdir, fmt.Errorf("%w (the LLM fixer was unavailable, so no repair was attempted: %v)", firstErr, fixErr) //nolint:errorlint // secondary context; the manifest failure is the cause
+		}
 		return distdir, fmt.Errorf("%w (LLM fix attempt failed: %v)", firstErr, fixErr) //nolint:errorlint // secondary context; the manifest failure is the cause
 	}
 	appendRefusedTools(result, fixRes.DeniedTools)

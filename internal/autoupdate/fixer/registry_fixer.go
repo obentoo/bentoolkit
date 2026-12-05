@@ -157,6 +157,9 @@ type ClaudeCodeRegistryFixer struct {
 	execCommand func(ctx context.Context, name string, arg ...string) *exec.Cmd
 	// log receives the registry fixer's diagnostics; read it through logger().
 	log *slog.Logger
+	// authLatch fails every call after the first one the CLI refused for want
+	// of a login, without spawning it again.
+	authLatch llm.ClaudeAuthLatch
 }
 
 // logger returns the registry fixer's logger, or a discarding one when none
@@ -366,6 +369,11 @@ func writeFactLine(sb *strings.Builder, key, value string) {
 // is injected only via the child environment in bare mode and never appears in
 // argv or returned errors.
 func (f *ClaudeCodeRegistryFixer) FixRegistry(ctx context.Context, req RegistryFixRequest) (RegistryFixResult, error) {
+	// A CLI already known to have no login is not started again.
+	if err := f.authLatch.Err(); err != nil {
+		return RegistryFixResult{}, err
+	}
+
 	// Derive the per-call deadline from the caller's context so a cancelled parent
 	// (SIGINT/deadline) kills the in-flight `claude` process.
 	runCtx, cancel := context.WithTimeout(ctx, f.timeout)
@@ -416,7 +424,7 @@ func (f *ClaudeCodeRegistryFixer) FixRegistry(ctx context.Context, req RegistryF
 		return RegistryFixResult{
 			Model:        f.model,
 			ModelIsAlias: isModelAlias(f.model),
-		}, formatFixerError(runCtx.Err(), runErr, env, jsonErr, stdout.String(), stderrStr)
+		}, f.authLatch.Observe(formatFixerError(runCtx.Err(), runErr, env, jsonErr, stdout.String(), stderrStr))
 	}
 
 	return RegistryFixResult{

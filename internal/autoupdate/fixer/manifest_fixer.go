@@ -256,6 +256,9 @@ type ClaudeCodeFixer struct {
 	execCommand func(ctx context.Context, name string, arg ...string) *exec.Cmd
 	// log receives the fixer's diagnostics; read it through logger().
 	log *slog.Logger
+	// authLatch fails every call after the first one the CLI refused for want
+	// of a login, without spawning it again.
+	authLatch llm.ClaudeAuthLatch
 }
 
 // logger returns the fixer's logger, or a discarding one when none
@@ -527,6 +530,16 @@ func formatFixerError(ctxErr, runErr error, env llm.ClaudeCodeEnvelope, jsonErr 
 	// which is where a zero exit with a bad answer belongs.
 	outcome := llm.ClassifyClaudeFailure(ctxErr, runErr)
 
+	// A CLI that ran but has no usable login gets its own sentence and nothing
+	// else: the exit framing ("exit 1 (subtype=success)") and the tail would
+	// bury the one cause whose remedy is outside bentoo. A run cut short or
+	// never started cannot have reported a login problem.
+	if outcome != llm.ClaudeCutShort && outcome != llm.ClaudeCouldNotStart {
+		if reason, ok := llm.ClaudeAuthFailure(env, stderr); ok {
+			return llm.NotAuthenticatedError(reason)
+		}
+	}
+
 	switch {
 	case outcome == llm.ClaudeCutShort:
 		// Cancellation or deadline takes precedence over exit framing.
@@ -597,6 +610,11 @@ func formatFixerError(ctxErr, runErr error, env llm.ClaudeCodeEnvelope, jsonErr 
 // and returns the agent's one-line summary. The API key is injected only via the
 // child environment in bare mode and never appears in argv or returned errors.
 func (f *ClaudeCodeFixer) FixManifest(ctx context.Context, req ManifestFixRequest) (ManifestFixResult, error) {
+	// A CLI already known to have no login is not started again.
+	if err := f.authLatch.Err(); err != nil {
+		return ManifestFixResult{}, err
+	}
+
 	// Derive the per-call deadline from the caller's context so a cancelled parent
 	// (SIGINT/deadline, threaded in from the Applier) kills the in-flight `claude`
 	// process. Callers always supply a non-nil context (Apply passes the context it was given).
@@ -651,7 +669,7 @@ func (f *ClaudeCodeFixer) FixManifest(ctx context.Context, req ManifestFixReques
 		return ManifestFixResult{
 			Model:        f.model,
 			ModelIsAlias: isModelAlias(f.model),
-		}, formatFixerError(runCtx.Err(), run.runErr, env, run.parseErr, run.stdout, run.stderr)
+		}, f.authLatch.Observe(formatFixerError(runCtx.Err(), run.runErr, env, run.parseErr, run.stdout, run.stderr))
 	}
 
 	return ManifestFixResult{

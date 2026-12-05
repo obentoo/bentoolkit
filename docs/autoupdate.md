@@ -730,6 +730,8 @@ Authentication is hybrid, selected by `llm.bare`:
 
 > **Cost note.** `sonnet` in login/subscription mode is billed per call (a large page context of ~74k tokens is roughly $0.09+/call). The cheap path is `--bare` + an API key. Set a conservative `max_budget_usd` when running `--check` across many packages. If the `claude` CLI is missing or not authenticated, both `analyze` and `--check` log a Warn and fall back (heuristic schema / skip extraction) — they never fail because of the LLM.
 
+**An expired or missing login is named, once.** When the `claude` CLI answers that it is not authenticated (for example `Failed to authenticate: OAuth session expired`), bentoo reports "claude is not authenticated", quotes the CLI's line and tells you to log in by running `claude` (or to check the configured Anthropic API key) and re-run, instead of printing an exit code. A package whose build or Manifest fix hit it reads "the LLM build fixer was unavailable, so no repair was attempted", and each fixer, reviewer and the `overlay compare` review client stop starting `claude` for the rest of the run after the first such answer.
+
 #### Files named for the old version
 
 A bump renames the ebuild and nothing in `files/`. When the ebuild builds a
