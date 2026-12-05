@@ -29,6 +29,18 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   on a host that does not unmask it, the reason says how to link
   `cooldown.unmask` or to validate in a lab VM.
 
+- **A bump that lacks a target its published versions also lack now waits
+  instead of failing.** The `required-use` gate tolerates a candidate missing
+  an implementation `.autoupdate/targets.toml` requires when no published
+  version offers it either, but emerge's pretend resolve then refused that same
+  gap and a second `required-use` gate reported FAILED: the verdict showed both
+  PASS and FAILED, the bump became `HUMAN` and a repair session was offered that
+  could not help (`sci-ml/torchcodec` 1.0.0, `sci-ml/amd-gaia` 0.27.1,
+  `sys-apps/amd-debug-tools` 0.3.1 on 2026-12-03). Such a refusal now declines
+  the build gates as this host's (`WAIT`, no repair bundle), names the gap in
+  the reason, and adds no second `required-use` gate. A refusal that involves a
+  regression — an implementation a published version offers — still fails.
+
 ## [0.52.0] - 2026-12-04
 
 ### Changed

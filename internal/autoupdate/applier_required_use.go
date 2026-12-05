@@ -127,19 +127,32 @@ func lostImpls(g targets.Gap, published []targets.Offered) []string {
 	return lost
 }
 
-// requiredUseResolveFailure turns a pretend resolve refused for REQUIRED_USE
-// into a FAILED required-use gate — but only when a refused constraint involves
-// a group the overlay's policy requires. That is what makes it the candidate's
-// fault under the overlay's own declaration; any other unsatisfied constraint is
-// this host's USE, and keeps the undetermined answer it always had.
-func (a *Applier) requiredUseResolveFailure(pkg, version string, err error) (validate.GateResult, bool) {
+// requiredUseResolveFailure answers a pretend resolve refused for REQUIRED_USE
+// with the gate list the caller returns instead of running a build. ok is false
+// when the refusal is not one the overlay's policy explains: no refused
+// constraint involves a group the policy requires, so it is this host's USE and
+// keeps the undetermined answer it always had.
+//
+// A refusal the policy explains has two readings:
+//
+//   - The candidate's gaps are all ones the published versions share — the very
+//     gaps the static required-use gate tolerated with a warning. Emerge refuses
+//     them because the policy's targets are enabled on this host, but the bump is
+//     no worse than what is published, so it is declined as the HOST's, like a
+//     missing build dependency: no build phase ran, and nothing a repair session
+//     could edit would fix it, since the fix is upstream widening its *_COMPAT.
+//     No second required-use gate is added: the static one already names the
+//     gap, and a FAILED beside its PASS would contradict it.
+//   - Anything else — a regression, or a refusal the static check did not
+//     foresee — fails a second required-use gate on the candidate, as before.
+func (a *Applier) requiredUseResolveFailure(cand candidatePaths, pkg, version string, depth validate.Depth, err error) ([]validate.GateResult, bool) {
 	var rue *validate.RequiredUseError
 	if !errors.As(err, &rue) {
-		return validate.GateResult{}, false
+		return nil, false
 	}
 	policy, perr := targets.LoadPolicy(a.overlayPath)
 	if perr != nil {
-		return validate.GateResult{}, false
+		return nil, false
 	}
 	var findings []validate.Finding
 	for _, c := range rue.Constraints {
@@ -148,14 +161,66 @@ func (a *Applier) requiredUseResolveFailure(pkg, version string, err error) (val
 		}
 	}
 	if len(findings) == 0 {
-		return validate.GateResult{}, false
+		return nil, false
 	}
-	return validate.GateResult{
+
+	if tolerated := a.toleratedGaps(policy, cand, PackageAtom(pkg)); explainsAll(tolerated, findings) {
+		described := make([]string, len(tolerated))
+		for i, g := range tolerated {
+			described[i] = g.String()
+		}
+		return hostDeclinedGates(depth, fmt.Sprintf(
+			"no build phase was run for %s-%s: the pretend resolve refused its REQUIRED_USE on implementations %s requires "+
+				"and no published version offers either (%s); it is no less installable than the published versions, "+
+				"and upstream must widen its *_COMPAT before this host can build it (see the %s gate)",
+			pkg, version, targets.PolicyFile, strings.Join(described, "; "), validate.GateRequiredUse)), true
+	}
+
+	return append(hostDeclinedGates(depth, fmt.Sprintf(
+		"no build phase was run for %s-%s: the pretend resolve refused its REQUIRED_USE (see the %s gate)",
+		pkg, version, validate.GateRequiredUse)), validate.GateResult{
 		Gate:    validate.GateRequiredUse,
 		Outcome: validate.OutcomeFailed,
 		Reason: fmt.Sprintf("emerge refused %s-%s: its REQUIRED_USE cannot be met with the implementations %s requires",
 			pkg, version, targets.PolicyFile),
 		Findings: findings,
 		Declined: validate.DeclineCandidate,
-	}, true
+	}), true
+}
+
+// toleratedGaps returns the staged candidate's (atom's) gaps against policy when there
+// is at least one and none is a regression — the case requiredUseGate passes
+// with a warning. It returns nil otherwise, including when the candidate's text
+// cannot be read: an unread candidate tolerates nothing.
+func (a *Applier) toleratedGaps(policy *targets.Policy, cand candidatePaths, atom string) []targets.Gap {
+	content, err := os.ReadFile(cand.ebuildPath)
+	if err != nil {
+		return nil
+	}
+	offered, err := targets.FromEbuild(content)
+	if err != nil {
+		return nil
+	}
+	gaps := policy.Check(atom, offered)
+	published := a.publishedOffers(atom, cand.ebuildPath)
+	for _, g := range gaps {
+		if len(lostImpls(g, published)) > 0 {
+			return nil
+		}
+	}
+	return gaps
+}
+
+// explainsAll reports whether every refused constraint involves a group one of
+// the tolerated gaps is in.
+func explainsAll(tolerated []targets.Gap, refused []validate.Finding) bool {
+	if len(tolerated) == 0 {
+		return false
+	}
+	for _, f := range refused {
+		if !slices.ContainsFunc(tolerated, func(g targets.Gap) bool { return strings.Contains(f.Detail, g.Group+"_") }) {
+			return false
+		}
+	}
+	return true
 }

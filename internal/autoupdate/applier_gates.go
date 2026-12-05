@@ -1133,10 +1133,8 @@ func (a *Applier) hostDependencyGates(ctx context.Context, cand candidatePaths, 
 	satisfied, missing, err := validate.DependenciesSatisfiedIn(ctx, cand.repoRoot, pkg, version, a.resolveScope(), deps)
 	switch {
 	case err != nil:
-		if res, ok := a.requiredUseResolveFailure(pkg, version, err); ok {
-			return append(hostDeclinedGates(depth, fmt.Sprintf(
-				"no build phase was run for %s-%s: the pretend resolve refused its REQUIRED_USE (see the %s gate)",
-				pkg, version, validate.GateRequiredUse)), res), true
+		if gates, ok := a.requiredUseResolveFailure(cand, pkg, version, depth, err); ok {
+			return gates, true
 		}
 		// UNDETERMINED. The caller still skips, but must NOT name a missing
 		// dependency, because it does not know of one.

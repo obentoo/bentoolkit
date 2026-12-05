@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate/validate"
+	"github.com/obentoo/bentoolkit/internal/common/report"
 )
 
 const requiredUsePolicy = "[required]\npython_single_target = [\"python3_15\"]\n"
@@ -101,25 +103,118 @@ func TestRequiredUseGateSkips(t *testing.T) {
 	})
 }
 
-func TestRequiredUseResolveFailure(t *testing.T) {
-	a, _ := requiredUseFixture(t, requiredUsePolicy, "python3_15", "python3_15")
-	wrap := func(constraints ...string) error {
-		return fmt.Errorf("%w: %w", validate.ErrDependenciesUndetermined, &validate.RequiredUseError{Constraints: constraints})
-	}
+// requiredUseRefusal is the error a pretend resolve returns when emerge
+// refuses REQUIRED_USE.
+func requiredUseRefusal(constraints ...string) error {
+	return fmt.Errorf("%w: %w", validate.ErrDependenciesUndetermined, &validate.RequiredUseError{Constraints: constraints})
+}
 
-	res, ok := a.requiredUseResolveFailure("app-editors/vim", "9.2.1302",
-		wrap("python? ( exactly-one-of ( python_single_target_python3_12 ) )", "images? ( !minimal )"))
-	if !ok || res.Outcome != validate.OutcomeFailed || len(res.Findings) != 1 {
-		t.Fatalf("result = %+v, want FAILED naming only the policy's constraint", res)
+const refusedSingleTarget = "python? ( exactly-one-of ( python_single_target_python3_12 python_single_target_python3_13 python_single_target_python3_14 ) )"
+
+// requiredUseGates returns the static gate and the resolve answer together, as
+// a check records them, with the State the report derives from both.
+func requiredUseGates(t *testing.T, a *Applier, cand candidatePaths, err error) ([]validate.GateResult, report.State) {
+	t.Helper()
+	static, ok := a.requiredUseGate(cand, "app-editors/vim", "9.2.1302")
+	if !ok {
+		t.Fatal("no static required-use gate")
 	}
-	if _, ok := a.requiredUseResolveFailure("app-editors/vim", "9.2.1302", wrap("images? ( !minimal )")); ok {
+	resolved, ok := a.requiredUseResolveFailure(cand, "app-editors/vim", "9.2.1302", validate.DepthCompile, err)
+	if !ok {
+		t.Fatal("the refusal was not read as REQUIRED_USE")
+	}
+	gates := append([]validate.GateResult{static}, resolved...)
+	facts := validate.ReportGateFacts(gates, validate.DepthCompile.String())
+	return gates, report.StateOf(report.Classify(false, facts), facts)
+}
+
+func requiredUseOutcomes(gates []validate.GateResult) []validate.Outcome {
+	var outcomes []validate.Outcome
+	for _, g := range gates {
+		if g.Gate == validate.GateRequiredUse {
+			outcomes = append(outcomes, g.Outcome)
+		}
+	}
+	return outcomes
+}
+
+// A gap the published versions share (torchcodec 1.0.0, 2026-12-03) is the
+// host's to wait on, not the candidate's to repair: no FAILED, no candidate
+// decline, one required-use gate, and the reason names the gap.
+func TestRequiredUseResolveFailureToleratedGapWaits(t *testing.T) {
+	a, cand := requiredUseFixture(t, requiredUsePolicy, "python3_{12..14}", "python3_{12..14}")
+	gates, state := requiredUseGates(t, a, cand, requiredUseRefusal(refusedSingleTarget))
+
+	if state != report.Wait {
+		t.Fatalf("state = %s, want %s; gates = %+v", state, report.Wait, gates)
+	}
+	if got := requiredUseOutcomes(gates); len(got) != 1 || got[0] != validate.OutcomePass {
+		t.Fatalf("required-use outcomes = %v, want the static PASS alone", got)
+	}
+	for _, g := range gates[1:] {
+		if g.Outcome != validate.OutcomeSkipped || g.Declined != validate.DeclineHost {
+			t.Fatalf("gate = %+v, want SKIPPED declined by the host", g)
+		}
+		if !strings.Contains(g.Reason, "python_single_target: missing python3_15") {
+			t.Fatalf("reason = %q, want it to name the tolerated gap", g.Reason)
+		}
+	}
+	if stage, _ := checkFailure(gates, false); stage != "check" {
+		t.Fatalf("checkFailure stage = %q, want no gate a repair session could act on", stage)
+	}
+}
+
+// A gap a published version fills is a regression: the refusal still fails the
+// candidate.
+func TestRequiredUseResolveFailureRegressionFails(t *testing.T) {
+	a, cand := requiredUseFixture(t, requiredUsePolicy, "python3_{12..15}", "python3_{12..14}")
+	gates, state := requiredUseGates(t, a, cand, requiredUseRefusal(refusedSingleTarget))
+
+	if state != report.Human {
+		t.Fatalf("state = %s, want %s", state, report.Human)
+	}
+	last := gates[len(gates)-1]
+	if last.Gate != validate.GateRequiredUse || last.Outcome != validate.OutcomeFailed || last.Declined != validate.DeclineCandidate {
+		t.Fatalf("last gate = %+v, want a FAILED required-use stamped on the candidate", last)
+	}
+}
+
+// A refusal on a required group the tolerated gaps do not cover is not
+// explained by them, so it still fails.
+func TestRequiredUseResolveFailureUnexplainedGroupFails(t *testing.T) {
+	policy := requiredUsePolicy + "lua_single_target = [\"lua5-4\"]\n"
+	a, cand := requiredUseFixture(t, policy, "python3_{12..14}", "python3_{12..14}")
+	gates, _ := requiredUseGates(t, a, cand, requiredUseRefusal(refusedSingleTarget, "lua? ( exactly-one-of ( lua_single_target_lua5-1 ) )"))
+	if got := requiredUseOutcomes(gates); len(got) != 2 || got[1] != validate.OutcomeFailed {
+		t.Fatalf("required-use outcomes = %v, want the refusal FAILED", got)
+	}
+}
+
+func TestRequiredUseResolveFailure(t *testing.T) {
+	// No gap at all: the static check foresaw nothing, so the refusal is the
+	// candidate's, as it always was.
+	a, cand := requiredUseFixture(t, requiredUsePolicy, "python3_15", "python3_15")
+
+	gates, ok := a.requiredUseResolveFailure(cand, "app-editors/vim", "9.2.1302", validate.DepthCompile,
+		requiredUseRefusal("python? ( exactly-one-of ( python_single_target_python3_12 ) )", "images? ( !minimal )"))
+	last := gates[len(gates)-1]
+	if !ok || last.Outcome != validate.OutcomeFailed || len(last.Findings) != 1 {
+		t.Fatalf("result = %+v, want FAILED naming only the policy's constraint", gates)
+	}
+	if _, ok := a.requiredUseResolveFailure(cand, "app-editors/vim", "9.2.1302", validate.DepthCompile, requiredUseRefusal("images? ( !minimal )")); ok {
 		t.Error("a constraint outside the policy was blamed on the candidate")
 	}
-	if _, ok := a.requiredUseResolveFailure("app-editors/vim", "9.2.1302", errors.New("emerge: not found")); ok {
+	if _, ok := a.requiredUseResolveFailure(cand, "app-editors/vim", "9.2.1302", validate.DepthCompile, errors.New("emerge: not found")); ok {
 		t.Error("a resolve that merely failed was read as REQUIRED_USE")
 	}
 	noPolicy := &Applier{overlayPath: t.TempDir()}
-	if _, ok := noPolicy.requiredUseResolveFailure("app-editors/vim", "9.2.1302", wrap("python_single_target_python3_12")); ok {
+	if _, ok := noPolicy.requiredUseResolveFailure(cand, "app-editors/vim", "9.2.1302", validate.DepthCompile, requiredUseRefusal("python_single_target_python3_12")); ok {
 		t.Error("an overlay without a policy failed a candidate")
+	}
+
+	// An unreadable candidate tolerates nothing.
+	cand.ebuildPath = filepath.Join(cand.repoRoot, "nope.ebuild")
+	if got := a.toleratedGaps(nil, cand, "app-editors/vim"); got != nil {
+		t.Errorf("toleratedGaps = %v, want nil for an unreadable candidate", got)
 	}
 }

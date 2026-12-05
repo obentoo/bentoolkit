@@ -572,6 +572,11 @@ published versions already have is a warning, not a refusal: refusing would
 keep an older version that is no more installable. The gate also reads the
 dependency pre-check: an `emerge -p` refused for a REQUIRED_USE constraint on a
 required group fails the gate instead of counting as "could not be determined".
+The exception is a refusal caused only by gaps the published versions share:
+the bump is no worse than what is published, so it is not failed but waits
+(`WAIT`, no build ran on this host), with the gap named in the reason. Upstream
+must widen its `*_COMPAT` before a host enabling the required targets can build
+it.
 
 
 Use an LLM to analyze a package's upstream source and generate an autoupdate schema:
