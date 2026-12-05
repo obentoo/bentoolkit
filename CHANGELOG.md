@@ -40,6 +40,28 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   the build gates as this host's (`WAIT`, no repair bundle), names the gap in
   the reason, and adds no second `required-use` gate. A refusal that involves a
   regression — an implementation a published version offers — still fails.
+- **A bump whose dependency only another candidate of the run satisfies is no
+  longer READY.** The host's dependency resolve read Portage's `[ebuild  r  U ]`
+  line, a newer version pulled in by a sub-slot pin, as a reinstall of
+  something already installed. On 2026-12-02 that let
+  `dev-python/libvirt-python-12.10.0`, which requires
+  `app-emulation/libvirt:0/12.10.0`, pass its build gates while libvirt 12.10.0
+  existed only as a WAIT candidate of the same run, and `--apply` published an
+  ebuild no system could install. Only `r` or `R` without a version change
+  (`N`, `U`, `D`) now counts as a reinstall, so the bump waits with
+  `publish and install app-emulation/libvirt-12.10.0 (a candidate of this same
+  run …) first`.
+- **A dependency that no ebuild satisfies fails the bump instead of making it
+  wait.** When the resolve stops at `there are no ebuilds to satisfy "<atom>"`
+  for one of the candidate's own dependencies, the new `dependencies` gate
+  reports FAILED (HUMAN), naming the atom and saying whether the run holds
+  another version of that package. Before, it was "could not be determined",
+  a WAIT that read as this host's problem.
+- **A slot conflict with an installed package that pins the previous version
+  names that package.** `app-emulation/libvirt-12.10.0` waited with the raw
+  emerge slot-conflict dump; it now waits with `bump dev-python/libvirt-python
+  together with it (the installed dev-python/libvirt-python-12.9.0 pins
+  app-emulation/libvirt:0/12.9.0)`.
 
 ## [0.52.0] - 2026-12-04
 

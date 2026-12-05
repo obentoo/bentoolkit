@@ -80,8 +80,12 @@ func cooldownMaskedFrom(out string, held map[string]bool) []string {
 // `bentoo overlay cooldown confirm` is never offered: it releases the version
 // to every user, which a local validation is no reason to do.
 func DependencyAction(missing []string) string {
-	var install, remove, siblings, held, unmasked []string
+	var install, remove, siblings, held, unmasked, pinned []string
 	for _, entry := range missing {
+		if step, ok := pinnedAction(entry); ok {
+			pinned = append(pinned, step)
+			continue
+		}
 		if atom, ok := strings.CutSuffix(entry, blockerNote); ok {
 			remove = append(remove, atom)
 			continue
@@ -121,5 +125,6 @@ func DependencyAction(missing []string) string {
 	if len(remove) > 0 {
 		steps = append(steps, "remove "+strings.Join(remove, ", ")+", which blocks it,")
 	}
+	steps = append(steps, pinned...)
 	return strings.Join(steps, " and ")
 }

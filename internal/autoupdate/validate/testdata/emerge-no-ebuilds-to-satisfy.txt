@@ -1,0 +1,4 @@
+
+emerge: there are no ebuilds to satisfy "app-emulation/libvirt:0/12.10.0".
+(dependency required by "dev-python/libvirt-python-12.10.0::bentoolkit-staging-libvirt-python-12_10_0[-test]" [ebuild])
+(dependency required by "=dev-python/libvirt-python-12.10.0::bentoolkit-staging-libvirt-python-12_10_0" [argument])

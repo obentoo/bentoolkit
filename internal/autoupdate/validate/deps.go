@@ -292,10 +292,20 @@ func unsatisfiedDependencies(ctx context.Context, stagedRoot, atom, version stri
 		if constraints := requiredUseConstraints(stdout.String() + "\n" + stderr.String()); len(constraints) > 0 {
 			return nil, fmt.Errorf("the pretend resolve of %s failed: %w", spec, &RequiredUseError{Constraints: constraints, cause: err})
 		}
+		// No ebuild anywhere satisfies one of the candidate's own dependencies:
+		// a defect of the candidate, not of this host.
+		if atom, found := unsatisfiableDependency(stdout.String()+"\n"+stderr.String(), cleanAtom); found {
+			return nil, fmt.Errorf("the pretend resolve of %s failed: %w", spec, newUnsatisfiableDependencyError(atom, scope.Siblings, err))
+		}
 		// A block is an answer, not a failure to ask: the host cannot build the
 		// bump until the named package is out of the way.
 		if blockers := blockersFrom(stdout.String()+"\n"+stderr.String(), cleanAtom); len(blockers) > 0 {
 			return blockers, nil
+		}
+		// So is a slot conflict with an installed package that pins the
+		// candidate's previous version: that package has to be bumped with it.
+		if pins := installedPinsFrom(stdout.String()+"\n"+stderr.String(), cleanAtom); len(pins) > 0 {
+			return pins, nil
 		}
 		// Masked by the overlay's cooldown alone is an answer too: the version
 		// exists and is fine, it is waiting for time. Only on a host that does not
@@ -625,7 +635,13 @@ func listedPackage(line string) (string, bool) {
 	if len(action) == 0 || !installActions[action[0]] {
 		return "", false
 	}
-	if strings.ContainsAny(strings.Join(action[1:], ""), "rR") {
+	// `r` beside a version change (`N`, `U`, `D`) is still an install: Portage
+	// prints `[ebuild  r  U ]` for a dependency pinned by sub-slot that only a
+	// newer version satisfies. Dropping it read libvirt-python 12.10.0, whose
+	// libvirt 12.10.0 came only from the run's siblings, as satisfied, and the
+	// bump was published with a dependency no published ebuild met.
+	flags := strings.Join(action[1:], "")
+	if strings.ContainsAny(flags, "rR") && !strings.ContainsAny(flags, "NUD") {
 		return "", false
 	}
 	fields := strings.Fields(rest)

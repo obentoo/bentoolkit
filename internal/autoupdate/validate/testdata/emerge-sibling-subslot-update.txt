@@ -1,0 +1,10 @@
+[ebuild  r  U ] app-emulation/libvirt-12.10.0 [12.9.0]
+[ebuild     U ] dev-python/libvirt-python-12.10.0 [12.9.0]
+[ebuild  rR   ] app-emulation/libvirt-glib-5.0.0-r1 
+[ebuild  rR   ] sys-cluster/minikube-1.38.1-r1 
+
+The following packages are causing rebuilds:
+
+  (app-emulation/libvirt-12.10.0:0/12.10.0::bentoolkit-staging-libvirt-12_10_0, ebuild scheduled for merge) causes rebuilds for:
+    (sys-cluster/minikube-1.38.1-r1:0/0::bentoo, ebuild scheduled for merge)
+    (app-emulation/libvirt-glib-5.0.0-r1:0/0::gentoo, ebuild scheduled for merge)
