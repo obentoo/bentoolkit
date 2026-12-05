@@ -536,6 +536,14 @@ someone has built it:
   not warn-only, because an unmasked bump is exactly what the cooldown exists to
   prevent. A record with `cooldown_days = 0` needs no entry and is promoted even
   under a malformed block.
+- **Only a published version keeps its entry.** When the apply stops after the
+  entry was written and before the ebuild is published — a vendor tarball left
+  "upload pending" or whose upload failed, a promotion that failed and was
+  rolled back — the entry is withdrawn (`cooldown: entry withdrawn, the version
+  was not published`), so the clock never starts before publication and the
+  mask never names a version the tree does not hold. The apply that publishes
+  the version later adds the entry with its own time. An entry whose ebuild a
+  failed rollback left in the tree is kept.
 - **One candidate per release line.** A line is the registry record (`line=`
   is its key, so `app-editors/zed@stable` and `@preview` are two lines). A new
   version of a line whose candidate is still masked **replaces** it instead of

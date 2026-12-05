@@ -1196,6 +1196,10 @@ func (a *Applier) Apply(ctx context.Context, pkg string) (result *ApplyResult, _
 	// correct while the candidate was written into the overlay first, and is wrong
 	// the moment the candidate lives in a staged tree, where the published path does
 	// not exist yet and the tree that does exist must be RETAINED, not removed.
+	//
+	// Registered first so it runs last: a cooldown entry for a version that was
+	// not published is withdrawn only after the rollback took the ebuild out.
+	defer func() { a.withdrawUnpublishedCooldown(result) }()
 	defer func() {
 		if result == nil || result.Error == nil || run.rollbackPublished == nil {
 			return
