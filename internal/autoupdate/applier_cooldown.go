@@ -173,6 +173,53 @@ func (a *Applier) cooldownMask(key, version, ebuildPath string, result *ApplyRes
 	return nil
 }
 
+// withdrawUnpublishedCooldown drops the entries cooldownMask added for an
+// apply that did not publish its version: a vendor tarball left "upload
+// pending", a failed upload, a promotion that failed and was rolled back. The
+// entry was written before publication so the version can never be visible
+// unmasked; once the apply ends without it, the entry would only start the
+// cooldown clock early and mask a version the tree does not hold. The apply
+// that later publishes the version adds the entry with its own time.
+//
+// An entry whose ebuild is still in the published overlay (a rollback that
+// could not remove it) is kept: there the mask is what protects the users.
+func (a *Applier) withdrawUnpublishedCooldown(result *ApplyResult) {
+	if result == nil || result.Success || len(result.CooldownAdded) == 0 {
+		return
+	}
+	a.cooldown.mu.Lock()
+	defer a.cooldown.mu.Unlock()
+	block, err := a.cooldownLocked()
+	if err != nil || block == nil {
+		return
+	}
+	var kept, withdrawn []cooldown.Entry
+	for _, e := range result.CooldownAdded {
+		if _, statErr := os.Stat(a.sweeper().ebuildPath(e.Package, e.Version)); !errors.Is(statErr, os.ErrNotExist) {
+			kept = append(kept, e)
+			continue
+		}
+		if block.Remove(e.Package, e.Version) {
+			withdrawn = append(withdrawn, e)
+		}
+	}
+	if len(withdrawn) == 0 {
+		return
+	}
+	if err := block.Save(a.overlayPath); err != nil {
+		a.cooldown.err = fmt.Errorf("an earlier cooldown save failed: %w", err)
+		a.logger().Warn("cooldown: the entry of an unpublished version could not be withdrawn; it stays in the block until the sweep",
+			"package", result.Package, "err", err)
+		return
+	}
+	result.CooldownAdded = kept
+	result.CooldownSuperseded = nil
+	for _, e := range withdrawn {
+		a.logger().Info("cooldown: entry withdrawn, the version was not published",
+			"package", e.Package, "version", e.Version, "line", e.Line)
+	}
+}
+
 // cooldownAutoExempt returns why the version needs no cooldown entry, or "".
 //
 //   - --urgent named the package or its record: a security fix must not wait.

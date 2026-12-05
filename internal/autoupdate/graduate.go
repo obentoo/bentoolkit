@@ -3,6 +3,7 @@ package autoupdate
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"os"
 	"strings"
@@ -12,7 +13,9 @@ import (
 	"github.com/obentoo/bentoolkit/internal/autoupdate/cooldown"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/ebuilds"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/registry"
+	"github.com/obentoo/bentoolkit/internal/autoupdate/validate"
 	"github.com/obentoo/bentoolkit/internal/common/ebuild"
+	"github.com/obentoo/bentoolkit/internal/common/i18n"
 	"github.com/obentoo/bentoolkit/internal/common/tui"
 )
 
@@ -96,16 +99,27 @@ func (c *Checker) graduationTarget(ctx context.Context, pkg string, cfg *registr
 // that the cooldown block does not mask: what a user installs today. Empty
 // when every version of the line is masked.
 func (a *Applier) liberatedVersion(key string) (string, error) {
-	category, name, ok := ebuilds.SplitPkgAtom(key)
-	if !ok {
-		return "", fmt.Errorf("%q is not a category/package atom", key)
-	}
 	line, err := ebuilds.LineVersions(a.logger(), a.overlayPath, key, a.configs[key].Series)
 	if err != nil {
 		return "", err
 	}
 	a.cooldown.mu.Lock()
 	block, berr := a.cooldownLocked()
+	best, err := newestUnmasked(block, key, line)
+	a.cooldown.mu.Unlock()
+	if berr != nil {
+		return "", berr
+	}
+	return best, err
+}
+
+// newestUnmasked returns the newest of line, a release line of key, that block
+// does not mask. A nil block masks nothing.
+func newestUnmasked(block *cooldown.Block, key string, line []string) (string, error) {
+	category, name, ok := ebuilds.SplitPkgAtom(key)
+	if !ok {
+		return "", fmt.Errorf("%q is not a category/package atom", key)
+	}
 	masked := map[string]bool{}
 	if block != nil {
 		for _, e := range block.Entries {
@@ -113,10 +127,6 @@ func (a *Applier) liberatedVersion(key string) (string, error) {
 				masked[e.Version] = true
 			}
 		}
-	}
-	a.cooldown.mu.Unlock()
-	if berr != nil {
-		return "", berr
 	}
 	best := ""
 	for _, v := range line {
@@ -130,63 +140,205 @@ func (a *Applier) liberatedVersion(key string) (string, error) {
 	return best, nil
 }
 
+// graduationBump is the bump a graduation makes for the candidate entry upd:
+// from current, the line's newest unmasked version, to the target the check
+// queued. Check and apply build it here alone, so the inputs a check records
+// beside the target's staged tree are the ones the apply digests again.
+func graduationBump(key, current string, upd PendingUpdate) PendingUpdate {
+	return PendingUpdate{
+		Package:        key,
+		CurrentVersion: current,
+		NewVersion:     upd.GraduateVersion,
+		CommitHash:     upd.GraduateCommit,
+		Status:         StatusPending,
+		DetectedAt:     upd.DetectedAt,
+	}
+}
+
+// graduationSkip returns why no graduation from current to upd's target is
+// attempted, or "" when one is. A target already in the overlay is an earlier
+// candidate, published and masked: restaging it would overwrite a proven
+// ebuild, and the candidate apply that follows retires it as superseded.
+func graduationSkip(overlayPath, key, current string, upd PendingUpdate) string {
+	switch {
+	case upd.GraduateVersion == "":
+		return "no graduation target was queued"
+	case current == "":
+		return "every version of the line is masked"
+	case ebuild.CompareVersions(upd.GraduateVersion, current) <= 0:
+		return fmt.Sprintf("the installable snapshot %s is already at or past the target %s", current, upd.GraduateVersion)
+	}
+	if cand, err := publishedCandidate(overlayPath, key, upd.GraduateVersion); err == nil {
+		if _, statErr := os.Stat(cand.ebuildPath); statErr == nil {
+			return fmt.Sprintf("the target %s is already in the overlay as an earlier candidate", upd.GraduateVersion)
+		}
+	}
+	return ""
+}
+
+// GraduationUpdates returns the graduation bump of every update that queues a
+// graduation target (PendingUpdate.GraduateVersion) still worth attempting,
+// in the order of updates. --check plans and proves each one beside its
+// candidate, so --apply can graduate it under the rule that publishes only
+// proven bumps. CurrentVersion is the line's newest unmasked version. A line
+// whose versions cannot be read, or an unreadable cooldown block, yields no
+// bump (logged); --apply then skips the graduation as unproven.
+func GraduationUpdates(logger *slog.Logger, overlayPath string, configs map[string]registry.PackageConfig, updates []PendingUpdate) []PendingUpdate {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	var out []PendingUpdate
+	var block *cooldown.Block
+	loaded := false
+	for _, upd := range updates {
+		if upd.GraduateVersion == "" {
+			continue
+		}
+		if !loaded {
+			var err error
+			block, err = cooldown.Load(overlayPath)
+			if err != nil {
+				logger.Warn("cooldown: graduation targets not planned: the cooldown block cannot be read", "err", err)
+				return nil
+			}
+			loaded = true
+		}
+		line, err := ebuilds.LineVersions(logger, overlayPath, upd.Package, configs[upd.Package].Series)
+		var current string
+		if err == nil {
+			current, err = newestUnmasked(block, upd.Package, line)
+		}
+		if err != nil {
+			logger.Warn("cooldown: graduation target not planned: the line's unmasked version cannot be read",
+				"package", upd.Package, "version", upd.GraduateVersion, "err", err)
+			continue
+		}
+		if why := graduationSkip(overlayPath, upd.Package, current, upd); why != "" {
+			logger.Debug("cooldown: graduation target not planned", "package", upd.Package, "version", upd.GraduateVersion, "reason", why)
+			continue
+		}
+		out = append(out, graduationBump(upd.Package, current, upd))
+	}
+	return out
+}
+
+// graduationView returns a view of the Applier that bumps key to the
+// graduation target of upd, from current, on its own throwaway pending list,
+// so the candidate's pending entry, its status and the registry pin are never
+// touched. It never sweeps the package directory: the candidate apply that
+// follows stages from the version it resolved before the graduation, and owns
+// the --clean sweep. done removes the list.
+func (a *Applier) graduationView(key, current string, upd PendingUpdate) (view *Applier, done func(), err error) {
+	dir, err := os.MkdirTemp("", "bentoo-graduate-")
+	if err != nil {
+		return nil, nil, fmt.Errorf("creating the pending list of %s's graduation: %w", key, err)
+	}
+	done = func() {
+		if err := os.RemoveAll(dir); err != nil {
+			a.logger().Warn("cooldown: graduation left its temporary pending list behind", "dir", dir, "err", err)
+		}
+	}
+	pl, err := NewPendingList(dir)
+	if err == nil {
+		err = pl.Add(graduationBump(key, current, upd))
+	}
+	if err != nil {
+		done()
+		return nil, nil, fmt.Errorf("queueing %s-%s: %w", key, upd.GraduateVersion, err)
+	}
+	v := *a
+	v.pending = pl
+	v.pendingDeleteFn = pl.Delete
+	v.setVersionsFn = func(string, map[string]string) error { return nil }
+	v.graduating = true
+	v.adoptedRoot = ""
+	v.clean = false
+	return &v, done, nil
+}
+
+// GraduationTargetNote marks the check row of a graduation target.
+const GraduationTargetNote = "graduation target of the cooldown: --apply moves the installable snapshot " +
+	"to this version, unmasked, on this check's proof"
+
+// ValidateGraduation proves the graduation target the check queued beside
+// pkg's candidate, as Validate proves the candidate: staged under its own
+// version, from the line's newest unmasked version, with the record --apply
+// reads before it graduates. It publishes nothing and never returns an error;
+// a target that is not worth attempting is reported SKIPPED with the reason.
+func (a *Applier) ValidateGraduation(ctx context.Context, pkg string, ceiling validate.Depth) validate.EbuildResult {
+	upd, found := a.pending.Get(pkg)
+	if !found {
+		return checkSkipped(pkg, "", fmt.Sprintf("%s is no longer in the pending list, so there was no graduation target to validate", pkg))
+	}
+	current, err := a.liberatedVersion(pkg)
+	if err != nil {
+		return checkSkipped(pkg, upd.GraduateVersion, fmt.Sprintf("the unmasked version of %s could not be read: %v", pkg, err))
+	}
+	if why := graduationSkip(a.overlayPath, pkg, current, *upd); why != "" {
+		return checkSkipped(pkg, upd.GraduateVersion, why+", so no graduation was validated")
+	}
+	view, done, err := a.graduationView(pkg, current, *upd)
+	if err != nil {
+		return checkSkipped(pkg, upd.GraduateVersion, err.Error())
+	}
+	defer done()
+	view.reporter = &relabelledReporter{inner: a.reporter, from: pkg,
+		id: pkg + "@graduation", label: fmt.Sprintf(i18n.T("%s (graduation to %s)"), pkg, upd.GraduateVersion)}
+	res := view.Validate(ctx, pkg, ceiling)
+	res.Notes = append(res.Notes, GraduationTargetNote)
+	requested, err := validate.ParseDepth(res.DepthRequested)
+	if err != nil {
+		requested = validate.DepthNone
+	}
+	a.logger().Info("cooldown: graduation target validated", "package", pkg, "from", current,
+		"version", upd.GraduateVersion, "state", proofState(res.Gates, requested))
+	return res
+}
+
 // applyGraduation bumps the line's newest unmasked version to the graduation
 // target the check queued (PendingUpdate.GraduateVersion), through the same
 // apply as any bump — staging, gates, promotion, md5-cache — but unmasked: the
 // target is already the cooldown's days old upstream.
 //
-// It runs on a view of the Applier with its own throwaway pending list, so the
-// candidate's pending entry, its status and the registry pin are never
-// touched: the candidate apply that follows owns those. Nothing is done when
-// the line has no unmasked version or is already at or past the target. The
-// returned result is nil when nothing was attempted.
+// It runs on a graduation view (graduationView). The apply publishes only a
+// proof the check that queued the target took: one recorded before upd's
+// DetectedAt is refused, as an older check's proof of the same version would
+// be about another day's line. Nothing is done when the line has no unmasked
+// version, is already at or past the target, or holds it already, or when no
+// such proof exists; the last is logged at DEBUG only. The returned result is
+// nil when nothing was attempted.
 func (a *Applier) applyGraduation(ctx context.Context, key string, upd PendingUpdate) *ApplyResult {
 	current, err := a.liberatedVersion(key)
 	if err != nil {
 		a.logger().Warn("cooldown: graduation skipped: the line's unmasked version cannot be read", "package", key, "err", err)
 		return nil
 	}
-	if current == "" || ebuild.CompareVersions(upd.GraduateVersion, current) <= 0 {
+	if why := graduationSkip(a.overlayPath, key, current, upd); why != "" {
+		a.logger().Debug("cooldown: graduation skipped", "package", key, "version", upd.GraduateVersion, "reason", why)
 		return nil
 	}
-	dir, err := os.MkdirTemp("", "bentoo-graduate-")
+	view, done, err := a.graduationView(key, current, upd)
 	if err != nil {
-		a.logger().Warn("cooldown: graduation skipped", "package", key, "err", fmt.Errorf("creating its pending list: %w", err))
+		a.logger().Warn("cooldown: graduation skipped", "package", key, "err", err)
 		return nil
 	}
-	defer func() {
-		if err := os.RemoveAll(dir); err != nil {
-			a.logger().Warn("cooldown: graduation left its temporary pending list behind", "dir", dir, "err", err)
-		}
-	}()
-	pl, err := NewPendingList(dir)
-	if err == nil {
-		err = pl.Add(PendingUpdate{
-			Package:        key,
-			CurrentVersion: current,
-			NewVersion:     upd.GraduateVersion,
-			CommitHash:     upd.GraduateCommit,
-			Status:         StatusPending,
-		})
-	}
-	if err != nil {
-		a.logger().Warn("cooldown: graduation skipped", "package", key, "err", fmt.Errorf("queueing %s: %w", upd.GraduateVersion, err))
-		return nil
-	}
-
-	view := *a
-	view.pending = pl
-	view.pendingDeleteFn = pl.Delete
-	view.setVersionsFn = func(string, map[string]string) error { return nil }
-	view.graduating = true
+	defer done()
+	view.proofNotBefore = upd.DetectedAt
 	view.reporter = tui.Noop()
 	// The error is also on res.Error, logged below; a failed graduation never
 	// fails the candidate, so it is not returned.
 	res, _ := view.Apply(ctx, key)
+	if res != nil && res.Unproven {
+		// Nothing was attempted: the check that queued the target did not
+		// prove it (refuseUnproven logged it at DEBUG). The candidate apply
+		// goes on.
+		return nil
+	}
 	if res != nil {
 		res.Graduation = true
 		if res.Success {
-			a.logger().Info("cooldown: graduated", "package", key, "from", current, "version", res.NewVersion)
+			a.logger().Info("cooldown: graduated", "package", key, "from", current, "version", res.NewVersion,
+				"validation", res.ValidationSource)
 		} else if res.Error != nil {
 			a.logger().Warn("cooldown: graduation failed; the installable snapshot stays where it was",
 				"package", key, "version", upd.GraduateVersion, "err", res.Error)
@@ -194,3 +346,44 @@ func (a *Applier) applyGraduation(ctx context.Context, key string, upd PendingUp
 	}
 	return res
 }
+
+// relabelledReporter forwards to inner, moving the task with id from to its
+// own id and label: a graduation target is validated under its candidate's
+// package name, and the live region keys a task by id.
+type relabelledReporter struct {
+	inner           tui.Reporter
+	from, id, label string
+}
+
+func (r *relabelledReporter) task(id string) string {
+	if id == r.from {
+		return r.id
+	}
+	return id
+}
+
+func (r *relabelledReporter) BatchStart(total int) { r.inner.BatchStart(total) }
+func (r *relabelledReporter) TaskStart(id, label string) {
+	if id == r.from {
+		id, label = r.id, r.label
+	}
+	r.inner.TaskStart(id, label)
+}
+func (r *relabelledReporter) TaskStage(id, stage string) { r.inner.TaskStage(r.task(id), stage) }
+func (r *relabelledReporter) TaskProgress(id string, frac float64) {
+	r.inner.TaskProgress(r.task(id), frac)
+}
+func (r *relabelledReporter) TaskLine(id string, stream tui.Stream, text string, eol bool) {
+	r.inner.TaskLine(r.task(id), stream, text, eol)
+}
+func (r *relabelledReporter) TaskDone(id string, ok bool, summary, capturedOutput string) {
+	r.inner.TaskDone(r.task(id), ok, summary, capturedOutput)
+}
+func (r *relabelledReporter) TaskDoneHint(id string, ok bool, summary, hint, capturedOutput string) {
+	tui.TaskDoneWithHint(r.inner, r.task(id), ok, summary, hint, capturedOutput)
+}
+func (r *relabelledReporter) TaskSkipped(id, summary, hint string) {
+	tui.TaskSkippedWithHint(r.inner, r.task(id), summary, hint)
+}
+func (r *relabelledReporter) Log(level, text string)   { r.inner.Log(level, text) }
+func (r *relabelledReporter) BatchDone(summary string) { r.inner.BatchDone(summary) }

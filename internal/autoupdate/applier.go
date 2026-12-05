@@ -372,6 +372,10 @@ type Applier struct {
 	// version is the line's newest UNMASKED one, and the promotion gets no
 	// cooldown entry.
 	graduating bool
+	// proofNotBefore, when set, refuses a retained proof recorded before it.
+	// The graduation view sets it to the time the check queued the target, so
+	// only that check's proof graduates (see applyGraduation).
+	proofNotBefore time.Time
 
 	// reenabled holds packages re-enabled in packages.toml after this Applier
 	// loaded it (--revive enables an orphan's entry, then applies it). Their
@@ -1196,6 +1200,10 @@ func (a *Applier) Apply(ctx context.Context, pkg string) (result *ApplyResult, _
 	// correct while the candidate was written into the overlay first, and is wrong
 	// the moment the candidate lives in a staged tree, where the published path does
 	// not exist yet and the tree that does exist must be RETAINED, not removed.
+	//
+	// Registered first so it runs last: a cooldown entry for a version that was
+	// not published is withdrawn only after the rollback took the ebuild out.
+	defer func() { a.withdrawUnpublishedCooldown(result) }()
 	defer func() {
 		if result == nil || result.Error == nil || run.rollbackPublished == nil {
 			return
@@ -1402,15 +1410,7 @@ func (r *applyRun) resolveCurrent() (*ApplyResult, error) {
 	// when the recorded version's ebuild was already gone. Re-resolution
 	// self-heals a stale current_version and lets a genuinely obsolete entry be
 	// pruned with a clear outcome instead of a hard failure.
-	currentVersion, err := r.a.resolveCurrentVersion(r.pkg)
-	if r.a.graduating {
-		// The line's newest version is the masked candidate; a graduation
-		// starts from what users install today.
-		currentVersion, err = r.a.liberatedVersion(r.pkg)
-		if err == nil && currentVersion == "" {
-			err = fmt.Errorf("%s: every version of the line is masked", r.pkg)
-		}
-	}
+	currentVersion, err := r.a.bumpBaseVersion(r.pkg)
 	if err != nil {
 		// A slot that matches nothing is a config error, not an obsolete entry:
 		// the package is present, its key is wrong. Pruning would delete the
@@ -1558,8 +1558,19 @@ var testsValidateUnproven bool
 // The reason states what this apply did — nothing is validated here — so it
 // never repeats a "the gates run in this run" no gate honours.
 func (r *applyRun) refuseUnproven() *ApplyResult {
-	next := fmt.Sprintf("bentoo overlay autoupdate --check --llm %s", r.pkg)
 	r.result.Unproven = true
+	if r.a.graduating {
+		// A graduation target the check that queued it did not prove (a
+		// check without --llm, a failed gate, an older check's proof). Its
+		// pending entry is applyGraduation's throwaway one: "kept in pending"
+		// would be false, and naming the target at INFO on every run reads as
+		// a stale candidate re-proposed for ever.
+		r.result.UnprovenReason = r.reuseWhy
+		r.a.logger().Debug("cooldown: graduation target not proven; the installable snapshot stays",
+			"package", r.pkg, "version", r.newVersion, "reason", r.reuseWhy)
+		return r.result
+	}
+	next := fmt.Sprintf("bentoo overlay autoupdate --check --llm %s", r.pkg)
 	r.result.UnprovenReason = fmt.Sprintf("%s; not published and kept in pending: run `%s` to prove it, then apply again",
 		r.reuseWhy, next)
 	r.a.logger().Info("apply: not published, no valid proof; kept in pending",
@@ -2326,6 +2337,22 @@ func applySummary(result *ApplyResult) string {
 		return note
 	}
 	return summary + " (" + note + ")"
+}
+
+// bumpBaseVersion is the version a bump of pkg starts from: the overlay's
+// current version, or, on a graduation view, the line's newest unmasked one.
+// The line's newest version is then the masked candidate, and a graduation
+// starts from what users install today. Apply and Validate both read it, so
+// a check proves the bump an apply would make.
+func (a *Applier) bumpBaseVersion(pkg string) (string, error) {
+	if !a.graduating {
+		return a.resolveCurrentVersion(pkg)
+	}
+	current, err := a.liberatedVersion(pkg)
+	if err == nil && current == "" {
+		err = fmt.Errorf("%s: every version of the line is masked", pkg)
+	}
+	return current, err
 }
 
 // resolveCurrentVersion returns the highest-version, non-live ebuild version

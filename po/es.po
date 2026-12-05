@@ -4263,6 +4263,10 @@ msgstr "al día (%s)"
 msgid "%s named for %s, and the ebuild builds ${FILESDIR} paths from a version variable — the %s ebuild will look for %s; copy or rename before src_prepare"
 msgstr "%s nombrado para %s, y el ebuild genera las rutas de ${FILESDIR} a partir de una variable de versión: el ebuild %s buscará %s; cópielo o cambie su nombre antes de src_prepare"
 
+#: internal/autoupdate/graduate.go
+msgid "%s (graduation to %s)"
+msgstr "%s (graduación a %s)"
+
 #: internal/autoupdate/sweep.go
 msgid "quarantined an unverifiable distfile before manifesting %s: %s (in %s)"
 msgstr "se ha puesto en cuarentena un archivo distfile no verificable antes de generar el manifiesto de %s: %s (en %s)"

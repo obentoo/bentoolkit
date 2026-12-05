@@ -49,6 +49,32 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   `MissingRemoteId` and `UnknownUseFlags: 'aws', 'local-inference'` for
   dev-util/goose-1.62.0, whose `metadata.xml` declares both. The staged tree
   now carries it (a link stays a link), and those findings are gone.
+- **A bump that was not published no longer starts its cooldown.** `--apply`
+  writes the cooldown entry before it publishes the ebuild, and kept it when
+  the apply then stopped: a vendor tarball left "upload pending" (no
+  `upload_command`), a failed upload or a rolled-back promotion. The mask
+  named a version the tree did not hold, and its clock ran from that run
+  rather than from publication (app-crypt/age-1.4.0 and dev-util/shfmt-3.15.0
+  on 2026-12-05). Such an entry is now withdrawn when the apply ends without
+  the version; the `--apply` that publishes it adds the entry with its own
+  time.
+- **The installable snapshot of a commit-tracked line moves again.** For a
+  `track = "commit"` line under the cooldown (mesa, obscura, the vulkan
+  snapshots), `--check` queues a graduation target beside the candidate, but
+  since `--apply` publishes only proven bumps and no check proved that
+  version, the unmasked snapshot never moved. `--check --llm` now plans,
+  stages and validates the graduation target right after its candidate, with
+  its own row and verdict in the report, and `--apply` graduates it on that
+  check's proof, logged at INFO. A proof older than the check that queued the
+  target is not used; such a graduation is skipped at DEBUG as before.
+- **An unproven snapshot graduation is no longer reported as a pending
+  bump.** For a `track = "commit"` line under the cooldown, `--apply` first
+  tries to graduate the installable snapshot to the commit the check queued
+  beside the candidate. No check proves that version, so every `--apply` logged
+  it as `apply: not published, no valid proof; kept in pending` next to the
+  candidate it had just published (mesa, obscura and the vulkan snapshots on
+  2026-12-05), although nothing was kept in pending. The skipped graduation is
+  now logged at DEBUG only, and the candidate is applied as before.
 - **A validation no longer tells you to release a version from the cooldown.**
   When a bump needed an overlay version still under the cooldown, the WAIT
   reason suggested `bentoo overlay cooldown confirm`, which publishes that
