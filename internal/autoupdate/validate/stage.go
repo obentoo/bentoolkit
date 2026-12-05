@@ -120,9 +120,8 @@ type StageRequest struct {
 
 // Stage builds a self-consistent single-package Portage repository holding one
 // candidate ebuild and returns its root, <StagingRoot>/<category>/<package>/
-// <version>: eclass/ and profiles/ copied from the overlay, metadata/layout.conf,
-// its own profiles/repo_name, <category>/<package>/<package>-<version>.ebuild,
-// and the package's files/ and metadata.xml.
+// <version>: the overlay's eclass/ and profiles/, metadata/layout.conf, its own
+// profiles/repo_name and the package's ebuild, files/ and metadata.xml.
 //
 //   - It refuses a StagingRoot inside the overlay: a staged candidate there is an
 //     unclaimed ebuild that `overlay autoupdate --clean` would delete.
