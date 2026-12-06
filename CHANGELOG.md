@@ -11,10 +11,16 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ### Changed
 
-- **Dependencies updated.** `chromedp/cdproto` v0.160.7 → v0.160.12 (linked
-  only into the `chromedp`-tagged build). No security fix is involved;
-  `chromedp/chromedp` stays at v0.24.0 until its next release clears the
-  seven-day wait.
+- **Dependencies updated.** `chromedp/chromedp` v0.24.0 → v0.24.4 and
+  `chromedp/cdproto` v0.160.7 → v0.160.12, both linked only into the
+  `chromedp`-tagged build. chromedp fixes a data race when attaching to an
+  existing tab, and a browser that fails to start no longer makes the next
+  action start a second one and panic. The terminal UI libraries move to
+  their latest releases: `bubbletea` v1.3.11, `bubbles` v1.0.1, `lipgloss`
+  v1.1.1 (no code change upstream, only the deprecation notice in favour of
+  the v2 `charm.land` modules) and `x/ansi` v0.12.0 (adds a new escape
+  sequence, nothing the TUI uses). The screens look the same. No security fix
+  is involved.
 
 ## [0.53.0] - 2026-12-05
 
