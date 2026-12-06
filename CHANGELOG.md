@@ -9,6 +9,13 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Changed
+
+- **Dependencies updated.** `chromedp/cdproto` v0.160.7 → v0.160.12 (linked
+  only into the `chromedp`-tagged build). No security fix is involved;
+  `chromedp/chromedp` stays at v0.24.0 until its next release clears the
+  seven-day wait.
+
 ## [0.53.0] - 2026-12-05
 
 ### Added
