@@ -491,7 +491,7 @@ from https to http is refused too, with or without a credential. Only loopback
 | `suffix_when` | Regex gating `suffix`: the suffix is appended only to a version matching it. Omit when the probed URL *is* the pre-release channel. |
 | `min_age_days` | Minimum age, in days, of the upstream release before it is offered as a bump. A younger candidate is kept back: the current version stays, `--check` reports the package as `held` with the line `held by min_age_days: <version> published <time>, eligible <time>`, and nothing is queued. Only the newest version is considered — the gate never steps down to an older release that would pass. Requires `published_path`; absent/`0` means no gate. |
 | `published_path` | JSON path, in the same response the version came from, to the candidate's publication time as an RFC 3339 string. `{version}` is replaced by the candidate and stays one member name even when the version holds dots, so npm's registry document reads `"time.{version}"`. A missing, non-string or unparseable time **holds** the candidate and the report says why. Requires `min_age_days` and `parser = "json"`. |
-| `cooldown_with` | Packages (bare `category/package`, sorted, never the record itself) masked and released **together** with this one by the [cooldown](#the-autoupdate-cooldown): a pair that cannot be installed apart, such as `sys-apps/ai-jail` and `sys-apps/ai-jail-bin`. Every target needs a record, and the relation is a clique — each member lists every other member — so the load and `--lint` fail naming both records of the first missing link. |
+| `cooldown_with` | Packages (bare `category/package`, sorted, never the record itself) masked and released **together** with this one by the [cooldown](#the-autoupdate-cooldown): a pair that cannot be installed apart, such as `sys-apps/ai-jail` and `sys-apps/ai-jail-bin`. `--apply` also **publishes** the group together or not at all: a bump whose partner has a pending candidate this run does not publish stays WAIT, naming that partner, and `--clean` keeps a version the partner's newest ebuild shares. Every target needs a record, and the relation is a clique — each member lists every other member — so the load and `--lint` fail naming both records of the first missing link. |
 | `cooldown_days` | The [cooldown](#the-autoupdate-cooldown)'s delay for this record's release line, overriding the block's `days=`: `0` takes the package out of the cooldown (its promotions land unmasked), `1` to `3650` sizes the wait. Written on each entry as `days=N`. Members of one `cooldown_with` group must share the same value, and `0` cannot be combined with `cooldown_with` (a group is released whole). Set it with `bentoo overlay cooldown set` and drop it with `unset` instead of editing the file (see the cooldown commands below). It replaced `cooldown_exempt`, which now fails the load naming its replacement. |
 | `cooldown_reason` | Why the record does not wait the block's days. Required with any `cooldown_days`, and refused without one — a shorter wait trades away the users' protection, so the registry records why. |
 | `comments` | The record's documentation, as its last field — see [The record model](#the-record-model). |
@@ -1056,6 +1056,16 @@ dependency this host lacks, and the build gates are declined (WAIT) naming it.
   version; the bump is not published. A partner such as
   `dev-python/libvirt-python`, which pins `app-emulation/libvirt:0/${PV}`, has
   to be published after, or with, the matching version of the package it pins.
+- **Coupled bumps are published together.** Members of one `cooldown_with`
+  group applied in the same run meet right before promotion: when any of them
+  ends without reaching it (unproven, waiting, failed, held), every other one
+  is held too and stays WAIT with `<partner> (coupled by cooldown_with and not
+  published in this run; …)`. A member whose partner has a pending candidate
+  that the run does not apply at all (a single `--apply <pkg>`) waits the same
+  way, so apply such a pair with `--apply all`. A held member that passed its
+  gates keeps its proof, so the next run publishes both once the partner is
+  proven. Members ordered into different waves by `requires` are not held
+  for each other, and the run logs a warning naming them.
 - **An installed package pinning the old version is named.** When the resolve
   ends in a slot conflict because an installed package pins the candidate's
   previous version, the bump stays WAIT with `bump <package> together with it

@@ -583,6 +583,10 @@ type Applier struct {
 	// instead of staging a fresh one. Set via WithAdoptedStagedTree.
 	adoptedRoot string
 
+	// coupled is the batch's coupled-publication state (applier_coupled.go);
+	// nil outside ApplyAll.
+	coupled *coupledRun
+
 	// cooldown is the run's cooldown block (see applier_cooldown.go), shared
 	// by every promotion of this Applier. Never nil after NewApplier.
 	cooldown *cooldownState
@@ -1137,6 +1141,9 @@ func (a *Applier) Apply(ctx context.Context, pkg string) (result *ApplyResult, _
 	result = &ApplyResult{
 		Package: pkg,
 	}
+	// Every return tells the run's coupled partners how this apply ended; a
+	// member that reached promotion already did.
+	defer func() { a.coupledRunFor().leave(pkg, result) }()
 	if a.spillSweep != nil {
 		a.spillSweep.Do(a.sweepChildRunSpills)
 	}
@@ -1331,6 +1338,9 @@ func (r *applyRun) preflight() (*ApplyResult, error) {
 	}
 	if done, err := r.awaitRequirements(); done != nil {
 		return done, err
+	}
+	if done := r.awaitCoupledOutsideRun(); done != nil {
+		return done, nil
 	}
 
 	// How deep this bump is validated, and on whose authority.
@@ -1713,6 +1723,12 @@ func (r *applyRun) promoteRetained(ctx context.Context, reuse stagedReuse) (*App
 	r.result.DepthReached = reuse.reached
 
 	r.stage("promote")
+	if held, err := r.holdForCoupled(ctx); err != nil || held {
+		if err != nil {
+			return r.fail(err)
+		}
+		return r.result, nil
+	}
 	if err := r.a.cooldownMask(r.pkg, r.newVersion, reuse.cand.ebuildPath, r.result); err != nil {
 		return r.fail(err)
 	}
@@ -1803,6 +1819,15 @@ func (r *applyRun) gateAndPromote(ctx context.Context) (*ApplyResult, error) {
 		return r.fail(err)
 	}
 	r.gatesPassed = true
+
+	// Every gate passed, so the staged record above keeps this proof for the
+	// next run even when a coupled partner holds the publication.
+	if held, err := r.holdForCoupled(ctx); err != nil || held {
+		if err != nil {
+			return r.fail(err)
+		}
+		return result, nil
+	}
 
 	// Masked before it is published; a failure refuses the promotion.
 	// See cooldownMask for why this is not warn-only like completeApply.
