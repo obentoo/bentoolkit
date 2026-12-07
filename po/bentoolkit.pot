@@ -351,7 +351,33 @@ msgstr ""
 #: cmd/bentoo/overlay_add.go
 msgid ""
 "Add files to the Git staging area in the overlay repository.\n"
-"If no paths are specified, adds all changes (equivalent to \"git add .\")."
+"If no paths are specified, adds all changes (equivalent to \"git add .\").\n"
+"After \"overlay autoupdate --apply\", use --autoupdate instead: a bare add also\n"
+"stages whatever any other session left modified in the checkout."
+msgstr ""
+
+#: cmd/bentoo/overlay_add.go
+msgid "Stage only the files autoupdate --apply recorded as written, and name every other change as left unstaged"
+msgstr ""
+
+#: cmd/bentoo/overlay_add_autoupdate.go
+msgid "Unstage them with 'git restore --staged <path>', then run again."
+msgstr ""
+
+#: cmd/bentoo/overlay_add_autoupdate.go
+msgid "Already staged, not written by autoupdate (nothing was staged):"
+msgstr ""
+
+#: cmd/bentoo/overlay_add_autoupdate.go
+msgid "Staged (written by autoupdate):"
+msgstr ""
+
+#: cmd/bentoo/overlay_add_autoupdate.go
+msgid "Not staged (kept in the autoupdate record):"
+msgstr ""
+
+#: cmd/bentoo/overlay_add_autoupdate.go
+msgid "Left unstaged (not written by autoupdate):"
 msgstr ""
 
 #: cmd/bentoo/overlay_analyze.go
@@ -964,6 +990,10 @@ msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Cache:   %s"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Record:  paths not recorded, 'overlay add --autoupdate' will not stage them: %s"
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go

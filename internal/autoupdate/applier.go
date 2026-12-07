@@ -197,6 +197,10 @@ type ApplyResult struct {
 	// package's metadata/md5-cache entries after the bump. Empty on success,
 	// and when the overlay keeps no md5-cache.
 	MetadataCacheWarning string
+	// RecordWarning says why the paths this bump wrote could not be recorded
+	// for `bentoo overlay add --autoupdate`, which will then not stage them.
+	// The bump itself is published either way. Empty when they were recorded.
+	RecordWarning string
 	// Remirrored is set when the bump is a re-mirror: ::gentoo's ebuild with
 	// our python3_15 change re-applied, in place of a mirror ::gentoo overtook.
 	Remirrored bool

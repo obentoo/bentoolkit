@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+
 	"github.com/obentoo/bentoolkit/internal/common/i18n"
 	"github.com/obentoo/bentoolkit/internal/common/logging"
 	"github.com/obentoo/bentoolkit/internal/overlay"
@@ -14,15 +16,26 @@ func newAddCmd() *cobra.Command {
 		Annotations: map[string]string{cancellableAnnotation: "true"},
 		Short:       i18n.N("Add files to the staging area"),
 		Long: i18n.N(`Add files to the Git staging area in the overlay repository.
-If no paths are specified, adds all changes (equivalent to "git add .").`),
+If no paths are specified, adds all changes (equivalent to "git add .").
+After "overlay autoupdate --apply", use --autoupdate instead: a bare add also
+stages whatever any other session left modified in the checkout.`),
 		RunE: runAdd,
 	}
+	cmd.Flags().Bool(addAutoupdateFlag, false, i18n.N("Stage only the files autoupdate --apply recorded as written, and name every other change as left unstaged"))
 	return cmd
 }
 
 func runAdd(cmd *cobra.Command, args []string) error {
 	log := logging.FromContext(commandContext(cmd))
 	ctx := commandContext(cmd)
+
+	autoupdateOnly, err := cmd.Flags().GetBool(addAutoupdateFlag)
+	if err != nil {
+		return failWith(1, fmt.Errorf("reading --%s: %w", addAutoupdateFlag, err))
+	}
+	if autoupdateOnly {
+		return runAddAutoupdate(cmd, args)
+	}
 
 	appCtx, err := loadAppContext(cmd)
 	if err != nil {

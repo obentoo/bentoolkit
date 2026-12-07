@@ -15,6 +15,7 @@ import (
 	"github.com/obentoo/bentoolkit/internal/common/output"
 	"github.com/obentoo/bentoolkit/internal/common/provider"
 	"github.com/obentoo/bentoolkit/internal/common/secrets"
+	"github.com/obentoo/bentoolkit/internal/common/written"
 	"github.com/obentoo/bentoolkit/internal/overlay"
 	"github.com/obentoo/bentoolkit/internal/realign"
 	"github.com/obentoo/bentoolkit/internal/snapshot"
@@ -164,6 +165,9 @@ type deps struct {
 	// compare reads the overlay checkout through, so a test can script a
 	// checkout behind its upstream without a repository or a network.
 	overlayGit func(overlayPath string) git.GitExecutor
+	// writtenGit builds the git the autoupdate record runs through: the
+	// snapshots around each Apply and the record directory lookup.
+	writtenGit func(overlayPath string) written.Git
 }
 
 // defaultDeps returns the production wiring: the values the replaced package
@@ -208,6 +212,7 @@ func defaultDeps() *deps {
 		confirmRepair:           confirmAction,
 		newApplier:              autoupdate.NewApplier,
 		overlayGit:              func(overlayPath string) git.GitExecutor { return git.NewGitRunner(overlayPath) },
+		writtenGit:              func(overlayPath string) written.Git { return git.NewGitRunner(overlayPath) },
 	}
 }
 

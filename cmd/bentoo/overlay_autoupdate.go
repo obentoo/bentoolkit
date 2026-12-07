@@ -1985,7 +1985,7 @@ func (ar *autoupdateRun) runApply(ctx context.Context, overlayPath, configDir, p
 	// (the plain backend prints a START line; the TUI shows the task), so the
 	// previous output.Info Printf is intentionally gone.
 
-	result, err := applier.Apply(applyCtx, pkg)
+	result, err := applyRecorded(applyCtx, applier, ar.recordGit(overlayPath), pkg)
 
 	// Stop the TUI and restore the terminal BEFORE the summary so the inline run
 	// history stays in scrollback and displayApplyResult prints to a clean line.
@@ -2110,7 +2110,7 @@ func (ar *autoupdateRun) runApplyAll(ctx context.Context, overlayPath, configDir
 
 	// The applier's TaskStart surfaces each package through the reporter, so the
 	// previous output.Info Printf per package is intentionally gone.
-	results, failures := applier.ApplyAll(applyCtx, updates, ar.opts.concurrency)
+	results, failures := applyAllRecorded(applyCtx, applier, ar.recordGit(overlayPath), updates, ar.opts.concurrency)
 
 	// Stop the TUI and restore the terminal BEFORE the summary so the inline run
 	// history stays in scrollback and displayApplyAllResults prints cleanly.
@@ -2262,6 +2262,9 @@ func (ar *autoupdateRun) displayApplySuccess(result *autoupdate.ApplyResult) {
 	}
 	if result.MetadataCacheWarning != "" {
 		output.Warning.Printf("    "+i18n.T("Cache:   %s")+"\n", result.MetadataCacheWarning)
+	}
+	if result.RecordWarning != "" {
+		output.Warning.Printf("    "+i18n.T("Record:  paths not recorded, 'overlay add --autoupdate' will not stage them: %s")+"\n", result.RecordWarning)
 	}
 	displayMirrorConversion(result)
 	output.Success.Println("\n" + i18n.T("✓ Update applied successfully"))
