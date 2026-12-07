@@ -200,6 +200,14 @@ func planSweepHolding(log *slog.Logger, overlayPath string, cfgs map[string]regi
 	// The directory is read exactly once, here.
 	live, nonLive := splitEbuildVersions(paths, category, pkgName)
 
+	// A version a coupled partner's newest ebuild pins stays with it: removing
+	// it leaves that partner uninstallable.
+	for v, holder := range partnerPinnedVersions(overlayPath, cfgs, category+"/"+pkgName, nonLive) {
+		if _, dup := heldBy[v]; !dup {
+			heldBy[v] = holder
+		}
+	}
+
 	// Rules 3 and 4: what survives, and who says so. Skipped entirely when no
 	// entry claims the directory — with nothing claiming anything, a populated
 	// Keep would be a claim the report cannot attribute to anyone.

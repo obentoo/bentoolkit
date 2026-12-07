@@ -9,6 +9,20 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Fixed
+
+- **`--apply` no longer publishes one half of a coupled pair.** Packages
+  grouped by `cooldown_with` in `packages.toml` (such as `media-libs/mesa`,
+  which pins `~dev-util/mesa_clc-${PV}`) are now published together or not at
+  all. A bump whose partner has a pending candidate that this run does not
+  publish (not proven, waiting, failed, held, or not applied at all) stays
+  WAIT in pending, and its line names the partner. Before, `mesa_clc` was
+  published three days in a row while `mesa` stayed WAIT, leaving a slot
+  conflict on `emerge -uDN`.
+- **`--clean` keeps a version a coupled partner pins.** The sweep no longer
+  removes a version that the newest ebuild of a `cooldown_with` partner
+  shares, so `mesa_clc-<v>` stays while `mesa-<v>` is still the newest mesa.
+
 ### Changed
 
 - **Dependencies updated.** `chromedp/chromedp` v0.24.0 → v0.24.4 and

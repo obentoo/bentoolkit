@@ -30,6 +30,9 @@ func (a *Applier) ApplyAll(ctx context.Context, updates []PendingUpdate, concurr
 	// regardless of which worker reaches it first.
 	release := a.StageRunSiblings(updates)
 	defer release()
+	// Read by every Apply of the batch; reset only after the last returned.
+	a.coupled = newCoupledRun(updates)
+	defer func() { a.coupled = nil }()
 
 	pins := func(pkg, atom string) string {
 		pin, ok := a.RequirePin(pkg, atom)
@@ -60,10 +63,20 @@ func (a *Applier) applyWave(ctx context.Context, updates []PendingUpdate, wave [
 		jobs = len(wave)
 	}
 
+	// Coupled members meet at a barrier before promotion, so each group is one
+	// job whose members run at once (applyJob): a pool smaller than the group
+	// would otherwise leave an arrived member waiting for one never started.
+	groups := a.coupledGroups(updates, wave)
+	a.coupled.beginWave(groupKeys(updates, groups))
+	pool := waveJobs(wave, groups)
+	if jobs > len(pool) {
+		jobs = len(pool)
+	}
+
 	var failures int64
-	queue := make(chan int, len(wave))
-	for _, i := range wave {
-		queue <- i
+	queue := make(chan []int, len(pool))
+	for _, job := range pool {
+		queue <- job
 	}
 	close(queue)
 
@@ -72,12 +85,30 @@ func (a *Applier) applyWave(ctx context.Context, updates []PendingUpdate, wave [
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for i := range queue {
-				result, err := a.Apply(ctx, updates[i].Package)
-				results[i] = result
-				if err != nil {
-					atomic.AddInt64(&failures, 1)
-				}
+			for job := range queue {
+				atomic.AddInt64(&failures, int64(a.applyJob(ctx, updates, job, results)))
+			}
+		}()
+	}
+	wg.Wait()
+	return int(failures)
+}
+
+// applyJob applies the entries of updates named by job, all at once when there
+// are several, writing each result at its index, and returns how many failed.
+// The extra goroutines are bounded by the group's size; the expensive stages
+// stay bounded by the slots inside Apply.
+func (a *Applier) applyJob(ctx context.Context, updates []PendingUpdate, job []int, results []*ApplyResult) int {
+	var failures int64
+	var wg sync.WaitGroup
+	for _, i := range job {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			result, err := a.Apply(ctx, updates[i].Package)
+			results[i] = result
+			if err != nil {
+				atomic.AddInt64(&failures, 1)
 			}
 		}()
 	}
