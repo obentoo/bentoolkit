@@ -9,6 +9,15 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Changed
+
+- **Dependencies updated.** `chromedp/chromedp` v0.24.4 → v0.24.6 and
+  `chromedp/cdproto` v0.160.12 → v0.161.3 (both linked only into the
+  `chromedp`-tagged build). chromedp v0.24.5 makes `Events`, `BrowserEvents`
+  and `Console` return the context's error when their context ends, as their
+  docs promise; cdproto moves to the Chrome 161 protocol definitions. No
+  security fix is involved.
+
 ## [0.54.0] - 2026-12-07
 
 ### Added
