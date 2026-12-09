@@ -187,11 +187,13 @@ func TestCheckInterruptFlushPrintsEveryRowOnce(t *testing.T) {
 			auOpts := testAutoupdateOptions()
 			pkgs, overlay, configDir, checked := s092CheckFixture(t, auOpts, 4)
 			toolDir := strings.SplitN(os.Getenv("PATH"), ":", 2)[0]
-			// The third manifest blocks until the run is interrupted.
-			writeStub(t, toolDir, "pkgdev", `n=$(cat "$0.count" 2>/dev/null || echo 0)
-n=$((n + 1))
-echo "$n" >"$0.count"
-if [ "$n" -eq 3 ]; then exec sleep 30; fi
+			// The check validates its packages concurrently, so "the third
+			// call" names no package: exactly one manifest — whichever wins
+			// the atomic mkdir — blocks until the run is interrupted, and the
+			// others fail at once. Each call appends one line, so the count is
+			// read only after the run, when no call can still be writing.
+			writeStub(t, toolDir, "pkgdev", `echo call >>"$0.calls"
+if mkdir "$0.blocker" 2>/dev/null; then exec sleep 30; fi
 exit 1
 `)
 			start := time.Now()
@@ -199,9 +201,14 @@ exit 1
 			if took := time.Since(start); took > 25*time.Second {
 				t.Fatalf("the interrupt did not stop the blocked build: the run took %s", took)
 			}
-			// The blocker was reached, and nothing ran after the interrupt.
-			if calls, _ := os.ReadFile(filepath.Join(toolDir, "pkgdev.count")); strings.TrimSpace(string(calls)) != "3" {
-				t.Fatalf("pkgdev ran %q times, want 3: the third blocks until the interrupt, and no fourth may start", strings.TrimSpace(string(calls)))
+			// The blocker was reached, and no manifest ran twice: one call per
+			// package at most, so nothing was retried after the interrupt.
+			if _, err := os.Stat(filepath.Join(toolDir, "pkgdev.blocker")); err != nil {
+				t.Fatalf("no manifest reached the blocker: %v", err)
+			}
+			calls, _ := os.ReadFile(filepath.Join(toolDir, "pkgdev.calls"))
+			if n := strings.Count(string(calls), "call"); n < 3 || n > len(pkgs) {
+				t.Fatalf("pkgdev ran %d times, want between 3 and %d: one blocker, at least the two rows drawn before the interrupt, and one call per package at most", n, len(pkgs))
 			}
 			screen := s092Screen(out)
 			shown := strings.Join(screen, "\n")

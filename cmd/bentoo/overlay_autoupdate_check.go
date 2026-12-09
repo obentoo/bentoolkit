@@ -557,7 +557,9 @@ func (ar *autoupdateRun) runPendingValidation(ctx context.Context, overlayPath, 
 	releaseSiblings := applier.StageRunSiblings(updates)
 	defer releaseSiblings()
 
-	finished := runValidationCheckLive(plan, func(entry validationPlanEntry) validate.EbuildResult {
+	// --concurrency packages at once, as --apply all runs them; the Applier's
+	// own slots keep downloads, builds and LLM agents to their bounds.
+	finished := runValidationCheckLive(plan, ar.opts.concurrency, func(entry validationPlanEntry) validate.EbuildResult {
 		// The ceiling one confirmation covered. It travels per entry so a
 		// reviewer's raise is held against what the operator approved rather than
 		// against this bump's own depth. A depth the plan could not spell
@@ -594,14 +596,16 @@ func (ar *autoupdateRun) runPendingValidation(ctx context.Context, overlayPath, 
 //
 // It publishes nothing, on every path — see deps.setVersionsForCheck.
 func runValidationCheck(plan validationPlan, run func(validationPlanEntry) validate.EbuildResult) report.Run {
-	return runValidationCheckLive(plan, run, nil)
+	return runValidationCheckLive(plan, 1, run, nil)
 }
 
-// runValidationCheckLive is runValidationCheck under a live region: release
-// takes the region down once every entry has run, and only then are the
-// depth-escalation warnings printed, so no line is written over the frame. A
-// nil release prints them as they happen.
-func runValidationCheckLive(plan validationPlan, run func(validationPlanEntry) validate.EbuildResult, release func()) report.Run {
+// runValidationCheckLive is runValidationCheck under a live region, on up to
+// workers packages at once (runValidationPool): release takes the region down
+// once every entry has run, and only then are the depth-escalation warnings
+// printed, in plan order, so no line is written over the frame and concurrent
+// entries cannot interleave them. A nil release prints them once every entry
+// has run.
+func runValidationCheckLive(plan validationPlan, workers int, run func(validationPlanEntry) validate.EbuildResult, release func()) report.Run {
 	if !plan.Printed {
 		printValidationPrice(plan)
 		fmt.Println()
@@ -611,27 +615,19 @@ func runValidationCheckLive(plan validationPlan, run func(validationPlanEntry) v
 	// runner so a reviewer's raise is measured against what the operator
 	// approved rather than against the entry's own depth.
 	confirmed := plan.deepest()
-
-	// results[i] answers plan.Entries[i]. buildReport's contract is positional,
-	// and appending exactly once per entry in plan order is what honours it.
-	results := make([]validate.EbuildResult, 0, len(plan.Entries))
-	var held []func()
-	for _, entry := range plan.Entries {
+	entries := make([]validationPlanEntry, len(plan.Entries))
+	for i, entry := range plan.Entries {
 		entry.ConfirmedDepth = confirmed.String()
-
-		result := run(entry)
-		if release == nil {
-			reportDepthEscalation(entry, result, confirmed)
-		} else {
-			held = append(held, func() { reportDepthEscalation(entry, result, confirmed) })
-		}
-		results = append(results, result)
+		entries[i] = entry
 	}
+
+	// results[i] answers plan.Entries[i]: buildReport's contract is positional.
+	results := runValidationPool(entries, workers, run)
 	if release != nil {
 		release()
-		for _, print := range held {
-			print()
-		}
+	}
+	for i, entry := range entries {
+		reportDepthEscalation(entry, results[i], confirmed)
 	}
 
 	return buildReport(plan, results)

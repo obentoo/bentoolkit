@@ -1906,17 +1906,10 @@ func (r *applyRun) gateFailed(gate string) {
 	}
 }
 
-// runBuildGatesInSlot runs the build gates holding a build slot, but only at a
-// depth that starts a build: below it runBuildGates returns at once, and taking
-// a slot there would make cheap bumps queue behind real builds.
+// runBuildGatesInSlot runs this apply's build gates under the Applier's build
+// slot (runBuildGatesInBuildSlot).
 func (r *applyRun) runBuildGatesInSlot(ctx context.Context) ([]validate.GateResult, error) {
-	run := func() ([]validate.GateResult, error) {
-		return r.a.runBuildGates(ctx, r.cand, r.pkg, r.newVersion, r.depth.Depth, r.result)
-	}
-	if !r.cand.staged || !RequiresBuildSlot(r.depth.Depth) {
-		return run()
-	}
-	return withSlot(ctx, r.a.slots.build, run)
+	return r.a.runBuildGatesInBuildSlot(ctx, r.cand, r.pkg, r.newVersion, r.depth.Depth, r.result)
 }
 
 // promotionRefusal returns the first reason the candidate may not be

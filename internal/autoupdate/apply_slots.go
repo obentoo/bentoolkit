@@ -1,13 +1,20 @@
 package autoupdate
 
-import "context"
+import (
+	"context"
 
-// DefaultApplyBuildConcurrency bounds how many applies of one batch run their
-// build gates at once. The rest of each apply — fetch, `pkgdev manifest`,
-// staging — keeps the full --concurrency pool; only the build is narrowed,
-// because concurrent builds contend for CPU and for space under PORTAGE_TMPDIR
-// (60 MB measured for one gst configure).
-const DefaultApplyBuildConcurrency = 2
+	"github.com/obentoo/bentoolkit/internal/autoupdate/validate"
+)
+
+// DefaultApplyBuildConcurrency bounds how many packages of one batch — an
+// `--apply all` or a `--check --llm` validation — run their build gates at
+// once. The rest of each package — fetch, `pkgdev manifest`, staging, the
+// static gates — keeps the full --concurrency pool; only the build is
+// narrowed, because concurrent builds contend for CPU and for space under
+// PORTAGE_TMPDIR (60 MB measured for one gst configure). One, by the
+// maintainer's decision of 2026-12-09: a build owns the machine, while the
+// downloads around it overlap. autoupdate.build.concurrency raises it.
+const DefaultApplyBuildConcurrency = 1
 
 // DefaultApplyLLMConcurrency bounds how many LLM agents (manifest fixer, build
 // fixer, bump reviewer) one Applier runs at once. Each agent is a long-lived
@@ -69,4 +76,19 @@ func withSlot[T any](ctx context.Context, slots chan struct{}, fn func() (T, err
 		defer func() { <-slots }()
 	}
 	return fn()
+}
+
+// runBuildGatesInBuildSlot runs the build gates holding a build slot, but only
+// at a depth that starts a build: below it runBuildGates returns at once, and
+// taking a slot there would make cheap bumps queue behind real builds. Apply and
+// Validate both come through here, so a parallel check builds under the same
+// bound as a parallel apply.
+func (a *Applier) runBuildGatesInBuildSlot(ctx context.Context, cand candidatePaths, pkg, version string, depth validate.Depth, result *ApplyResult) ([]validate.GateResult, error) {
+	run := func() ([]validate.GateResult, error) {
+		return a.runBuildGates(ctx, cand, pkg, version, depth, result)
+	}
+	if !cand.staged || !RequiresBuildSlot(depth) {
+		return run()
+	}
+	return withSlot(ctx, a.slots.build, run)
 }

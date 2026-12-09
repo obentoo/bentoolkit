@@ -11,6 +11,20 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ### Changed
 
+- **`--check --llm` validates packages in parallel.** The validation ran one
+  package at a time, so each package's download waited for the previous
+  package's whole build: on the 2026-12-09 run, 45 manifests whose downloads
+  lasted seconds each took 25 minutes in a strict line. It now runs
+  `--concurrency` packages at once, as `--apply all` does; downloads stay
+  bounded by `autoupdate.manifest.concurrency` and a graduation target still
+  runs right after its candidate. Results and depth-escalation warnings keep
+  plan order.
+- **One build at a time by default.** `--check --llm` and `--apply all` now run
+  the build gates of one package at a time (was two), and the check holds the
+  same build slot the apply already held — without it the parallel check would
+  start one build per worker. The new `autoupdate.build.concurrency` key raises
+  the bound.
+
 - **Dependencies updated.** `chromedp/chromedp` v0.24.4 → v0.24.6 and
   `chromedp/cdproto` v0.160.12 → v0.161.3 (both linked only into the
   `chromedp`-tagged build). chromedp v0.24.5 makes `Events`, `BrowserEvents`

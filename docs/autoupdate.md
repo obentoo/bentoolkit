@@ -1284,6 +1284,13 @@ run that holds `build-session.bentoo-lock` in the autoupdate state directory.
 
 #### How many manifest runs download at once, and when one is stopped
 
+`--apply all` and the validation of `--check --llm` both run `--concurrency`
+packages at once (default 10). Inside that pool each expensive stage has its
+own bound: downloads (below), builds (`autoupdate.build.concurrency`, default
+1: a build owns the machine) and LLM agents (2). So the next package's
+distfiles download while the current one builds, instead of waiting for it.
+A graduation target still runs right after its own candidate.
+
 The manifest step downloads the bump's distfiles before it digests them.
 However many packages `--concurrency` runs at once, only
 `autoupdate.manifest.concurrency` of them (default 4; `--manifest-concurrency`
