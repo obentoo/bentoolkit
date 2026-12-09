@@ -49,6 +49,8 @@ func checkRowOutcome(result *CheckResult, err error) (bool, string) {
 		return false, result.Error.Error()
 	case result.Skipped != "":
 		return true, fmt.Sprintf(i18n.T("skipped: %s"), result.Skipped)
+	case result.HasUpdate && result.Hold:
+		return true, fmt.Sprintf(i18n.T("on hold: %s → %s"), result.CurrentVersion, result.UpstreamVersion)
 	case result.HasUpdate:
 		return true, fmt.Sprintf("%s → %s", result.CurrentVersion, result.UpstreamVersion)
 	case result.NotComparable:

@@ -240,8 +240,8 @@ func TestRemirror_NotQueued(t *testing.T) {
 		w.write(t, w.gentoo, gdbPkg, "18.1-r3", remirrorGentoo("0", "y"))
 		held := registry.PackageConfig{Hold: true}
 		res, pending := w.check(t, gdbPkg, held)
-		if res.Skipped == "" || res.Remirror {
-			t.Errorf("check = %+v, want the held record skipped", res)
+		if res.Skipped != "" || !res.Hold || res.Remirror {
+			t.Errorf("check = %+v, want the held record checked report-only, no re-mirror", res)
 		}
 		if _, ok := pending.Get(gdbPkg); ok {
 			t.Error("a held record was queued")

@@ -723,8 +723,8 @@ msgid ""
 "  bentoo overlay autoupdate --apply all          Apply all pending updates\n"
 "  bentoo overlay autoupdate --apply net-misc/foo --compile  Apply and compile test\n"
 "  bentoo overlay autoupdate --apply net-misc/foo --clean    Apply and remove the old ebuild\n"
-"  bentoo overlay autoupdate --revive-list         List orphaned packages with a newer upstream\n"
-"  bentoo overlay autoupdate --check --revivable   Check active packages AND report revivable orphans\n"
+"  bentoo overlay autoupdate --revive-list         List orphaned and retired packages with a newer upstream\n"
+"  bentoo overlay autoupdate --check --revivable   Check active packages AND report revivable removals\n"
 "  bentoo overlay autoupdate --revive net-misc/foo Revive an orphan: seed from ::gentoo and bump\n"
 "  bentoo overlay autoupdate --revive all          Revive every revivable orphan\n"
 "  bentoo overlay autoupdate --repair net-misc/foo Repair a failed bump in its staged tree with claude\n"
@@ -776,8 +776,8 @@ msgstr ""
 "  bentoo overlay autoupdate --apply all          Применить все ожидающие обновления\n"
 "  bentoo overlay autoupdate --apply net-misc/foo --compile  Применить обновление и выполнить сборку для проверки\n"
 "  bentoo overlay autoupdate --apply net-misc/foo --clean    Применить обновление и удалить старый ebuild\n"
-"  bentoo overlay autoupdate --revive-list         Вывести список «бесхозных» пакетов с более новой версией в основном репозитории\n"
-"  bentoo overlay autoupdate --check --revivable   Проверка активных пакетов И вывод отчёта об осиротевших пакетах, которые можно восстановить\n"
+"  bentoo overlay autoupdate --revive-list         Вывести список «бесхозных» и выведенных из обращения пакетов с более новой версией в основном репозитории\n"
+"  bentoo overlay autoupdate --check --revivable   Проверка активных пакетов И вывод отчёта об удалённых пакетах, которые можно восстановить\n"
 "  bentoo overlay autoupdate --revive net-misc/foo Восстановить \"сироту\": взять исходные данные из ::gentoo и выполнить bump\n"
 "  bentoo overlay autoupdate --revive all          Восстановить все восстановимые «сиротские» пакеты\n"
 "  bentoo overlay autoupdate --repair net-misc/foo Исправить неудачное обновление в промежуточном дереве с помощью claude\n"
@@ -848,8 +848,8 @@ msgid "Restrict --check to packages of this type: \"bin\" or \"source\""
 msgstr "Ограничить действие --check пакетами следующего типа: \"bin\" или \"source\""
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "List disabled (orphaned) packages whose upstream is newer than ::gentoo"
-msgstr "Вывести список отключённых (сиротских) пакетов, чей апстрим новее, чем ::gentoo"
+msgid "List disabled packages absent from the overlay — orphans and retirements, never held ones — whose upstream is newer than ::gentoo"
+msgstr "Вывести отключённые пакеты, которых нет в overlay, — бесхозные и выведенные из обращения, но не удерживаемые, — у которых upstream новее, чем в ::gentoo"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "With --apply or --revive: promote these packages (cat/pkg or record key, comma-separated or repeated) without a cooldown entry, for a security fix that must not wait. Each skip is logged and listed in the Cooldown summary"
@@ -860,16 +860,16 @@ msgid "With --apply or --revive: switch the overlay's cooldown ON before anythin
 msgstr "С помощью --apply или --revive: ВКЛЮЧИТЕ период ожидания оверлея перед повышением любой версии, чтобы каждая повышенная версия была замаскирована на указанное количество дней (только --cooldown = 7, диапазон 1–3650), а предыдущая версия оставалась доступной для установки. Он записывает управляемый блок bentoo-cooldown в файл profiles/package.mask оверлея — PUBLISHED, так что маскирование распространяется на каждый хост, который синхронизирует оверлей, — и оно является постоянным: при последующих запусках маскирование применяется без указания флага. В оверлее, уже находящемся в режиме охлаждения, переписывается только days="
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "Revive an orphaned package by seeding from ::gentoo and bumping it, or \"all\" for every revivable orphan"
-msgstr "Восстановить «сиротский» пакет, взяв его из ::gentoo и обновив версию, или «all» для всех подлежащих восстановлению «сиротских» пакетов."
+msgid "Revive a removed package by seeding from ::gentoo and bumping it, or \"all\" for every revivable orphan (a retirement is revived only by name)"
+msgstr "Восстановить удалённый пакет, взяв за основу ::gentoo и обновив его, или \"all\" для всех восстанавливаемых бесхозных пакетов (выведенный из обращения пакет восстанавливается только по имени)"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Repair a failed bump interactively: show the repair bundle a failed apply left beside its kept staged tree, start a claude session there on confirmation, asking before every command, then re-validate the staged tree and promote it as --apply would. Several packages, comma-separated, share one session and are re-validated one after the other. Needs a terminal on stdin and stdout and the claude executable on PATH"
 msgstr "Интерактивное исправление неудачного обновления: отображение пакета исправления, оставшегося после неудачного применения, рядом с сохранённым деревом в промежуточном состоянии; запуск сеанса claude в этом месте после подтверждения с запросом перед каждой командой; затем повторная проверка дерева в промежуточном состоянии и его продвижение, как это было бы сделано с помощью --apply. Несколько пакетов через запятую обрабатываются в одном сеансе и проверяются повторно один за другим. Требуется терминал на stdin и stdout, а также исполняемый файл claude в PATH"
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "With --check, also report revivable orphans (disabled+absent, upstream newer than ::gentoo) in the same pass"
-msgstr "С помощью --check также сообщайте о восстановимых осиротевших пакетах (отключённых + отсутствующих, с версией в основном репозитории новее, чем в ::gentoo) в том же проходе"
+msgid "With --check, also report revivable orphans and retirements (disabled+absent, upstream newer than ::gentoo) in the same pass"
+msgstr "С --check также сообщать о восстанавливаемых бесхозных и выведенных из обращения пакетах (отключён+отсутствует, upstream новее, чем в ::gentoo) за тот же проход"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "DEPRECATED, use --ui=plain instead. It is still honoured and its behaviour has not changed: it disables the live TUI and streams plain output, it is exactly --ui=plain, and it OUTRANKS both --ui and BENTOO_UI — so --no-tui --ui=fullscreen renders plain, because an opt-out a flag could override would not be an opt-out. The two environment variables it has always answered to, NO_COLOR and BENTOO_NO_TUI, are unchanged and mean the same thing as passing it"
@@ -1238,12 +1238,38 @@ msgid "%s-%s.ebuild — kept by rule (live ebuild, or the last release standing)
 msgstr "%s-%s.ebuild — сохранён по правилу (live-ebuild или последняя оставшаяся версия)"
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "Nothing to revive — no orphaned package has an upstream newer than ::gentoo"
-msgstr "Восстанавливать нечего — ни один из бесхозных пакетов не имеет апстрима новее, чем ::gentoo"
+msgid "Nothing to revive — no orphaned or retired package has an upstream newer than ::gentoo"
+msgstr "Нечего восстанавливать — ни у одного бесхозного или выведенного из обращения пакета нет upstream новее, чем в ::gentoo"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Revivable Orphans"
 msgstr "Осиротевшие пакеты, которые можно восстановить"
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Found %d revivable orphan(s)"
+msgid_plural "Found %d revivable orphan(s)"
+msgstr[0] "Найдены %d восстанавливаемый \"сирота\""
+msgstr[1] "Найдены %d восстановимых осиротевших пакета"
+msgstr[2] "Найдено %d восстанавливаемых \"сирот\""
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Use 'bentoo overlay autoupdate --revive <package>' to revive one, or '--revive all' for every candidate"
+msgstr "Используйте команду 'bentoo overlay autoupdate --revive <package>', чтобы восстановить один пакет, или '--revive all' для всех кандидатов"
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Retired, Upstream Ahead of ::gentoo"
+msgstr "Выведены из обращения, upstream опережает ::gentoo"
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Found %d retired package(s) whose upstream is ahead of ::gentoo"
+msgid_plural "Found %d retired package(s) whose upstream is ahead of ::gentoo"
+msgstr[0] "Найден %d выведенный из обращения пакет, upstream которого опережает ::gentoo"
+msgstr[1] "Найдено %d выведенных из обращения пакета, upstream которых опережает ::gentoo"
+msgstr[2] "Найдено %d выведенных из обращения пакетов, upstream которых опережает ::gentoo"
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "A retirement is a recorded decision: '--revive all' leaves it, 'bentoo overlay autoupdate --revive <package>' reverses it"
+msgstr "Вывод из обращения — записанное решение: '--revive all' его не трогает, 'bentoo overlay autoupdate --revive <package>' отменяет его"
 
 #: cmd/bentoo/overlay_autoupdate.go internal/common/report/autoupdate_check.go
 #: internal/common/report/compare_run.go internal/common/report/manifest_run.go
@@ -1259,15 +1285,23 @@ msgid "UPSTREAM"
 msgstr "UPSTREAM"
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "Found %d revivable orphan(s)"
-msgid_plural "Found %d revivable orphan(s)"
-msgstr[0] "Найдены %d восстанавливаемый \"сирота\""
-msgstr[1] "Найдены %d восстановимых осиротевших пакета"
-msgstr[2] "Найдено %d восстанавливаемых \"сирот\""
+msgid "retired: %s"
+msgstr "выведен из обращения: %s"
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "Use 'bentoo overlay autoupdate --revive <package>' to revive one, or '--revive all' for every candidate"
-msgstr "Используйте команду 'bentoo overlay autoupdate --revive <package>', чтобы восстановить один пакет, или '--revive all' для всех кандидатов"
+msgid "no reason recorded"
+msgstr "причина не записана"
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "%d retired package(s) have an upstream ahead of ::gentoo and were not revived: a retirement is revived only by naming it"
+msgid_plural "%d retired package(s) have an upstream ahead of ::gentoo and were not revived: a retirement is revived only by naming it"
+msgstr[0] "%d выведенный из обращения пакет имеет upstream новее ::gentoo и не был восстановлен: такой пакет восстанавливается только по имени"
+msgstr[1] "%d выведенных из обращения пакета имеют upstream новее ::gentoo и не были восстановлены: такой пакет восстанавливается только по имени"
+msgstr[2] "%d выведенных из обращения пакетов имеют upstream новее ::gentoo и не были восстановлены: такой пакет восстанавливается только по имени"
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Nothing to revive — no orphaned package has an upstream newer than ::gentoo"
+msgstr "Восстанавливать нечего — ни один из бесхозных пакетов не имеет апстрима новее, чем ::gentoo"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Reviving %s..."
@@ -4383,6 +4417,10 @@ msgid "skipped: %s"
 msgstr "пропущен: %s"
 
 #: internal/autoupdate/checker_reporter.go
+msgid "on hold: %s → %s"
+msgstr "удерживается (hold): %s → %s"
+
+#: internal/autoupdate/checker_reporter.go
 msgid "%s and %s cannot be compared"
 msgstr "%s и %s нельзя сравнить"
 
@@ -4507,6 +4545,13 @@ msgstr[1] "%d пакета имеют обновление, удерживаем
 msgstr[2] "%d пакетов имеют обновление, удерживаемое параметром min_age_days."
 
 #: internal/common/report/autoupdate_check.go
+msgid "%d package(s) carry hold = true and have a newer upstream; bump them by hand."
+msgid_plural "%d package(s) carry hold = true and have a newer upstream; bump them by hand."
+msgstr[0] "%d пакет с hold = true имеет более новый upstream; обновите его вручную."
+msgstr[1] "%d пакета с hold = true имеют более новый upstream; обновите их вручную."
+msgstr[2] "%d пакетов с hold = true имеют более новый upstream; обновите их вручную."
+
+#: internal/common/report/autoupdate_check.go
 msgid "%d package(s) to evaluate."
 msgid_plural "%d package(s) to evaluate."
 msgstr[0] "%d пакет для оценки."
@@ -4597,6 +4642,14 @@ msgstr "не подлежит сравнению"
 #: internal/common/report/autoupdate_check.go
 msgid "%q could not be ordered against the current %s; check the parser configuration"
 msgstr "%q не удалось упорядочить относительно текущего %s; проверьте конфигурацию парсера"
+
+#: internal/common/report/autoupdate_check.go
+msgid "on hold"
+msgstr "удерживается (hold)"
+
+#: internal/common/report/autoupdate_check.go
+msgid "hold = true: bump by hand"
+msgstr "hold = true: обновлять вручную"
 
 #: internal/common/report/autoupdate_check.go
 msgid "held"

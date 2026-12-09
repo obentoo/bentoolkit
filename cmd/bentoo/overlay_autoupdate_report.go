@@ -186,6 +186,7 @@ func scannedFacts(results []autoupdate.CheckResult) []report.PackageResult {
 			FromCache:        result.FromCache,
 			Held:             result.HeldBy,
 			ManualPromotion:  result.ManualPromotion,
+			Hold:             result.Hold,
 		}
 		if result.Error != nil {
 			fact.Error = result.Error.Error()

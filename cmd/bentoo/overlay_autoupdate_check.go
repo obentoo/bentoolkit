@@ -808,7 +808,7 @@ func scanDisabledOrphans(scanned []report.PackageResult) int {
 // keeps presentCheckReport's empty arm silent.
 func scanFoundPendingUpdate(scanned []report.PackageResult) bool {
 	for _, pkg := range scanned {
-		if pkg.HasUpdate {
+		if pkg.HasUpdate && !pkg.Hold {
 			return true
 		}
 	}
@@ -888,6 +888,8 @@ func skipReason(result validate.EbuildResult, entry validationPlanEntry) string 
 
 // detectedThisRun keeps the pending entries this run's scan vouches for: the
 // package was checked, upstream is newer, and nothing held or broke the answer.
+// A record carrying hold = true never vouches for one: its check is
+// report-only, so an entry queued before the hold was set stays out of the plan.
 //
 // The pending list outlives the run that wrote it. Fed to the plan as is, it
 // carried a `failed` entry for a package removed from the overlay weeks before,
@@ -897,7 +899,7 @@ func skipReason(result validate.EbuildResult, entry validationPlanEntry) string 
 func detectedThisRun(updates []autoupdate.PendingUpdate, checked []autoupdate.CheckResult) []autoupdate.PendingUpdate {
 	confirmed := make(map[string]bool, len(checked))
 	for _, result := range checked {
-		if result.HasUpdate && result.Error == nil && result.HeldBy == "" && !result.NotComparable && !result.Orphaned {
+		if result.HasUpdate && result.Error == nil && result.HeldBy == "" && !result.Hold && !result.NotComparable && !result.Orphaned {
 			confirmed[result.Package] = true
 		}
 	}

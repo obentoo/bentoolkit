@@ -42,7 +42,9 @@ func (c *Checker) considerRemirror(pkg string, cfg *registry.PackageConfig, res 
 			res.Mirror = &assessments[i]
 		}
 	}
-	if res.Mirror == nil || res.Mirror.State != mirror.StateOvertaken || c.pending == nil {
+	// A held record is checked report-only: the overtaken mirror is reported
+	// by the mirror sweep (refused by its hold), never queued here.
+	if res.Mirror == nil || res.Mirror.State != mirror.StateOvertaken || c.pending == nil || res.Hold {
 		return res, err
 	}
 	if c.upstreamOvertakesGentoo(pkg, cfg, res) {

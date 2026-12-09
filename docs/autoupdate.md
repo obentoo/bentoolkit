@@ -304,17 +304,40 @@ package, not just for the maintainer's sweep.
   reports it as redundant. `hold` is a *maintainer decision* ("present, but
   never auto-bump") that reconciliation never touches. A package needing manual
   work each release (patchset, pinned SHA, bootstrap compiler) takes `hold` —
-  `enabled = false` would be silently reverted. Both skip the fetch entirely.
+  `enabled = false` would be silently reverted.
+
+  The two differ at `--check` too. `enabled = false` skips the fetch entirely.
+  `hold = true` on an enabled record does **not**: the record is fetched and
+  compared like any other, **report-only**. When upstream is ahead, the row
+  reads `on hold` with `hold = true: bump by hand`, and a note under the table
+  counts them; nothing is queued, so no validation or build runs and
+  `--apply` never sees it. An entry queued before the hold was set stays in
+  `pending.json`, but the check's plan ignores it and `--apply` refuses it
+  (`Held:`). Upstream equal to the current version is plain up to date. A
+  failed fetch is a check failure like any other, and the check never writes
+  the record: a held package whose ebuild is gone is reported orphaned but not
+  auto-disabled. A hold used to skip the fetch as well, so upstream's
+  `net-im/telegram-desktop` 7.5.2 appeared in no report at all.
+
   `hold` also stops a revive: a removed package whose record keeps
   `hold = true` (with `enabled = false`) is a *declined* package, so
   `--revive-list`, `--check --revivable` and `--revive all` never list it, and
   `--revive <pkg>` reports it skipped without seeding anything. Drop `hold` to
-  revive it on purpose. A removed package is an *orphan* only when the checker
-  disabled it itself (`disabled_by = "auto"`): a record whose `disabled_by`
-  states a reason ("::gentoo caught up"), or states none, is a retirement, and
-  `--revive-list`, `--check --revivable` and `--revive all` skip it too.
-  `--revive <pkg>` still revives it, since naming the package is the decision,
-  and logs the reason it reverses.
+  revive it on purpose.
+
+  Every other removed package (disabled, no ebuild left in the overlay) is
+  either an *orphan* or a *retirement*. It is an orphan only when the checker
+  disabled it itself (`disabled_by = "auto"`). A record whose `disabled_by`
+  states a reason ("::gentoo caught up"), or states none, is a retirement.
+  `--revive-list` and `--check --revivable` list both, but only when
+  upstream is ahead of ::gentoo's highest version: orphans under
+  "Revivable Orphans", retirements under "Retired, Upstream Ahead of ::gentoo"
+  with the recorded reason under each row. A retirement's reason ("::gentoo
+  caught up") stops being true when upstream moves ahead again, and the list
+  says so. `--revive all` revives orphans only: for each retirement it prints
+  the exact `bentoo overlay autoupdate --revive <pkg>` command instead.
+  `--revive <pkg>` revives either kind, since naming the package is the
+  decision, and logs the reason it reverses.
 - **`min_age_days` is a minimum release age, not a hold.** The record is still
   fetched and compared; a candidate younger than `min_age_days` is reported
   `held` with its publication and eligibility times, and nothing is queued. It

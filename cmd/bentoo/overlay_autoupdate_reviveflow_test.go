@@ -72,7 +72,7 @@ func TestRunRevive_SkipPath(t *testing.T) {
 
 // TestRunReviveList_WithCandidate drives runReviveList's candidate path: a
 // disabled package whose upstream (httptest) is strictly newer than the version
-// the fake ::gentoo reports, so FindRevivableOrphans yields one candidate and
+// the fake ::gentoo reports, so FindRevivable yields one candidate and
 // displayReviveCandidates prints the populated table. No exit, no network for the
 // gentoo lookup (the fake answers it).
 func TestRunReviveList_WithCandidate(t *testing.T) {

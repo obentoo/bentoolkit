@@ -79,11 +79,12 @@ path = "version"
 	}
 }
 
-// TestCheckAllKeepsHeldPackageDisabled guards the hold semantics: a held package
-// (hold = true) whose ebuild is present is NOT processed and its status is never
-// touched by reconciliation — hold is a deliberate maintainer decision, not stale
-// bookkeeping the overlay should override.
-func TestCheckAllKeepsHeldPackageDisabled(t *testing.T) {
+// TestCheckAllChecksHeldPackageReportOnly guards the hold semantics: a held
+// package (hold = true) whose ebuild is present is checked report-only — its
+// newer upstream is in the results and nothing is queued — and its record is
+// never touched by reconciliation: hold is a deliberate maintainer decision, not
+// stale bookkeeping the overlay should override.
+func TestCheckAllChecksHeldPackageReportOnly(t *testing.T) {
 	pkg := "sci-ml/held"
 	srv := jsonVersionServer(t, "2.0.0") // newer: would pend if it were checked
 
@@ -106,8 +107,17 @@ path = "version"
 
 	res := checker.CheckAll(t.Context(), false)
 
-	if hasItem(res, pkg) {
-		t.Errorf("held package %s must not be processed", pkg)
+	var got *CheckResult
+	for i := range res.Items {
+		if res.Items[i].Package == pkg {
+			got = &res.Items[i]
+		}
+	}
+	if got == nil || !got.Hold || !got.HasUpdate || got.UpstreamVersion != "2.0.0" {
+		t.Errorf("held package %s: result %+v, want it checked report-only with upstream 2.0.0", pkg, got)
+	}
+	if entry, queued := checker.Pending().Get(pkg); queued {
+		t.Errorf("held package %s was queued: %+v", pkg, *entry)
 	}
 	if _, failed := res.Failures[pkg]; failed {
 		t.Errorf("held package %s must not appear as a failure: %v", pkg, res.Failures[pkg])
@@ -117,9 +127,9 @@ path = "version"
 	if pc := checker.Config().Packages[pkg]; !pc.IsHeld() {
 		t.Errorf("expected %s to remain held", pkg)
 	}
-	got, _ := os.ReadFile(configPath)
-	if strings.Contains(string(got), "enabled = true") {
-		t.Errorf("reconciliation must not enable a held package, got:\n%s", got)
+	after, _ := os.ReadFile(configPath)
+	if string(after) != content {
+		t.Errorf("a report-only check rewrote the held record:\n%s", after)
 	}
 }
 

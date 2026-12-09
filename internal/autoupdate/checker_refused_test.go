@@ -11,17 +11,19 @@ import (
 	"github.com/obentoo/bentoolkit/internal/autoupdate/registry"
 )
 
-// TestCheckPackageSkipsHeldAndDisabled pins that an explicit `--check <pkg>`
-// honours the two keys CheckAll filters on: no fetch, no cache, no pending entry.
-func TestCheckPackageSkipsHeldAndDisabled(t *testing.T) {
+// TestCheckPackageSkipsDisabled pins that an explicit `--check <pkg>` honours
+// the filter CheckAll applies: a disabled record — declined (also held) or not —
+// gets no fetch, no cache and no pending entry. An enabled held record is
+// checked report-only instead (checker_hold_report_test.go).
+func TestCheckPackageSkipsDisabled(t *testing.T) {
 	disabled := false
 	for _, tc := range []struct {
 		name       string
 		cfg        func(url string) registry.PackageConfig
 		wantReason string
 	}{
-		{"hold", func(url string) registry.PackageConfig {
-			return registry.PackageConfig{Hold: true, URL: url, Parser: "json", Path: "tag_name"}
+		{"declined", func(url string) registry.PackageConfig {
+			return registry.PackageConfig{Hold: true, Enabled: &disabled, URL: url, Parser: "json", Path: "tag_name"}
 		}, "hold = true"},
 		{"disabled", func(url string) registry.PackageConfig {
 			return registry.PackageConfig{Enabled: &disabled, URL: url, Parser: "json", Path: "tag_name"}

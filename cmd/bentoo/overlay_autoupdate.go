@@ -87,8 +87,9 @@ type autoupdateOptions struct {
 	timeout int
 	// only restricts --check to a package type ("bin" or "source")
 	only string
-	// reviveList reports disabled (orphaned) entries whose upstream
-	// version is newer than ::gentoo — a passive scan, no mutation
+	// reviveList reports disabled entries absent from the overlay (orphans
+	// and retirements, never held ones) whose upstream version is newer than
+	// ::gentoo — a passive scan, no mutation
 	reviveList bool
 	// revive performs the full revive for a single "category/pkg" or
 	// "all": seed from ::gentoo, re-enable, then bump to the upstream version
@@ -108,9 +109,9 @@ type autoupdateOptions struct {
 	// cooldownSet records that --cooldown was passed, so --cooldown=0 is
 	// refused rather than read as "not passed".
 	cooldownSet bool
-	// revivable, with --check, also reports revivable orphans (disabled
-	// entries absent from the overlay whose upstream is newer than ::gentoo) in
-	// the same pass — read-only, no mutation
+	// revivable, with --check, also reports revivable orphans and retirements
+	// (disabled entries absent from the overlay whose upstream is newer than
+	// ::gentoo) in the same pass — read-only, no mutation
 	revivable bool
 	// noTUI opts out of the live TUI during --apply, streaming plain
 	// rate-limited output instead. It is one of the gate's opt-outs (alongside
@@ -366,8 +367,8 @@ Examples:
   bentoo overlay autoupdate --apply all          Apply all pending updates
   bentoo overlay autoupdate --apply net-misc/foo --compile  Apply and compile test
   bentoo overlay autoupdate --apply net-misc/foo --clean    Apply and remove the old ebuild
-  bentoo overlay autoupdate --revive-list         List orphaned packages with a newer upstream
-  bentoo overlay autoupdate --check --revivable   Check active packages AND report revivable orphans
+  bentoo overlay autoupdate --revive-list         List orphaned and retired packages with a newer upstream
+  bentoo overlay autoupdate --check --revivable   Check active packages AND report revivable removals
   bentoo overlay autoupdate --revive net-misc/foo Revive an orphan: seed from ::gentoo and bump
   bentoo overlay autoupdate --revive all          Revive every revivable orphan
   bentoo overlay autoupdate --repair net-misc/foo Repair a failed bump in its staged tree with claude
@@ -410,13 +411,13 @@ Examples:
 	cmd.Flags().IntVar(&o.manifestConcurrency, "manifest-concurrency", 0, i18n.N("how many pkgdev manifest runs may download distfiles at once, whatever --concurrency is (0 = use config autoupdate.manifest.concurrency, default 4). A run waiting for a slot spends none of its time budget"))
 	cmd.Flags().IntVar(&o.timeout, "timeout", 0, i18n.N("per-request HTTP timeout in seconds for --check, --revive and the vendor-tarball probe of --apply (0 = use config autoupdate.http_timeout, default 30)"))
 	cmd.Flags().StringVar(&o.only, "only", "", i18n.N("Restrict --check to packages of this type: \"bin\" or \"source\""))
-	cmd.Flags().BoolVar(&o.reviveList, "revive-list", false, i18n.N("List disabled (orphaned) packages whose upstream is newer than ::gentoo"))
+	cmd.Flags().BoolVar(&o.reviveList, "revive-list", false, i18n.N("List disabled packages absent from the overlay — orphans and retirements, never held ones — whose upstream is newer than ::gentoo"))
 	cmd.Flags().StringSliceVar(&o.urgent, "urgent", nil, i18n.N("With --apply or --revive: promote these packages (cat/pkg or record key, comma-separated or repeated) without a cooldown entry, for a security fix that must not wait. Each skip is logged and listed in the Cooldown summary"))
 	cmd.Flags().IntVar(&o.cooldown, "cooldown", 0, i18n.N("With --apply or --revive: switch the overlay's cooldown ON before anything is promoted, so every promoted version is masked for this many days (bare --cooldown = 7, range 1-3650) while the previous version stays installable. It writes the managed bentoo-cooldown block into the overlay's profiles/package.mask — PUBLISHED, so the mask reaches every host that syncs the overlay — and it is persistent: later runs mask without the flag. On an overlay already under cooldown it rewrites days= only"))
 	cmd.Flags().Lookup("cooldown").NoOptDefVal = strconv.Itoa(cooldown.DefaultDays)
-	cmd.Flags().StringVar(&o.revive, "revive", "", i18n.N("Revive an orphaned package by seeding from ::gentoo and bumping it, or \"all\" for every revivable orphan"))
+	cmd.Flags().StringVar(&o.revive, "revive", "", i18n.N("Revive a removed package by seeding from ::gentoo and bumping it, or \"all\" for every revivable orphan (a retirement is revived only by name)"))
 	cmd.Flags().StringVar(&o.repair, "repair", "", i18n.N("Repair a failed bump interactively: show the repair bundle a failed apply left beside its kept staged tree, start a claude session there on confirmation, asking before every command, then re-validate the staged tree and promote it as --apply would. Several packages, comma-separated, share one session and are re-validated one after the other. Needs a terminal on stdin and stdout and the claude executable on PATH"))
-	cmd.Flags().BoolVar(&o.revivable, "revivable", false, i18n.N("With --check, also report revivable orphans (disabled+absent, upstream newer than ::gentoo) in the same pass"))
+	cmd.Flags().BoolVar(&o.revivable, "revivable", false, i18n.N("With --check, also report revivable orphans and retirements (disabled+absent, upstream newer than ::gentoo) in the same pass"))
 	// --no-tui is DEPRECATED IN ITS HELP TEXT ONLY. Its behaviour is
 	// untouched: it still disables the live TUI, it still answers to NO_COLOR
 	// and BENTOO_NO_TUI, and it still outranks --ui and BENTOO_UI, because it is
@@ -951,6 +952,10 @@ func (ar *autoupdateRun) disableMissingEbuild(checker *autoupdate.Checker, pkg s
 		ar.log().Info("package has no ebuild in the overlay; packages.toml not written: the checkout is behind its upstream", "package", pkg)
 		return
 	}
+	if rec, ok := checker.Config().Packages[pkg]; ok && rec.IsHeld() {
+		ar.log().Info("package has no ebuild in the overlay; packages.toml not written: the record carries hold = true", "package", pkg)
+		return
+	}
 	if err := checker.DisableOrphans([]string{pkg}); err != nil {
 		ar.log().Warn("failed to disable orphaned package", "package", pkg, "err", err)
 	}
@@ -1126,9 +1131,9 @@ func (ar *autoupdateRun) runCheck(ctx context.Context, overlayPath, configDir st
 		promptRegistryFixes(ctx, overlayPath, fixer, result.Failures, os.Stdin, newChecker)
 	}
 
-	// --revivable: in the same pass, also scan the disabled+absent (orphaned)
-	// entries and report those an autoupdate could revive (upstream newer than
-	// ::gentoo), reusing the checker --check already built. Read-only and
+	// --revivable: in the same pass, also scan the disabled+absent entries
+	// (orphans and retirements) and report those an autoupdate could revive
+	// (upstream newer than ::gentoo), reusing the checker --check already built. Read-only and
 	// best-effort — it never changes the check's exit code.
 	if ar.opts.revivable {
 		ar.reportRevivableOrphans(ctx, checker, cfg)
@@ -1498,7 +1503,7 @@ func (ar *autoupdateRun) reportRevivableOrphans(ctx context.Context, checker *au
 	}
 	defer prov.Close() //nolint:errcheck // every provider Close is a no-op that returns nil; there is nothing to act on
 
-	candidates, ferr := checker.FindRevivableOrphans(ctx, prov)
+	candidates, ferr := checker.FindRevivable(ctx, prov)
 	if errors.Is(ferr, context.Canceled) {
 		// Same as above: the run reports its own interruption, and a list
 		// drawn now would claim "Nothing to revive" for a scan that stopped.
@@ -2480,7 +2485,7 @@ func resolveGentooProvider(ctx context.Context, log *slog.Logger, cfg *config.Co
 // packages.toml entries whose upstream release is strictly newer than the highest
 // version ::gentoo still carries. It mutates nothing — it only builds a Checker
 // (the same option set as --check) and the ::gentoo provider, then prints the
-// candidates FindRevivableOrphans returns as a PACKAGE | GENTOO | UPSTREAM table.
+// candidates FindRevivable returns as a PACKAGE | GENTOO | UPSTREAM table.
 func (ar *autoupdateRun) runReviveList(ctx context.Context, overlayPath, configDir string, cacheTTL time.Duration, cfg *config.Config, llmCfg config.LLMConfig) error {
 	checker, err := autoupdate.NewChecker(overlayPath, ar.reviveCheckerOptions(configDir, cacheTTL, ar.resolveHTTPTimeout(cfg), llmCfg)...)
 	if err != nil {
@@ -2493,9 +2498,9 @@ func (ar *autoupdateRun) runReviveList(ctx context.Context, overlayPath, configD
 	}
 	defer prov.Close() //nolint:errcheck // every provider Close is a no-op that returns nil; there is nothing to act on
 
-	// FindRevivableOrphans threads ctx into every upstream and ::gentoo lookup. Soft per-package errors are returned
+	// FindRevivable threads ctx into every upstream and ::gentoo lookup. Soft per-package errors are returned
 	// alongside the candidates, so a partial scan still reports what it found.
-	candidates, err := checker.FindRevivableOrphans(ctx, prov)
+	candidates, err := checker.FindRevivable(ctx, prov)
 	if err != nil {
 		ar.log().Warn("revive scan completed with soft errors", "err", err)
 	}
@@ -2504,18 +2509,35 @@ func (ar *autoupdateRun) runReviveList(ctx context.Context, overlayPath, configD
 	return nil
 }
 
-// displayReviveCandidates renders the revivable-orphan report as a fixed-width
-// PACKAGE | GENTOO | UPSTREAM table, reusing truncatePkgName for column
-// alignment (as `overlay compare` does). An empty set prints a "nothing to
-// revive" note instead of an empty table.
+// displayReviveCandidates renders the revive report as fixed-width
+// PACKAGE | GENTOO | UPSTREAM tables, reusing truncatePkgName for column
+// alignment (as `overlay compare` does): the orphans first, then the
+// retirements, each of those with the reason a revive would reverse. An empty
+// set prints a "nothing to revive" note instead of an empty table.
 func displayReviveCandidates(candidates []autoupdate.ReviveCandidate) {
-	if len(candidates) == 0 {
-		output.Success.Println(i18n.T("Nothing to revive — no orphaned package has an upstream newer than ::gentoo"))
+	orphans, retired := splitRetired(candidates)
+	if len(orphans)+len(retired) == 0 {
+		output.Success.Println(i18n.T("Nothing to revive — no orphaned or retired package has an upstream newer than ::gentoo"))
 		return
 	}
 
+	if len(orphans) > 0 {
+		printReviveTable(i18n.T("Revivable Orphans"), orphans)
+		output.Info.Printf(i18n.TCount("Found %d revivable orphan(s)", len(orphans))+"\n", len(orphans))
+		output.Info.Println(i18n.T("Use 'bentoo overlay autoupdate --revive <package>' to revive one, or '--revive all' for every candidate"))
+	}
+	if len(retired) > 0 {
+		printReviveTable(i18n.T("Retired, Upstream Ahead of ::gentoo"), retired)
+		output.Info.Printf(i18n.TCount("Found %d retired package(s) whose upstream is ahead of ::gentoo", len(retired))+"\n", len(retired))
+		output.Info.Println(i18n.T("A retirement is a recorded decision: '--revive all' leaves it, 'bentoo overlay autoupdate --revive <package>' reverses it"))
+	}
+}
+
+// printReviveTable prints one titled PACKAGE | GENTOO | UPSTREAM table, with
+// the recorded reason under each retired row.
+func printReviveTable(title string, candidates []autoupdate.ReviveCandidate) {
 	fmt.Println()
-	output.Header.Println(i18n.T("Revivable Orphans"))
+	output.Header.Println(title)
 	fmt.Println()
 
 	// The headings are padded in display cells, not truncated by bytes: a
@@ -2525,11 +2547,48 @@ func displayReviveCandidates(candidates []autoupdate.ReviveCandidate) {
 	for _, c := range candidates {
 		output.Package.Printf("  %s ", truncatePkgName(c.Package, 40))
 		fmt.Printf("%s %s\n", truncatePkgName(c.GentooVersion, 16), c.UpstreamVersion)
+		if c.Retired {
+			output.Dim.Printf("    "+i18n.T("retired: %s")+"\n", retiredReason(c))
+		}
 	}
-
 	fmt.Println()
-	output.Info.Printf(i18n.TCount("Found %d revivable orphan(s)", len(candidates))+"\n", len(candidates))
-	output.Info.Println(i18n.T("Use 'bentoo overlay autoupdate --revive <package>' to revive one, or '--revive all' for every candidate"))
+}
+
+// splitRetired separates the orphans `--revive all` takes from the
+// retirements it leaves to the maintainer, keeping the scan's order.
+func splitRetired(candidates []autoupdate.ReviveCandidate) (orphans, retired []autoupdate.ReviveCandidate) {
+	for _, c := range candidates {
+		if c.Retired {
+			retired = append(retired, c)
+		} else {
+			orphans = append(orphans, c)
+		}
+	}
+	return orphans, retired
+}
+
+// retiredReason is a retirement's recorded disabled_by, or a note that the
+// record states none.
+func retiredReason(c autoupdate.ReviveCandidate) string {
+	if c.Reason == "" {
+		return i18n.T("no reason recorded")
+	}
+	return c.Reason
+}
+
+// printRetiredCommands names the retirements `--revive all` did not revive,
+// each with the exact command that would: reversing a recorded decision takes
+// naming the package.
+func printRetiredCommands(retired []autoupdate.ReviveCandidate) {
+	if len(retired) == 0 {
+		return
+	}
+	fmt.Println()
+	output.Warning.Printf(i18n.TCount("%d retired package(s) have an upstream ahead of ::gentoo and were not revived: a retirement is revived only by naming it", len(retired))+"\n", len(retired))
+	for _, c := range retired {
+		fmt.Printf("  bentoo overlay autoupdate --revive %s\n", c.Package)
+		output.Dim.Printf("    "+i18n.T("retired: %s")+"\n", retiredReason(c))
+	}
 }
 
 // reviveApplierOptions is the option set the --revive Applier is built with.
@@ -2590,18 +2649,27 @@ func (ar *autoupdateRun) runRevive(ctx context.Context, overlayPath, configDir, 
 	}
 
 	// Resolve the target package list: an explicit "category/pkg", or "all"
-	// (every candidate FindRevivableOrphans reports).
-	var targets []string
+	// (every candidate FindRevivable reports).
+	// "all" takes the orphans only: a retirement is a recorded decision, and
+	// naming the package is what reverses it, so each one left is printed with
+	// the command that would.
+	var (
+		targets []string
+		retired []autoupdate.ReviveCandidate
+	)
 	if target == "all" {
-		candidates, ferr := checker.FindRevivableOrphans(ctx, prov)
+		candidates, ferr := checker.FindRevivable(ctx, prov)
 		if ferr != nil {
 			ar.log().Warn("revive scan completed with soft errors", "err", ferr)
 		}
-		if len(candidates) == 0 {
+		var orphans []autoupdate.ReviveCandidate
+		orphans, retired = splitRetired(candidates)
+		if len(orphans) == 0 {
 			output.Success.Println(i18n.T("Nothing to revive — no orphaned package has an upstream newer than ::gentoo"))
+			printRetiredCommands(retired)
 			return nil
 		}
-		for _, c := range candidates {
+		for _, c := range orphans {
 			targets = append(targets, c.Package)
 		}
 	} else {
@@ -2648,6 +2716,7 @@ func (ar *autoupdateRun) runRevive(ctx context.Context, overlayPath, configDir, 
 	}
 
 	failures := displayReviveSummary(outcomes)
+	printRetiredCommands(retired)
 	if failures > 0 {
 		return exitWith(1)
 	}
@@ -2717,7 +2786,7 @@ func (o *autoupdateOptions) removedApplyFlags() error {
 // warnRevivingADecision names the reason recorded on a retirement an explicit
 // `--revive <package>` is about to reverse. Naming the package is the
 // operator's decision, so the revive proceeds; `--revive all` never picks such
-// a record (FindRevivableOrphans).
+// a record (FindRevivable marks it Retired, and runRevive prints its command).
 func (ar *autoupdateRun) warnRevivingADecision(overlayPath, pkg string) {
 	cfg, err := registry.LoadPackagesConfig(overlayPath)
 	if err != nil {

@@ -18,8 +18,12 @@ func TestDetectedThisRun_PlansOnlyWhatTheScanConfirmed(t *testing.T) {
 		{Package: "dev-util/claude-code", NewVersion: "2.1.323", Status: autoupdate.StatusPending},
 		{Package: "dev-vcs/broken", NewVersion: "2.0", Status: autoupdate.StatusPending},
 		{Package: "app-office/libreoffice-l10n@stable", NewVersion: "26.8.3.1", Status: autoupdate.StatusPending},
+		// Queued before the record took hold = true: the report-only check of a
+		// held record must not vouch for it.
+		{Package: "sci-ml/llama-swap", NewVersion: "300", Status: autoupdate.StatusPending},
 	}
 	checked := []autoupdate.CheckResult{
+		{Package: "sci-ml/llama-swap", CurrentVersion: "200", UpstreamVersion: "300", HasUpdate: true, Hold: true},
 		{Package: "app-misc/jq", CurrentVersion: "1.7.1", UpstreamVersion: "1.8.0", HasUpdate: true},
 		{Package: "dev-util/claude-code", HasUpdate: true, HeldBy: "held by min_age_days"},
 		{Package: "dev-vcs/broken", HasUpdate: true, NotComparable: true},

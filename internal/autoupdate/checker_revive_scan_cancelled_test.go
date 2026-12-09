@@ -31,7 +31,7 @@ func TestFindRevivableOrphans_ACancelledScanSaysSo(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	got, err := c.FindRevivableOrphans(ctx, &checkerCtx059Provider{})
+	got, err := c.FindRevivable(ctx, &checkerCtx059Provider{})
 
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want one wrapping context.Canceled", err)

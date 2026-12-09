@@ -9,6 +9,35 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Changed
+
+- **`--check` reports a held package whose upstream moved.** `hold = true` used
+  to skip the fetch entirely, so on 2026-12-09 upstream's
+  `net-im/telegram-desktop` 7.5.2 appeared in no report: the record was held
+  at 7.5.1, and a hold means "never auto-bump", not "never look". An enabled
+  held record is now fetched and compared like any other, report-only. A newer
+  upstream shows as `on hold` with `hold = true: bump by hand`, counted in a
+  note of its own and not as a pending update; nothing is queued, validated,
+  built or written, and `--apply` keeps refusing a held record. Upstream equal
+  to the current version is up to date; a failed fetch is a check failure like
+  any other. The check never rewrites a held record: one whose ebuild is gone
+  is reported orphaned and is no longer auto-disabled. `enabled = false`
+  records are still skipped. A full `--check` makes one more fetch per held
+  record (106 in the overlay today).
+- **`--revive-list` and `--check --revivable` also list retirements whose
+  upstream is ahead of ::gentoo.** They considered only orphans
+  (`disabled_by = "auto"`), so a package retired with a reason
+  (`net-im/telegram-desktop`, "::gentoo caught up", 2026-11-07) was never
+  reported when upstream got ahead of ::gentoo again with 7.4.1, and the revive
+  was found by hand. A retirement (`disabled_by` states a reason, or no
+  origin) is now listed under "Retired, Upstream Ahead of ::gentoo" with its
+  reason, under the same rule as an orphan: no ebuild left in the overlay and
+  upstream strictly newer than ::gentoo's highest version. `--revive all`
+  still revives orphans only, and prints the exact
+  `bentoo overlay autoupdate --revive <pkg>` command for each retirement it
+  left. A declined record (`hold = true` with `enabled = false`) is still never
+  listed.
+
 ## [0.55.0] - 2026-12-09
 
 ### Changed
