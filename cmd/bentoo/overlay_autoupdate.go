@@ -314,6 +314,9 @@ type autoupdateValidatePolicy struct {
 	// Manifest is autoupdate.manifest with --manifest-concurrency applied:
 	// how many manifest runs download at once and when one is stopped.
 	Manifest autoupdate.ManifestLimits
+	// BuildConcurrency is autoupdate.build.concurrency: how many packages run
+	// their build gates at once; 0 keeps the Applier's default.
+	BuildConcurrency int
 }
 
 // newAutoupdateCmd builds `overlay autoupdate`. d is the tree's dependencies;
@@ -1834,6 +1837,7 @@ func (o *autoupdateOptions) resolveAutoupdateValidatePolicy(cfg *config.Config, 
 	}
 	policy.Container = cfg.Autoupdate.Build.Container
 	policy.VM = cfg.Autoupdate.Build.VM
+	policy.BuildConcurrency = cfg.Autoupdate.Build.Concurrency
 
 	// The flag wins, so the key is not even read when the flag is given.
 	var limit time.Duration
@@ -1904,6 +1908,9 @@ func (ar *autoupdateRun) applierValidateOptions(configDir string) []autoupdate.A
 		autoupdate.WithApplierBuildBackend(ar.validate.Backend),
 		autoupdate.WithApplierBuildBudget(ar.validate.Budget),
 		autoupdate.WithApplierManifestLimits(ar.validate.Manifest),
+	}
+	if ar.validate.BuildConcurrency > 0 {
+		opts = append(opts, autoupdate.WithApplierBuildConcurrency(ar.validate.BuildConcurrency))
 	}
 	if ar.validate.Depth != nil {
 		opts = append(opts, autoupdate.WithApplierDepth(*ar.validate.Depth))

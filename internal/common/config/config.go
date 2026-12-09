@@ -201,6 +201,11 @@ type BuildConfig struct {
 	// further than configure. A Go duration ("45m", "2h"); unset is no budget.
 	// --build-budget overrides it for one run.
 	Budget string `yaml:"budget,omitempty"`
+	// Concurrency is how many packages of one batch (`--apply all`, a
+	// `--check --llm` validation) may run their build gates at once. Unset or
+	// below 1 means autoupdate.DefaultApplyBuildConcurrency (1): a build owns
+	// the machine, while downloads and manifests overlap around it.
+	Concurrency int `yaml:"concurrency,omitempty"`
 }
 
 // BuildVMConfig is the autoupdate.build.vm block.

@@ -250,7 +250,7 @@ func (a *Applier) Validate(ctx context.Context, pkg string, ceiling validate.Dep
 	local.DepthReason = depth.Reason
 
 	a.reporter.TaskStage(pkg, "build gates")
-	buildGates, buildErr := a.runBuildGates(ctx, cand, pkg, newVersion, depth.Depth, local)
+	buildGates, buildErr := a.runBuildGatesInBuildSlot(ctx, cand, pkg, newVersion, depth.Depth, local)
 	gates = appendBuildGates(gates, buildGates, buildErr, pkg, newVersion, depth.Depth)
 
 	a.recordDepthReached(local, gates, depth.Depth)
