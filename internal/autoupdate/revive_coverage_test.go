@@ -15,7 +15,7 @@ import (
 )
 
 // errProvider is a provider.Provider whose GetPackageVersions always returns a
-// fixed non-ErrNotFound error, exercising FindRevivableOrphans's "gentoo lookup
+// fixed non-ErrNotFound error, exercising FindRevivable's "gentoo lookup
 // failed" soft-error branch. It is a distinct type from fakeProvider (not a
 // redefinition): fakeProvider can only signal ErrNotFound (absent key) or a
 // success, never an arbitrary provider error.
@@ -42,7 +42,7 @@ func TestFindRevivableOrphans_InvalidNameSoftError(t *testing.T) {
 	})
 	prov := &fakeProvider{versions: map[string][]string{}}
 
-	got, err := checker.FindRevivableOrphans(t.Context(), prov)
+	got, err := checker.FindRevivable(t.Context(), prov)
 	if err == nil {
 		t.Fatal("expected soft error for invalid package name, got nil")
 	}
@@ -78,7 +78,7 @@ func TestFindRevivableOrphans_UpstreamFetchSoftError(t *testing.T) {
 	// so the package is dropped before the provider is consulted.
 	prov := &fakeProvider{versions: map[string][]string{pkg: {"1.0.0"}}}
 
-	got, err := checker.FindRevivableOrphans(t.Context(), prov)
+	got, err := checker.FindRevivable(t.Context(), prov)
 	if err == nil {
 		t.Fatal("expected soft error for failed upstream fetch, got nil")
 	}
@@ -104,7 +104,7 @@ func TestFindRevivableOrphans_GentooLookupSoftError(t *testing.T) {
 	sentinel := errors.New("boom: gentoo backend unavailable")
 	prov := &errProvider{err: sentinel}
 
-	got, err := checker.FindRevivableOrphans(t.Context(), prov)
+	got, err := checker.FindRevivable(t.Context(), prov)
 	if err == nil {
 		t.Fatal("expected soft error for gentoo lookup failure, got nil")
 	}
@@ -134,9 +134,9 @@ func TestFindRevivableOrphans_GentooMaxEmptySkipped(t *testing.T) {
 		pkg: {"not-a-version", "also-junk", ""},
 	}}
 
-	got, err := checker.FindRevivableOrphans(t.Context(), prov)
+	got, err := checker.FindRevivable(t.Context(), prov)
 	if err != nil {
-		t.Fatalf("FindRevivableOrphans: unexpected error: %v", err)
+		t.Fatalf("FindRevivable: unexpected error: %v", err)
 	}
 	if len(got) != 0 {
 		t.Fatalf("expected 0 candidates, got %d: %+v", len(got), got)

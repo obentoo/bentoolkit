@@ -216,7 +216,7 @@ func TestRunRevive_NoPackageDirProvider(t *testing.T) {
 }
 
 // TestRunReviveList_NoCandidates covers runReviveList end-to-end with an overlay
-// that has NO disabled packages.toml entries: FindRevivableOrphans returns an
+// that has NO disabled packages.toml entries: FindRevivable returns an
 // empty set without consulting the provider's network, and
 // displayReviveCandidates prints the "nothing to revive" note. No exit, no
 // binary. resolveGentooProvider's success path is exercised here too.

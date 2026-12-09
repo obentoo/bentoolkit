@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate/registry"
@@ -79,9 +80,9 @@ func TestFindRevivableOrphans_UpstreamNewer(t *testing.T) {
 		pkg: {"1.4.0", "1.5.0"},
 	}}
 
-	got, err := checker.FindRevivableOrphans(t.Context(), prov)
+	got, err := checker.FindRevivable(t.Context(), prov)
 	if err != nil {
-		t.Fatalf("FindRevivableOrphans: %v", err)
+		t.Fatalf("FindRevivable: %v", err)
 	}
 	if len(got) != 1 {
 		t.Fatalf("expected 1 candidate, got %d: %+v", len(got), got)
@@ -101,7 +102,8 @@ func TestFindRevivableOrphans_UpstreamNewer(t *testing.T) {
 // TestFindRevivableOrphans_OnlyTheAutomaticOriginIsAnOrphan pins #338 item 4:
 // `--revive all` revived dev-libs/simdjson, retired with disabled_by = "::gentoo
 // reached 5.1.1 …". A disable naming a person's reason, or naming no origin at
-// all, is a decision and never a candidate; the checker's own "auto" is.
+// all, is a decision: it is listed, but marked Retired with its reason, so
+// `--revive all` leaves it; only the checker's own "auto" is an orphan.
 func TestFindRevivableOrphans_OnlyTheAutomaticOriginIsAnOrphan(t *testing.T) {
 	srv := jsonVersionServer(t, "2.0.0")
 	record := func(origin string) registry.PackageConfig {
@@ -116,12 +118,18 @@ func TestFindRevivableOrphans_OnlyTheAutomaticOriginIsAnOrphan(t *testing.T) {
 		"dev-libs/auto": {"1.5.0"}, "dev-libs/retired": {"1.5.0"}, "dev-libs/unknown": {"1.5.0"},
 	}}
 
-	got, err := checker.FindRevivableOrphans(t.Context(), prov)
+	got, err := checker.FindRevivable(t.Context(), prov)
 	if err != nil {
-		t.Fatalf("FindRevivableOrphans: %v", err)
+		t.Fatalf("FindRevivable: %v", err)
 	}
-	if len(got) != 1 || got[0].Package != "dev-libs/auto" {
-		t.Errorf("candidates = %+v, want only dev-libs/auto", got)
+	want := []ReviveCandidate{
+		{Package: "dev-libs/auto", GentooVersion: "1.5.0", UpstreamVersion: "2.0.0"},
+		{Package: "dev-libs/retired", GentooVersion: "1.5.0", UpstreamVersion: "2.0.0", Retired: true,
+			Reason: "::gentoo reached 1.5.0 with a byte-identical ebuild"},
+		{Package: "dev-libs/unknown", GentooVersion: "1.5.0", UpstreamVersion: "2.0.0", Retired: true},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("candidates = %+v\nwant %+v", got, want)
 	}
 }
 
@@ -150,9 +158,9 @@ func TestFindRevivableOrphans_PresentSkipped(t *testing.T) {
 	createTestEbuild(t, overlayDir, pkg, "1.6.0")
 	prov := &fakeProvider{versions: map[string][]string{pkg: {"1.5.0"}}}
 
-	got, err := checker.FindRevivableOrphans(t.Context(), prov)
+	got, err := checker.FindRevivable(t.Context(), prov)
 	if err != nil {
-		t.Fatalf("FindRevivableOrphans: %v", err)
+		t.Fatalf("FindRevivable: %v", err)
 	}
 	if len(got) != 0 {
 		t.Fatalf("expected 0 candidates (disabled but present), got %d: %+v", len(got), got)
@@ -173,9 +181,9 @@ func TestFindRevivableOrphans_UpstreamNotNewer(t *testing.T) {
 		pkg: {"1.5.0"},
 	}}
 
-	got, err := checker.FindRevivableOrphans(t.Context(), prov)
+	got, err := checker.FindRevivable(t.Context(), prov)
 	if err != nil {
-		t.Fatalf("FindRevivableOrphans: %v", err)
+		t.Fatalf("FindRevivable: %v", err)
 	}
 	if len(got) != 0 {
 		t.Fatalf("expected 0 candidates, got %d: %+v", len(got), got)
@@ -199,9 +207,9 @@ func TestFindRevivableOrphans_EnabledSkipped(t *testing.T) {
 		pkg: {"1.0.0"},
 	}}
 
-	got, err := checker.FindRevivableOrphans(t.Context(), prov)
+	got, err := checker.FindRevivable(t.Context(), prov)
 	if err != nil {
-		t.Fatalf("FindRevivableOrphans: %v", err)
+		t.Fatalf("FindRevivable: %v", err)
 	}
 	if len(got) != 0 {
 		t.Fatalf("expected 0 candidates for enabled package, got %d: %+v", len(got), got)
@@ -220,9 +228,9 @@ func TestFindRevivableOrphans_NotInGentoo(t *testing.T) {
 	// Empty version map => provider returns ErrNotFound for every package.
 	prov := &fakeProvider{versions: map[string][]string{}}
 
-	got, err := checker.FindRevivableOrphans(t.Context(), prov)
+	got, err := checker.FindRevivable(t.Context(), prov)
 	if err != nil {
-		t.Fatalf("FindRevivableOrphans: unexpected error for ErrNotFound: %v", err)
+		t.Fatalf("FindRevivable: unexpected error for ErrNotFound: %v", err)
 	}
 	if len(got) != 0 {
 		t.Fatalf("expected 0 candidates, got %d: %+v", len(got), got)
@@ -264,7 +272,7 @@ func TestFindRevivableOrphans_SeriesNoMatchSkipped(t *testing.T) {
 	createTestEbuild(t, overlayDir, pkg, "1.28.7")
 	prov := &fakeProvider{versions: map[string][]string{pkg: {"1.28.7"}}}
 
-	got, err := checker.FindRevivableOrphans(t.Context(), prov)
+	got, err := checker.FindRevivable(t.Context(), prov)
 	if err != nil {
 		t.Fatalf("a series matching nothing must not be a soft error: %v", err)
 	}
@@ -307,7 +315,7 @@ KEYWORDS="~amd64"
 `)
 	prov := &fakeProvider{versions: map[string][]string{atom: {"24.9.0"}}}
 
-	got, err := checker.FindRevivableOrphans(t.Context(), prov)
+	got, err := checker.FindRevivable(t.Context(), prov)
 	if err != nil {
 		t.Fatalf("a slot matching nothing must not be a soft error: %v", err)
 	}

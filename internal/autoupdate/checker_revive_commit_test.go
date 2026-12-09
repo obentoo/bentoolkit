@@ -45,9 +45,9 @@ func TestFindRevivableOrphans_CommitTrackedSameSnapshot(t *testing.T) {
 	checker := newReviveChecker(t, map[string]registry.PackageConfig{pkg: commitTrackedOrphan(srv.URL)})
 	prov := &fakeProvider{versions: map[string][]string{pkg: {"0_pre20260803", "0_pre20261030"}}}
 
-	got, err := checker.FindRevivableOrphans(t.Context(), prov)
+	got, err := checker.FindRevivable(t.Context(), prov)
 	if err != nil {
-		t.Fatalf("FindRevivableOrphans: %v", err)
+		t.Fatalf("FindRevivable: %v", err)
 	}
 	if len(got) != 0 {
 		t.Fatalf("same snapshot reported as revivable: %+v", got)
@@ -64,9 +64,9 @@ func TestFindRevivableOrphans_CommitTrackedNewerSnapshot(t *testing.T) {
 	checker := newReviveChecker(t, map[string]registry.PackageConfig{pkg: commitTrackedOrphan(srv.URL)})
 	prov := &fakeProvider{versions: map[string][]string{pkg: {"0_pre20261030-r1"}}}
 
-	got, err := checker.FindRevivableOrphans(t.Context(), prov)
+	got, err := checker.FindRevivable(t.Context(), prov)
 	if err != nil {
-		t.Fatalf("FindRevivableOrphans: %v", err)
+		t.Fatalf("FindRevivable: %v", err)
 	}
 	if len(got) != 1 {
 		t.Fatalf("expected 1 candidate, got %d: %+v", len(got), got)

@@ -571,8 +571,9 @@ func (c *PackageConfig) IsEnabled() bool {
 }
 
 // IsHeld reports whether the maintainer has explicitly held the package out of
-// autoupdate (hold = true). A held package is skipped by CheckAll exactly like a
-// disabled one, but — unlike enabled — the overlay-driven status reconciliation
+// autoupdate (hold = true). A held package is still checked, report-only — its
+// newer upstream is shown and never queued — and, unlike enabled, the
+// overlay-driven status reconciliation
 // never clears the flag: it is a deliberate "present, but do not auto-bump"
 // decision that survives the ebuild's presence in the overlay.
 func (c *PackageConfig) IsHeld() bool {

@@ -243,6 +243,10 @@ type PackageResult struct {
 	// record's series. The entry needs a maintainer to move it; it is an
 	// answer, not a failed scan. Empty otherwise.
 	ManualPromotion string `json:"manual_promotion"`
+	// Hold reports that the record carries hold = true: the package was
+	// checked report-only. With HasUpdate it is a newer upstream nobody
+	// queued, which the maintainer bumps by hand.
+	Hold bool `json:"hold"`
 }
 
 // Requirement is one package a bump requires and whether its version is

@@ -103,7 +103,7 @@ func (p *checkerCtx059Provider) SupportsAPI() bool { return true }
 func (p *checkerCtx059Provider) Close() error      { return nil }
 
 // TestCheckerEachCallIsBoundedByItsOwnContext pins R3.1 in both orders, and
-// that FindRevivableOrphans hands each call's own context to the ::gentoo
+// that FindRevivable hands each call's own context to the ::gentoo
 // provider (R1.2).
 func TestCheckerEachCallIsBoundedByItsOwnContext(t *testing.T) {
 	upstream := checkerCtx059Upstream(t)
@@ -124,7 +124,7 @@ func TestCheckerEachCallIsBoundedByItsOwnContext(t *testing.T) {
 		assertCheckerCtx059Cancelled(t, err)
 	})
 
-	t.Run("FindRevivableOrphans hands each call's context to the provider", func(t *testing.T) {
+	t.Run("FindRevivable hands each call's context to the provider", func(t *testing.T) {
 		const orphan = "app-editors/ctx-orphan"
 		disabled := false
 		c, err := NewChecker(t.TempDir(),
@@ -140,12 +140,12 @@ func TestCheckerEachCallIsBoundedByItsOwnContext(t *testing.T) {
 		prov := &checkerCtx059Provider{}
 		for _, label := range []string{"first-scan", "second-scan"} {
 			ctx := context.WithValue(context.Background(), checkerCtx059Key{}, label)
-			got, err := c.FindRevivableOrphans(ctx, prov)
+			got, err := c.FindRevivable(ctx, prov)
 			if err != nil {
-				t.Fatalf("FindRevivableOrphans(%s): %v", label, err)
+				t.Fatalf("FindRevivable(%s): %v", label, err)
 			}
 			if len(got) != 1 {
-				t.Fatalf("FindRevivableOrphans(%s) = %d candidates; want 1 (upstream 2.0.0 > ::gentoo 1.0.0)", label, len(got))
+				t.Fatalf("FindRevivable(%s) = %d candidates; want 1 (upstream 2.0.0 > ::gentoo 1.0.0)", label, len(got))
 			}
 		}
 		prov.mu.Lock()

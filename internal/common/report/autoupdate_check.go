@@ -116,6 +116,7 @@ func versionCheckSectionIn(r AutoupdateCheck, opts SectionOptions) Section {
 		{conditionFailed, i18n.NPlural("%d package(s) could not be checked.", "%d package(s) could not be checked.")},
 		{conditionNotComparable, i18n.NPlural("%d package(s) reported a version that could not be ordered against the current one.", "%d package(s) reported a version that could not be ordered against the current one.")},
 		{conditionHeld, i18n.NPlural("%d package(s) have an update held by min_age_days.", "%d package(s) have an update held by min_age_days.")},
+		{conditionOnHold, i18n.NPlural("%d package(s) carry hold = true and have a newer upstream; bump them by hand.", "%d package(s) carry hold = true and have a newer upstream; bump them by hand.")},
 	} {
 		if found[stated.when] > 0 {
 			s.Notes = append(s.Notes, fmt.Sprintf(opts.count(stated.text, found[stated.when]), found[stated.when]))
@@ -297,6 +298,11 @@ const (
 	// reason the model carries it separately — a broken parser must never be
 	// read as "up to date".
 	conditionNotComparable
+	// conditionOnHold: upstream is newer and the record carries hold = true,
+	// so the check reported it and queued nothing. Read before conditionUpdate
+	// for conditionHeld's reason: HasUpdate is true, and counting it as a
+	// pending update would promise a bump only a maintainer makes.
+	conditionOnHold
 	// conditionHeld: upstream is newer, and the record's min_age_days gate
 	// kept it back because it is too young. Read before conditionUpdate because
 	// HasUpdate is true for it, and nothing was queued, so counting it as a
@@ -322,6 +328,8 @@ func conditionOf(result PackageResult) condition {
 		return conditionFailed
 	case result.NotComparable:
 		return conditionNotComparable
+	case result.Hold && result.HasUpdate:
+		return conditionOnHold
 	case result.Held != "":
 		return conditionHeld
 	case result.HasUpdate:
@@ -434,6 +442,8 @@ func scanState(result PackageResult, opts SectionOptions) (state, detail string)
 		return cacheTag(result, opts.t(i18n.N("not comparable")), opts),
 			fmt.Sprintf(opts.t(i18n.N("%q could not be ordered against the current %s; check the parser configuration")),
 				result.CandidateVersion, result.CurrentVersion)
+	case conditionOnHold:
+		return cacheTag(result, opts.t(i18n.N("on hold")), opts), opts.t(i18n.N("hold = true: bump by hand"))
 	case conditionHeld:
 		return cacheTag(result, opts.t(i18n.N("held")), opts), result.Held
 	case conditionUpdate:

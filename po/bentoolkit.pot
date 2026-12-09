@@ -594,8 +594,8 @@ msgid ""
 "  bentoo overlay autoupdate --apply all          Apply all pending updates\n"
 "  bentoo overlay autoupdate --apply net-misc/foo --compile  Apply and compile test\n"
 "  bentoo overlay autoupdate --apply net-misc/foo --clean    Apply and remove the old ebuild\n"
-"  bentoo overlay autoupdate --revive-list         List orphaned packages with a newer upstream\n"
-"  bentoo overlay autoupdate --check --revivable   Check active packages AND report revivable orphans\n"
+"  bentoo overlay autoupdate --revive-list         List orphaned and retired packages with a newer upstream\n"
+"  bentoo overlay autoupdate --check --revivable   Check active packages AND report revivable removals\n"
 "  bentoo overlay autoupdate --revive net-misc/foo Revive an orphan: seed from ::gentoo and bump\n"
 "  bentoo overlay autoupdate --revive all          Revive every revivable orphan\n"
 "  bentoo overlay autoupdate --repair net-misc/foo Repair a failed bump in its staged tree with claude\n"
@@ -667,7 +667,7 @@ msgid "Restrict --check to packages of this type: \"bin\" or \"source\""
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "List disabled (orphaned) packages whose upstream is newer than ::gentoo"
+msgid "List disabled packages absent from the overlay — orphans and retirements, never held ones — whose upstream is newer than ::gentoo"
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
@@ -679,7 +679,7 @@ msgid "With --apply or --revive: switch the overlay's cooldown ON before anythin
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "Revive an orphaned package by seeding from ::gentoo and bumping it, or \"all\" for every revivable orphan"
+msgid "Revive a removed package by seeding from ::gentoo and bumping it, or \"all\" for every revivable orphan (a retirement is revived only by name)"
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
@@ -687,7 +687,7 @@ msgid "Repair a failed bump interactively: show the repair bundle a failed apply
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "With --check, also report revivable orphans (disabled+absent, upstream newer than ::gentoo) in the same pass"
+msgid "With --check, also report revivable orphans and retirements (disabled+absent, upstream newer than ::gentoo) in the same pass"
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
@@ -1045,11 +1045,35 @@ msgid "%s-%s.ebuild — kept by rule (live ebuild, or the last release standing)
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "Nothing to revive — no orphaned package has an upstream newer than ::gentoo"
+msgid "Nothing to revive — no orphaned or retired package has an upstream newer than ::gentoo"
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Revivable Orphans"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Found %d revivable orphan(s)"
+msgid_plural "Found %d revivable orphan(s)"
+msgstr[0] ""
+msgstr[1] ""
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Use 'bentoo overlay autoupdate --revive <package>' to revive one, or '--revive all' for every candidate"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Retired, Upstream Ahead of ::gentoo"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Found %d retired package(s) whose upstream is ahead of ::gentoo"
+msgid_plural "Found %d retired package(s) whose upstream is ahead of ::gentoo"
+msgstr[0] ""
+msgstr[1] ""
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "A retirement is a recorded decision: '--revive all' leaves it, 'bentoo overlay autoupdate --revive <package>' reverses it"
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go internal/common/report/autoupdate_check.go internal/common/report/compare_run.go internal/common/report/manifest_run.go
@@ -1065,13 +1089,21 @@ msgid "UPSTREAM"
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "Found %d revivable orphan(s)"
-msgid_plural "Found %d revivable orphan(s)"
+msgid "retired: %s"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "no reason recorded"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "%d retired package(s) have an upstream ahead of ::gentoo and were not revived: a retirement is revived only by naming it"
+msgid_plural "%d retired package(s) have an upstream ahead of ::gentoo and were not revived: a retirement is revived only by naming it"
 msgstr[0] ""
 msgstr[1] ""
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "Use 'bentoo overlay autoupdate --revive <package>' to revive one, or '--revive all' for every candidate"
+msgid "Nothing to revive — no orphaned package has an upstream newer than ::gentoo"
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
@@ -3719,6 +3751,10 @@ msgid "skipped: %s"
 msgstr ""
 
 #: internal/autoupdate/checker_reporter.go
+msgid "on hold: %s → %s"
+msgstr ""
+
+#: internal/autoupdate/checker_reporter.go
 msgid "%s and %s cannot be compared"
 msgstr ""
 
@@ -3831,6 +3867,12 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: internal/common/report/autoupdate_check.go
+msgid "%d package(s) carry hold = true and have a newer upstream; bump them by hand."
+msgid_plural "%d package(s) carry hold = true and have a newer upstream; bump them by hand."
+msgstr[0] ""
+msgstr[1] ""
+
+#: internal/common/report/autoupdate_check.go
 msgid "%d package(s) to evaluate."
 msgid_plural "%d package(s) to evaluate."
 msgstr[0] ""
@@ -3916,6 +3958,14 @@ msgstr ""
 
 #: internal/common/report/autoupdate_check.go
 msgid "%q could not be ordered against the current %s; check the parser configuration"
+msgstr ""
+
+#: internal/common/report/autoupdate_check.go
+msgid "on hold"
+msgstr ""
+
+#: internal/common/report/autoupdate_check.go
+msgid "hold = true: bump by hand"
 msgstr ""
 
 #: internal/common/report/autoupdate_check.go

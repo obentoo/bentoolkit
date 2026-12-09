@@ -37,9 +37,9 @@ func TestFindRevivableOrphans_HeldSkipped(t *testing.T) {
 	})
 	prov := &fakeProvider{versions: map[string][]string{pkg: {"1.5.0"}}}
 
-	got, err := checker.FindRevivableOrphans(t.Context(), prov)
+	got, err := checker.FindRevivable(t.Context(), prov)
 	if err != nil {
-		t.Fatalf("FindRevivableOrphans: %v", err)
+		t.Fatalf("FindRevivable: %v", err)
 	}
 	if len(got) != 0 {
 		t.Fatalf("expected 0 candidates (held), got %d: %+v", len(got), got)

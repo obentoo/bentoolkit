@@ -102,11 +102,17 @@ type CheckResult struct {
 	// an informational result rather than a recurring hard failure. When set,
 	// all other fields except Package are zero-valued.
 	Orphaned bool
-	// Skipped names the packages.toml key ("hold = true" or "enabled = false")
-	// that kept CheckPackage from checking the package at all. When set, nothing
-	// was fetched, nothing was written to the cache or pending list, and every
-	// other field except Package is zero-valued.
+	// Skipped names the packages.toml key that kept CheckPackage from checking
+	// the package at all: "enabled = false", or "hold = true" on a record that
+	// is also disabled (a declined package). When set, nothing was fetched,
+	// nothing was written to the cache or pending list, and every other field
+	// except Package is zero-valued.
 	Skipped string
+	// Hold is true when the record carries hold = true and is enabled. The
+	// package was checked like any other, report-only: a newer upstream sets
+	// HasUpdate so the maintainer sees it, but nothing was queued in pending,
+	// so no validation, build or apply ever picks it up.
+	Hold bool
 	// Requirements is the state of each `requires` entry captured for this
 	// update, in atom order; nil for a record without requires or a bump that
 	// was held.
@@ -848,14 +854,16 @@ func (c *Checker) CheckPackage(ctx context.Context, pkg string, force bool) (*Ch
 		return result, result.Error
 	}
 
-	// An explicit `--check <pkg>` honours the same two keys CheckAll filters on.
-	// It used to check a held or disabled package like any other and queue its
-	// update in pending.json, so the maintainer's "do not auto-bump" held only
-	// for the full scan.
-	if reason := registry.RefusedBy(c.config.Packages, pkg); reason != "" {
-		result.Skipped = reason
+	// An explicit `--check <pkg>` honours the same filter CheckAll applies: a
+	// disabled record is not checked. A held record that is enabled IS checked,
+	// report-only: hold means "present, but never auto-bump", and a hold that
+	// also hid upstream's releases left net-im/telegram-desktop's 7.5.2 out of
+	// every report. Its update is never queued (holdsBack).
+	if !pkgConfig.IsEnabled() {
+		result.Skipped = registry.RefusedBy(c.config.Packages, pkg)
 		return result, nil
 	}
+	result.Hold = pkgConfig.IsHeld()
 
 	// Get current version from overlay
 	currentVersion, err := c.getCurrentVersion(pkg)
@@ -988,7 +996,7 @@ func (c *Checker) checkCommitTracked(ctx context.Context, pkg string, pkgConfig 
 		result.HasUpdate = false
 	}
 
-	if result.HasUpdate {
+	if result.HasUpdate && !c.holdsBack(pkg, result) {
 		update := PendingUpdate{
 			Package:        pkg,
 			CurrentVersion: currentVersion,
@@ -1008,7 +1016,7 @@ func (c *Checker) checkCommitTracked(ctx context.Context, pkg string, pkgConfig 
 	return result, nil
 }
 
-// reviveUpstreamVersion returns the upstream version FindRevivableOrphans
+// reviveUpstreamVersion returns the upstream version FindRevivable
 // compares against ::gentoo's highest version.
 //
 // A commit-tracked record yields only a commit date (YYYYMMDD) from
@@ -1085,7 +1093,7 @@ func (c *Checker) checkCached(ctx context.Context, pkg string, pkgConfig *regist
 	result.NotComparable = !comparable
 
 	// Add to pending if update available
-	if result.HasUpdate {
+	if result.HasUpdate && !c.holdsBack(pkg, result) {
 		if err := c.queueUpdate(ctx, pkg, pkgConfig, currentVersion, cachedVersion, result); err != nil {
 			// Log but don't fail the check
 			result.Error = fmt.Errorf("failed to add to pending: %w", err)
@@ -1126,7 +1134,7 @@ func (c *Checker) checkUpstream(ctx context.Context, pkg string, pkgConfig *regi
 	result.NotComparable = !comparable
 
 	// Add to pending if update available
-	if result.HasUpdate {
+	if result.HasUpdate && !c.holdsBack(pkg, result) {
 		if err := c.queueUpdate(ctx, pkg, pkgConfig, currentVersion, upstreamVersion, result); err != nil {
 			// Log but don't fail the check
 			if result.Error == nil {
@@ -1136,6 +1144,19 @@ func (c *Checker) checkUpstream(ctx context.Context, pkg string, pkgConfig *regi
 	}
 
 	return result, nil
+}
+
+// holdsBack reports whether result's update must stay out of pending because
+// its record carries hold = true. The update is still reported (HasUpdate
+// stays true, so the row reads "on hold"); only the queueing is refused, and
+// it is logged so the run's log says why a newer upstream queued nothing.
+func (c *Checker) holdsBack(pkg string, result *CheckResult) bool {
+	if !result.Hold {
+		return false
+	}
+	c.logger().Info("update not queued: the record carries hold = true",
+		"package", pkg, "current", result.CurrentVersion, "upstream", result.UpstreamVersion)
+	return true
 }
 
 // queueUpdate resolves what the pending entry for newVersion needs and records
@@ -1199,13 +1220,15 @@ func (c *Checker) getCurrentVersion(pkg string) (string, error) {
 // and is free to clear it when the ebuild comes back. The file edit is a single
 // atomic, comment-preserving write for the whole batch. A nil or empty slice is
 // a no-op. The in-memory config is only updated after the file write succeeds,
-// so a failed write leaves both views consistent.
+// so a failed write leaves both views consistent. A held record (hold = true)
+// is never written: withoutHeld drops it first.
 //
 // Both keys are mirrored in memory, not just enabled: within a single run the
 // reconciliation READS the in-memory origin, so writing the pair to the file and
 // only half of it to memory would make the checker's own disable look like a
 // legacy human one on the very next scan.
 func (c *Checker) DisableOrphans(pkgs []string) error {
+	pkgs = c.withoutHeld(pkgs)
 	if len(pkgs) == 0 {
 		return nil
 	}
@@ -1226,6 +1249,23 @@ func (c *Checker) DisableOrphans(pkgs []string) error {
 		}
 	}
 	return nil
+}
+
+// withoutHeld drops the packages whose record carries hold = true. A held
+// record is checked report-only, and that check must never rewrite it: a held
+// package whose ebuild is gone is reported orphaned and left for the
+// maintainer, who decides between restoring the ebuild and declining it.
+func (c *Checker) withoutHeld(pkgs []string) []string {
+	kept := make([]string, 0, len(pkgs))
+	for _, pkg := range pkgs {
+		if cfg, ok := c.config.Packages[pkg]; ok && cfg.IsHeld() {
+			c.logger().Info("packages.toml not written: the package has no ebuild, but its record carries hold = true",
+				"package", pkg)
+			continue
+		}
+		kept = append(kept, pkg)
+	}
+	return kept
 }
 
 // ReviveDisabled re-enables each named package in the overlay's packages.toml
@@ -1308,10 +1348,10 @@ func logFrozenDisables(log *slog.Logger, pkgs []string) {
 	logging.OrDiscard(log).Info(frozenDisableMessage, "count", len(pkgs), "packages", strings.Join(pkgs, ", "))
 }
 
-// ReviveCandidate describes a disabled (orphaned) packages.toml entry whose
-// upstream release is strictly newer than the highest version ::gentoo still
-// carries. It is a passive report: FindRevivableOrphans never mutates the
-// config or the overlay, it only flags entries a later revive step could
+// ReviveCandidate describes a disabled packages.toml entry, absent from the
+// overlay, whose upstream release is strictly newer than the highest version
+// ::gentoo still carries. It is a passive report: FindRevivable never mutates
+// the config or the overlay, it only flags entries a later revive step could
 // resurrect.
 type ReviveCandidate struct {
 	// Package is the full package name (category/package).
@@ -1320,28 +1360,36 @@ type ReviveCandidate struct {
 	GentooVersion string
 	// UpstreamVersion is the version reported by the package's upstream source.
 	UpstreamVersion string
+	// Retired is true for a record a maintainer retired (disabled_by states a
+	// reason, or no origin at all) and false for an orphan the checker disabled
+	// itself (disabled_by = "auto"). Only an orphan is revived by
+	// `--revive all`; a retirement is listed so the maintainer can decide, and
+	// is revived only by naming it.
+	Retired bool
+	// Reason is a retired record's disabled_by: the decision a revive would
+	// reverse. Empty for an orphan, and for a retirement that states none.
+	Reason string
 }
 
-// FindRevivableOrphans scans the disabled entries in the config and reports
-// those an autoupdate could revive: the entry's upstream version is strictly
-// newer than the highest version ::gentoo still ships. CheckAll skips disabled
-// entries forever, so without this report a package removed from the overlay
-// would never surface an upstream bump ::gentoo has not caught up to.
+// FindRevivable scans the disabled entries in the config and reports those an
+// autoupdate could revive: upstream is strictly newer than the highest version
+// ::gentoo still ships. CheckAll skips disabled entries forever, so without this
+// report a removed package would never surface an upstream bump ::gentoo has
+// not caught up to. Orphans and retirements are both reported, told apart by
+// ReviveCandidate.Retired: a retirement's reason ("::gentoo caught up") expires
+// exactly then. A held record is a declined package and is never scanned.
 //
-// A candidate must be BOTH disabled AND absent from the overlay (a true
-// orphan): a disabled entry whose ebuild is still present is not revivable, as
-// a ::gentoo base would seed an older version over the newer one shipped.
-//
-// An entry whose ":slot" or `series` filter matches NOTHING is skipped just as
-// silently: its directory holds another line, so it is not an orphan, and a
-// disabled line-filtered entry matching nothing is its expected state. A real
-// config mistake is caught on the enabled path (CheckAll, Reconcile's NoEbuild).
+// A candidate must be disabled AND absent from the overlay: a ::gentoo base
+// seeded beside a present ebuild would put an older version over a newer one.
+// An entry whose ":slot" or `series` filter matches nothing is skipped as
+// silently: its directory holds another line, and a real config mistake is
+// caught on the enabled path (CheckAll, Reconcile's NoEbuild).
 //
 // Every network call is best-effort: a failed upstream fetch or a package
 // ::gentoo does not carry is skipped; other provider errors become soft notes in
 // the returned error without dropping the candidates gathered. The result is
 // sorted by package name.
-func (c *Checker) FindRevivableOrphans(ctx context.Context, prov provider.Provider) ([]ReviveCandidate, error) {
+func (c *Checker) FindRevivable(ctx context.Context, prov provider.Provider) ([]ReviveCandidate, error) {
 	// Iterate in sorted order so soft-error notes (and any debugging) are
 	// deterministic; the final slice is sorted again before return.
 	names := make([]string, 0, len(c.config.Packages))
@@ -1367,12 +1415,11 @@ func (c *Checker) FindRevivableOrphans(ctx context.Context, prov provider.Provid
 		if cfg.IsEnabled() {
 			continue
 		}
-		// Only a disable the checker recorded itself is an orphan. A held entry,
-		// or one whose disabled_by names a person's reason ("::gentoo caught
-		// up"), is that decision's expected state: --revive all must not reverse
-		// it. Skipped silently and before the upstream fetch, by the predicate
-		// the batch reconciliation uses, so the two paths cannot disagree.
-		if !reconcilesAutomatically(cfg) {
+		// A held entry is a declined package: never a candidate, and skipped
+		// before the upstream fetch. Every other disable is scanned; whether it
+		// is an orphan is the predicate the batch reconciliation uses, so the
+		// two paths cannot disagree about which records `--revive all` may take.
+		if cfg.IsHeld() {
 			continue
 		}
 
@@ -1434,11 +1481,7 @@ func (c *Checker) FindRevivableOrphans(ctx context.Context, prov provider.Provid
 		// orderable; an unparseable side must never be reported as revivable.
 		hasUpdate, comparable := c.compareVersions(upstream, gentooMax)
 		if hasUpdate && comparable {
-			candidates = append(candidates, ReviveCandidate{
-				Package:         pkg,
-				GentooVersion:   gentooMax,
-				UpstreamVersion: upstream,
-			})
+			candidates = append(candidates, newReviveCandidate(pkg, cfg, gentooMax, upstream))
 		}
 	}
 
@@ -1451,6 +1494,17 @@ func (c *Checker) FindRevivableOrphans(ctx context.Context, prov provider.Provid
 			len(notes), strings.Join(notes, "; "))
 	}
 	return candidates, nil
+}
+
+// newReviveCandidate is the report entry of a disabled, unheld record: an
+// orphan when the checker disabled it itself, a retirement carrying its
+// recorded reason otherwise.
+func newReviveCandidate(pkg string, cfg registry.PackageConfig, gentooVersion, upstream string) ReviveCandidate {
+	candidate := ReviveCandidate{Package: pkg, GentooVersion: gentooVersion, UpstreamVersion: upstream}
+	if !reconcilesAutomatically(cfg) {
+		candidate.Retired, candidate.Reason = true, cfg.DisabledBy
+	}
+	return candidate
 }
 
 // maxGentooVersion returns the highest version from versions using the same
@@ -2563,10 +2617,11 @@ func (c *Checker) CheckAll(ctx context.Context, force bool) BatchResult[CheckRes
 	c.dropDisabledPending()
 
 	// Narrow the package set up front so excluded packages incur no network
-	// fetch and are absent from progress and totals. Three filters apply:
+	// fetch and are absent from progress and totals. Two filters apply:
 	//   - enabled = false: always skipped, silently (no log, no count);
-	//   - hold = true: maintainer-held, skipped silently like a disabled entry;
 	//   - type filter (when active): keep only the matching bin/source class.
+	// hold = true is NOT a filter: a held, enabled record is checked
+	// report-only, so its newer upstream is seen but never queued.
 	pkgs := c.checkablePackages()
 
 	var (
@@ -2611,12 +2666,13 @@ func (c *Checker) CheckAll(ctx context.Context, force bool) BatchResult[CheckRes
 	// batched write keeps the hand-maintained packages.toml's comments intact;
 	// a failure here is non-fatal — the run's results still stand and the entry
 	// is simply retried (and re-reported) next time.
-	if len(run.orphaned) > 0 && c.registryReadOnly {
+	orphaned := c.withoutHeld(run.orphaned)
+	if len(orphaned) > 0 && c.registryReadOnly {
 		c.logger().Info("packages.toml not written: would auto-disable package(s) whose ebuild is absent",
-			"count", len(run.orphaned), "packages", run.orphaned)
-	} else if len(run.orphaned) > 0 {
-		if err := c.DisableOrphans(run.orphaned); err != nil {
-			c.logger().Warn("failed to auto-disable orphaned package(s) in packages.toml", "count", len(run.orphaned), "err", err)
+			"count", len(orphaned), "packages", orphaned)
+	} else if len(orphaned) > 0 {
+		if err := c.DisableOrphans(orphaned); err != nil {
+			c.logger().Warn("failed to auto-disable orphaned package(s) in packages.toml", "count", len(orphaned), "err", err)
 		}
 	}
 
@@ -2773,11 +2829,12 @@ func (c *Checker) disabledWithEbuild() (revived, frozen []string) {
 	return revived, frozen
 }
 
-// checkablePackages returns the enabled, unheld entries the type filter keeps.
+// checkablePackages returns the enabled entries the type filter keeps, held
+// ones included (CheckPackage checks those report-only).
 func (c *Checker) checkablePackages() map[string]registry.PackageConfig {
 	pkgs := make(map[string]registry.PackageConfig, len(c.config.Packages))
 	for name, pkg := range c.config.Packages {
-		if !pkg.IsEnabled() || pkg.IsHeld() {
+		if !pkg.IsEnabled() {
 			continue
 		}
 		if c.typeFilter != "" && c.resolveType(name, &pkg) != c.typeFilter {

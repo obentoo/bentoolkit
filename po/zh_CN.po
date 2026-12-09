@@ -709,8 +709,8 @@ msgid ""
 "  bentoo overlay autoupdate --apply all          Apply all pending updates\n"
 "  bentoo overlay autoupdate --apply net-misc/foo --compile  Apply and compile test\n"
 "  bentoo overlay autoupdate --apply net-misc/foo --clean    Apply and remove the old ebuild\n"
-"  bentoo overlay autoupdate --revive-list         List orphaned packages with a newer upstream\n"
-"  bentoo overlay autoupdate --check --revivable   Check active packages AND report revivable orphans\n"
+"  bentoo overlay autoupdate --revive-list         List orphaned and retired packages with a newer upstream\n"
+"  bentoo overlay autoupdate --check --revivable   Check active packages AND report revivable removals\n"
 "  bentoo overlay autoupdate --revive net-misc/foo Revive an orphan: seed from ::gentoo and bump\n"
 "  bentoo overlay autoupdate --revive all          Revive every revivable orphan\n"
 "  bentoo overlay autoupdate --repair net-misc/foo Repair a failed bump in its staged tree with claude\n"
@@ -762,8 +762,8 @@ msgstr ""
 "  bentoo overlay autoupdate --apply all          应用所有待处理的更新\n"
 "  bentoo overlay autoupdate --apply net-misc/foo --compile  应用并进行编译测试\n"
 "  bentoo overlay autoupdate --apply net-misc/foo --clean    应用更新并移除旧的 ebuild\n"
-"  bentoo overlay autoupdate --revive-list         列出具有更新上游版本的孤立软件包\n"
-"  bentoo overlay autoupdate --check --revivable   检查活跃软件包，并报告可恢复的孤立软件包\n"
+"  bentoo overlay autoupdate --revive-list         列出具有更新上游版本的孤立软件包和已退役软件包\n"
+"  bentoo overlay autoupdate --check --revivable   检查活跃软件包，并报告可恢复的已移除软件包\n"
 "  bentoo overlay autoupdate --revive net-misc/foo 恢复孤立包：从 ::gentoo 获取种子并升级版本\n"
 "  bentoo overlay autoupdate --revive all          恢复所有可恢复的孤立包\n"
 "  bentoo overlay autoupdate --repair net-misc/foo 使用 claude 修复其暂存树中失败的版本更新\n"
@@ -834,8 +834,8 @@ msgid "Restrict --check to packages of this type: \"bin\" or \"source\""
 msgstr "将 --check 限制为以下类型的软件包：“bin”或“source”"
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "List disabled (orphaned) packages whose upstream is newer than ::gentoo"
-msgstr "列出上游版本比 ::gentoo 更新的已禁用（孤立）软件包"
+msgid "List disabled packages absent from the overlay — orphans and retirements, never held ones — whose upstream is newer than ::gentoo"
+msgstr "列出 overlay 中不存在的已禁用软件包（孤立的和已退役的，从不包括被保留的），其上游版本比 ::gentoo 更新"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "With --apply or --revive: promote these packages (cat/pkg or record key, comma-separated or repeated) without a cooldown entry, for a security fix that must not wait. Each skip is logged and listed in the Cooldown summary"
@@ -846,16 +846,16 @@ msgid "With --apply or --revive: switch the overlay's cooldown ON before anythin
 msgstr "使用 --apply 或 --revive 时：在任何内容升级之前，先将 overlay 的冷却功能切换为 ON，这样每个升级的版本都会被屏蔽指定天数（仅 --cooldown = 7，范围为 1-3650），而旧版本仍可安装。它将托管的 bentoo-cooldown 块写入 overlay 的 profiles/package.mask — PUBLISHED，因此掩码会传播到同步该 overlay 的每台主机 — 并且它是持久的：之后的运行会在不使用该标志的情况下应用掩码。对于已处于冷却期的 overlay，它仅重写 days="
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "Revive an orphaned package by seeding from ::gentoo and bumping it, or \"all\" for every revivable orphan"
-msgstr "通过从 ::gentoo 种子并对其进行版本提升来恢复孤立软件包，或者使用“all”来恢复所有可恢复的孤立软件包"
+msgid "Revive a removed package by seeding from ::gentoo and bumping it, or \"all\" for every revivable orphan (a retirement is revived only by name)"
+msgstr "以 ::gentoo 为基础恢复已移除的软件包并升级它，或使用 \"all\" 恢复所有可恢复的孤立软件包（已退役的软件包只能按名称恢复）"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Repair a failed bump interactively: show the repair bundle a failed apply left beside its kept staged tree, start a claude session there on confirmation, asking before every command, then re-validate the staged tree and promote it as --apply would. Several packages, comma-separated, share one session and are re-validated one after the other. Needs a terminal on stdin and stdout and the claude executable on PATH"
 msgstr "以交互方式修复失败的升级：显示因应用失败而留在其保留的暂存树旁边的修复捆绑包；经确认后，在那里启动一个 claude 会话，在执行每个命令前都进行询问；然后重新验证暂存树，并像 --apply 那样将其升级。以逗号分隔的多个软件包共用一个会话，并依次重新验证。需要在 stdin 和 stdout 上有一个终端，并且 PATH 上有 claude 可执行文件"
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "With --check, also report revivable orphans (disabled+absent, upstream newer than ::gentoo) in the same pass"
-msgstr "使用 --check 时，还会在同一轮次中报告可恢复的孤立包（已禁用+不存在，上游版本比 ::gentoo 更新）"
+msgid "With --check, also report revivable orphans and retirements (disabled+absent, upstream newer than ::gentoo) in the same pass"
+msgstr "与 --check 一起使用时，在同一遍中同时报告可恢复的孤立和已退役软件包（已禁用且不存在，上游比 ::gentoo 更新）"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "DEPRECATED, use --ui=plain instead. It is still honoured and its behaviour has not changed: it disables the live TUI and streams plain output, it is exactly --ui=plain, and it OUTRANKS both --ui and BENTOO_UI — so --no-tui --ui=fullscreen renders plain, because an opt-out a flag could override would not be an opt-out. The two environment variables it has always answered to, NO_COLOR and BENTOO_NO_TUI, are unchanged and mean the same thing as passing it"
@@ -1206,12 +1206,34 @@ msgid "%s-%s.ebuild — kept by rule (live ebuild, or the last release standing)
 msgstr "%s-%s.ebuild — 根据规则保留（live ebuild 或最后一个有效版本）"
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "Nothing to revive — no orphaned package has an upstream newer than ::gentoo"
-msgstr "无需恢复 — 没有上游版本比 ::gentoo 更新的孤立软件包"
+msgid "Nothing to revive — no orphaned or retired package has an upstream newer than ::gentoo"
+msgstr "无可恢复 — 没有孤立或已退役的软件包的上游比 ::gentoo 更新"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Revivable Orphans"
 msgstr "可恢复的孤立包"
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Found %d revivable orphan(s)"
+msgid_plural "Found %d revivable orphan(s)"
+msgstr[0] "找到 %d 个可恢复的孤立包"
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Use 'bentoo overlay autoupdate --revive <package>' to revive one, or '--revive all' for every candidate"
+msgstr "使用“bentoo overlay autoupdate --revive <package>”来恢复一个包，或使用“--revive all”来恢复所有候选包"
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Retired, Upstream Ahead of ::gentoo"
+msgstr "已退役，上游领先于 ::gentoo"
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Found %d retired package(s) whose upstream is ahead of ::gentoo"
+msgid_plural "Found %d retired package(s) whose upstream is ahead of ::gentoo"
+msgstr[0] "找到 %d 个上游领先于 ::gentoo 的已退役软件包"
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "A retirement is a recorded decision: '--revive all' leaves it, 'bentoo overlay autoupdate --revive <package>' reverses it"
+msgstr "退役是一项已记录的决定：'--revive all' 不会处理它，'bentoo overlay autoupdate --revive <package>' 会撤销它"
 
 #: cmd/bentoo/overlay_autoupdate.go internal/common/report/autoupdate_check.go
 #: internal/common/report/compare_run.go internal/common/report/manifest_run.go
@@ -1227,13 +1249,21 @@ msgid "UPSTREAM"
 msgstr "UPSTREAM"
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "Found %d revivable orphan(s)"
-msgid_plural "Found %d revivable orphan(s)"
-msgstr[0] "找到 %d 个可恢复的孤立包"
+msgid "retired: %s"
+msgstr "已退役：%s"
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "Use 'bentoo overlay autoupdate --revive <package>' to revive one, or '--revive all' for every candidate"
-msgstr "使用“bentoo overlay autoupdate --revive <package>”来恢复一个包，或使用“--revive all”来恢复所有候选包"
+msgid "no reason recorded"
+msgstr "未记录原因"
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "%d retired package(s) have an upstream ahead of ::gentoo and were not revived: a retirement is revived only by naming it"
+msgid_plural "%d retired package(s) have an upstream ahead of ::gentoo and were not revived: a retirement is revived only by naming it"
+msgstr[0] "%d 个已退役软件包的上游领先于 ::gentoo，未被恢复：已退役的软件包只能按名称恢复"
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Nothing to revive — no orphaned package has an upstream newer than ::gentoo"
+msgstr "无需恢复 — 没有上游版本比 ::gentoo 更新的孤立软件包"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Reviving %s..."
@@ -4179,6 +4209,10 @@ msgid "skipped: %s"
 msgstr "已跳过：%s"
 
 #: internal/autoupdate/checker_reporter.go
+msgid "on hold: %s → %s"
+msgstr "保留中（hold）：%s → %s"
+
+#: internal/autoupdate/checker_reporter.go
 msgid "%s and %s cannot be compared"
 msgstr "%s 与 %s 无法比较"
 
@@ -4283,6 +4317,11 @@ msgid_plural "%d package(s) have an update held by min_age_days."
 msgstr[0] "%d 个软件包的更新被 min_age_days 搁置。"
 
 #: internal/common/report/autoupdate_check.go
+msgid "%d package(s) carry hold = true and have a newer upstream; bump them by hand."
+msgid_plural "%d package(s) carry hold = true and have a newer upstream; bump them by hand."
+msgstr[0] "%d 个软件包带有 hold = true 且上游有更新版本；请手动升级。"
+
+#: internal/common/report/autoupdate_check.go
 msgid "%d package(s) to evaluate."
 msgid_plural "%d package(s) to evaluate."
 msgstr[0] "%d 个软件包待评估。"
@@ -4365,6 +4404,14 @@ msgstr "不可比较"
 #: internal/common/report/autoupdate_check.go
 msgid "%q could not be ordered against the current %s; check the parser configuration"
 msgstr "%q 无法与当前的 %s 进行比较；请检查解析器配置"
+
+#: internal/common/report/autoupdate_check.go
+msgid "on hold"
+msgstr "保留中（hold）"
+
+#: internal/common/report/autoupdate_check.go
+msgid "hold = true: bump by hand"
+msgstr "hold = true：请手动升级"
 
 #: internal/common/report/autoupdate_check.go
 msgid "held"
