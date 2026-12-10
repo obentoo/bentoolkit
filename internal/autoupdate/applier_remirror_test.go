@@ -264,6 +264,10 @@ func TestSweepMirrors(t *testing.T) {
 	// zen is rr's real shape: python3_15 in ::gentoo, an initd only ours has.
 	w.write(t, w.overlay, "dev-debug/zen", "5.10.0", strings.Replace(remirrorOurs(remirrorGentoo("0", "x")), "\tdefault\n", "\tdefault\n\tnewinitd \"${FILESDIR}\"/zen.initd zen\n", 1))
 	w.write(t, w.gentoo, "dev-debug/zen", "5.10.0", strings.Replace(remirrorGentoo("0", "x"), "{11..14}", "{11..15}", 1))
+	// polkit is sys-auth/polkit-128: ::gentoo dropped our version for -r1,
+	// which lists python3_15 and rewrote a line our copy still has.
+	w.write(t, w.overlay, "sys-auth/polkit", "128", remirrorOurs(remirrorGentoo("0", "x")))
+	w.write(t, w.gentoo, "sys-auth/polkit", "128-r1", strings.Replace(remirrorGentoo("0", "y"), "{11..14}", "{11..15}", 1))
 	mask := filepath.Join(w.overlay, "profiles", "package.mask")
 	if err := os.MkdirAll(filepath.Dir(mask), 0o755); err != nil {
 		t.Fatal(err)
@@ -286,6 +290,9 @@ func TestSweepMirrors(t *testing.T) {
 	}
 	if len(sweep.Kept) != 1 || sweep.Kept[0].Package != "dev-debug/zen" || !strings.Contains(sweep.Kept[0].Kept, "newinitd") {
 		t.Errorf("kept = %+v, want dev-debug/zen kept for its initd", sweep.Kept)
+	}
+	if len(sweep.Unattributed) != 1 || sweep.Unattributed[0].Package != "sys-auth/polkit" || sweep.Unattributed[0].Unattributed == "" {
+		t.Errorf("unattributed = %+v, want sys-auth/polkit, whose base version left ::gentoo", sweep.Unattributed)
 	}
 	if len(sweep.Guard) != 1 || sweep.Guard[0].Line != 2 {
 		t.Errorf("guard = %+v", sweep.Guard)

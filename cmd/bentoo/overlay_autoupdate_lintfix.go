@@ -99,7 +99,7 @@ func (ar *autoupdateRun) runLintFix(overlayPath string, issues []registry.LintIs
 	}
 
 	output.Success.Printf("  "+i18n.TCount("Repaired packages.toml: %d change(s) written.", totalRepairs(result))+"\n", totalRepairs(result))
-	output.Info.Println("  " + i18n.T("Review it before it is published: 'bentoo overlay diff'"))
+	output.Info.Println("  " + noteNotPublished())
 
 	// Re-lint rather than subtract the repaired rules from the list above: only
 	// the file on disk can say whether the repair did what it claimed, and this
@@ -209,7 +209,7 @@ func printRepairSummary(result *registry.RepairResult) {
 	for _, name := range actions {
 		fmt.Printf("    %-26s %d\n", name, result.Actions[name])
 	}
-	output.Warning.Println("  " + i18n.T("packages.toml is PUBLISHED: this overlay auto-commits and pushes, so this write reaches origin."))
+	output.Warning.Println("  " + noteRegistryNotPublished())
 }
 
 // totalRepairs is how many individual repairs the rewrite applies, summed over

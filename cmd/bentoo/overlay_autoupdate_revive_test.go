@@ -107,7 +107,7 @@ func TestDisplayReviveSummary(t *testing.T) {
 		"  Revived: 1\n" +
 		"  Skipped: 1\n" +
 		"  Failed:  2\n" +
-		"Don't forget to commit the changes with 'bentoo overlay commit'\n"
+		"Written to the working tree only: nothing was committed or pushed. Review with 'bentoo overlay diff', stage the paths you want with 'bentoo overlay add <path>', then run 'bentoo overlay commit' and 'bentoo overlay push'.\n"
 	if out != want {
 		t.Errorf("revive summary differs (U3)\ngot:\n%q\nwant:\n%q", out, want)
 	}

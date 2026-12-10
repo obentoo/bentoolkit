@@ -746,9 +746,10 @@ func TestAutoupdateReconcilePromptStatesWritableCount(t *testing.T) {
 	if !strings.Contains(out, "FIRST time") {
 		t.Errorf("the summary does not distinguish a first-time pin from a corrected one; got:\n%s", out)
 	}
-	// The publish warning is the reason the prompt exists at all.
-	if !strings.Contains(out, "PUBLISHED") {
-		t.Errorf("the prompt does not warn that packages.toml is published; got:\n%s", out)
+	// The publish warning is the reason the prompt exists at all, and it
+	// says who publishes: the next commit and push, never this command.
+	if !strings.Contains(out, noteRegistryNotPublished()) {
+		t.Errorf("the prompt does not say how packages.toml gets published; got:\n%s", out)
 	}
 }
 

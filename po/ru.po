@@ -730,7 +730,7 @@ msgid ""
 "  bentoo overlay autoupdate --repair net-misc/foo Repair a failed bump in its staged tree with claude\n"
 "  bentoo overlay autoupdate --lint                Check packages.toml against the record model\n"
 "  bentoo overlay autoupdate --lint --fix          Repair what the linter can, after showing the diff\n"
-"  bentoo overlay autoupdate --lint --fix --yes    Repair unattended (this overlay auto-commits and pushes)\n"
+"  bentoo overlay autoupdate --lint --fix --yes    Repair unattended (nothing is committed or pushed)\n"
 "  bentoo overlay autoupdate --mark-auto-disabled --except dev-libs/icu-compat,media-libs/libjxl-compat\n"
 "                                                  ONE-SHOT: unfreeze the entries the checker disabled before\n"
 "                                                  disabled_by existed, sparing the two deliberate pins. Run it\n"
@@ -783,7 +783,7 @@ msgstr ""
 "  bentoo overlay autoupdate --repair net-misc/foo Исправить неудачное обновление в промежуточном дереве с помощью claude\n"
 "  bentoo overlay autoupdate --lint                Проверка файла packages.toml на соответствие модели записей\n"
 "  bentoo overlay autoupdate --lint --fix          Исправить то, что может исправить линтер, после отображения diff\n"
-"  bentoo overlay autoupdate --lint --fix --yes    Исправление без участия пользователя (этот оверлей автоматически выполняет коммиты и пуши)\n"
+"  bentoo overlay autoupdate --lint --fix --yes    Исправление без участия пользователя (ничего не коммитится и не отправляется)\n"
 "  bentoo overlay autoupdate --mark-auto-disabled --except dev-libs/icu-compat,media-libs/libjxl-compat\n"
 "                                                  ОДНОКРАТНОЕ ДЕЙСТВИЕ: разморозить записи, которые ранее были отключены средством проверки\n"
 "                                                  Параметр disabled_by существовал, оставив без изменений две намеренно зафиксированные версии. Запустите его\n"
@@ -828,8 +828,8 @@ msgid "SKIP the compile gate rather than run it without a verified network names
 msgstr "ПРОПУСТИТЕ контрольную точку компиляции вместо того, чтобы запускать её без проверенного сетевого пространства имён. Без этого по-прежнему выполняется неизолированная компиляция, и ее прохождение помечается как «непроверенная изоляция». Для создания пространства имен требуются привилегии, которыми не обладает обычный пользователь, и Portage в любом случае сообщает о network-sandbox в FEATURES."
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "With --apply: sweep that package's directory after a successful apply. WITHOUT --apply: sweep the whole overlay — every package directory holding an ebuild no registry entry claims — optionally narrowed by a positional <category> or <category/package>. The full plan is printed BEFORE the confirmation, and the ebuilds are DELETED from an overlay that auto-commits and pushes, which is why an unattended sweep requires --yes. A directory whose entry has no version pin, or that no entry claims, is reported and left alone"
-msgstr "С флагом --apply: очистить каталог этого пакета после успешного применения. БЕЗ --apply: очистить весь оверлей — каждый каталог пакета, содержащий ebuild, на который не претендует ни одна запись реестра, — при желании можно сузить область действия с помощью позиционного <category> или <category/package>. Полный план выводится ПЕРЕД подтверждением, а ebuild-файлы УДАЛЯЮТСЯ из оверлея, который автоматически выполняет коммит и пуш, поэтому для автоматического выполнения очистки требуется флаг --yes. Каталог, запись которого не имеет привязки к версии или на который не претендует ни одна запись, регистрируется и остается без изменений."
+msgid "With --apply: sweep that package's directory after a successful apply. WITHOUT --apply: sweep the whole overlay — every package directory holding an ebuild no registry entry claims — optionally narrowed by a positional <category> or <category/package>. The full plan is printed BEFORE the confirmation, and the ebuilds are DELETED from the overlay's working tree, where the next commit and push publish the deletion, which is why an unattended sweep requires --yes. A directory whose entry has no version pin, or that no entry claims, is reported and left alone"
+msgstr "С флагом --apply: очистить каталог этого пакета после успешного применения. БЕЗ --apply: очистить весь оверлей — каждый каталог пакета, содержащий ebuild, на который не претендует ни одна запись реестра, — при желании можно сузить область действия с помощью позиционного <category> или <category/package>. Полный план выводится ПЕРЕД подтверждением, а ebuild-файлы УДАЛЯЮТСЯ из рабочего дерева оверлея, где следующий коммит и push опубликуют удаление, поэтому для автоматического выполнения очистки требуется флаг --yes. Каталог, запись которого не имеет привязки к версии или на который не претендует ни одна запись, регистрируется и остается без изменений."
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "max parallel checks/applies (1-100). A standalone --clean sweep does NOT take this default: it runs one directory at a time unless the flag is passed explicitly, because whether concurrent pkgdev manifest runs contend on DISTDIR or on pkgdev's own locking was never measured"
@@ -880,20 +880,20 @@ msgid "Check packages.toml against the record model: layout (# END marker, comme
 msgstr "Проверьте файл packages.toml на соответствие модели записи: структура (# маркер END, поле comments последним, отсутствие «плавающих» комментариев), набор полей (неизвестные или устаревшие ключи, избыточное enabled = true, канонический порядок полей) и семантика (недопустимые или неоднозначные записи, необъявленные строки релизов, отслеживание коммитов без базового источника)."
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "With --lint: repair in place the violations that have a mechanical fix (the retired binary key, a redundant enabled = true, the canonical field order). The unified diff is printed BEFORE the confirmation, and packages.toml is PUBLISHED — this overlay auto-commits and pushes, so the write reaches origin — which is why an unattended repair requires --yes. Findings no repair can guess (an entry tracking commits with no base source) are reported and left to a human"
-msgstr "С помощью --lint: исправление на месте нарушений, для которых существует механическое решение (устаревший двоичный ключ, избыточное enabled = true, канонический порядок полей). Объединенный diff выводится ДО подтверждения, а файл packages.toml ПУБЛИКУЕТСЯ — этот оверлей автоматически выполняет коммит и push, поэтому запись доходит до origin — именно поэтому для автоматического исправления требуется --yes. Проблемы, для которых невозможно подобрать автоматическое исправление (например, запись, отслеживающая коммиты без указания базового источника), сообщаются и передаются на рассмотрение человеку."
+msgid "With --lint: repair in place the violations that have a mechanical fix (the retired binary key, a redundant enabled = true, the canonical field order). The unified diff is printed BEFORE the confirmation, and packages.toml is tracked in the overlay's git, so the write reaches origin with the next commit and push — which is why an unattended repair requires --yes. Findings no repair can guess (an entry tracking commits with no base source) are reported and left to a human"
+msgstr "С помощью --lint: исправление на месте нарушений, для которых существует механическое решение (устаревший двоичный ключ, избыточное enabled = true, канонический порядок полей). Объединенный diff выводится ДО подтверждения, а файл packages.toml отслеживается в git оверлея, поэтому запись попадёт в origin со следующим коммитом и push — именно поэтому для автоматического исправления требуется --yes. Проблемы, для которых невозможно подобрать автоматическое исправление (например, запись, отслеживающая коммиты без указания базового источника), сообщаются и передаются на рассмотрение человеку."
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "ONE-SHOT MIGRATION: stamp disabled_by = \"auto\" on every entry the checker disabled before that key existed, so the reconciliation is free to re-enable them when their ebuild returns. Without it those entries state no origin, which now reads as a deliberate decision and freezes them for good. An entry that is held, already stamped, still enabled, or named in --except is left alone, and a second run changes nothing. The full plan is printed BEFORE the confirmation, and packages.toml is PUBLISHED — this overlay auto-commits and pushes, so the write reaches origin — which is why an unattended migration requires --yes"
-msgstr "ОДНОКРАТНАЯ МИГРАЦИЯ: проставьте disabled_by = \"auto\" для каждой записи, которую программа проверки отключила до появления этого ключа, чтобы при согласовании можно было снова включить их, когда их ebuild вернется. Без этого в таких записях не указывается источник, что теперь воспринимается как преднамеренное решение и навсегда блокирует их. Запись, которая УДЕРЖИВАЕТСЯ, уже ПОМЕЧЕНА, всё ещё ВКЛЮЧЕНА или указана в --except, остаётся без изменений, и повторный запуск ничего не меняет. Полный план выводится ПЕРЕД подтверждением, а файл packages.toml ПУБЛИКУЕТСЯ — это оверлей автоматически выполняет коммит и пуш, поэтому запись доходит до origin — именно поэтому для автоматической миграции требуется --yes"
+msgid "ONE-SHOT MIGRATION: stamp disabled_by = \"auto\" on every entry the checker disabled before that key existed, so the reconciliation is free to re-enable them when their ebuild returns. Without it those entries state no origin, which now reads as a deliberate decision and freezes them for good. An entry that is held, already stamped, still enabled, or named in --except is left alone, and a second run changes nothing. The full plan is printed BEFORE the confirmation, and packages.toml is tracked in the overlay's git, so the write reaches origin with the next commit and push — which is why an unattended migration requires --yes"
+msgstr "ОДНОКРАТНАЯ МИГРАЦИЯ: проставьте disabled_by = \"auto\" для каждой записи, которую программа проверки отключила до появления этого ключа, чтобы при согласовании можно было снова включить их, когда их ebuild вернется. Без этого в таких записях не указывается источник, что теперь воспринимается как преднамеренное решение и навсегда блокирует их. Запись, которая УДЕРЖИВАЕТСЯ, уже ПОМЕЧЕНА, всё ещё ВКЛЮЧЕНА или указана в --except, остаётся без изменений, и повторный запуск ничего не меняет. Полный план выводится ПЕРЕД подтверждением, а файл packages.toml отслеживается в git оверлея, поэтому запись попадёт в origin со следующим коммитом и push — именно поэтому для автоматической миграции требуется --yes"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "With --mark-auto-disabled: the entries the migration must NOT stamp, comma-separated or repeated. These are the pins a maintainer disabled ON PURPOSE — for this overlay, dev-libs/icu-compat and media-libs/libjxl-compat — and stamping one hands it back to the reconciliation that re-enabled and bumped it before. An entry naming no record in packages.toml ABORTS the run: a typo protects nothing and would otherwise pass in silence"
 msgstr "С флагом --mark-auto-disabled: записи, которые миграция НЕ должна помечать, разделённые запятыми или повторяющиеся. Это привязки, которые МЕЙНТЕЙНЕР ОТКЛЮЧИЛ НАМЕРЕННО — для этого оверлея это dev-libs/icu-compat и media-libs/libjxl-compat — и проставление метки на одной из них возвращает её в процесс согласования, который ранее повторно включил и обновил её. Запись, не соответствующая ни одной записи в packages.toml, ПРЕРЫВАЕТ выполнение: опечатка ни от чего не защищает и в противном случае прошла бы незамеченной."
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "Approve without prompting whatever this run would otherwise stop and ask about: the post-check registry reconciliation, a --lint --fix repair, a --mark-auto-disabled migration, and a standalone --clean sweep. REQUIRED for any non-interactive write — without it, a piped or scripted run prints what it would do and changes nothing. Note the reach: with --clean this DELETES ebuilds, and with --fix or --mark-auto-disabled it rewrites packages.toml, in an overlay that auto-commits and pushes"
-msgstr "Утверждать без запроса всё, из-за чего этот запуск иначе остановился бы и задал вопрос: согласование реестра после проверки, исправление --lint --fix, миграцию --mark-auto-disabled и отдельную очистку --clean. ОБЯЗАТЕЛЬНО для любой неинтерактивной записи — без этого флага команда, запущенная через конвейер или скрипт, выводит на экран то, что она собирается сделать, но ничего не изменяет. Обратите внимание на масштаб воздействия: с флагом --clean эта команда УДАЛЯЕТ ebuild-файлы, а с флагом --fix или --mark-auto-disabled она перезаписывает файл packages.toml в оверлее, который автоматически выполняет коммит и push."
+msgid "Approve without prompting whatever this run would otherwise stop and ask about: the post-check registry reconciliation, a --lint --fix repair, a --mark-auto-disabled migration, and a standalone --clean sweep. REQUIRED for any non-interactive write — without it, a piped or scripted run prints what it would do and changes nothing. Note the reach: with --clean this DELETES ebuilds, and with --fix or --mark-auto-disabled it rewrites packages.toml; nothing is committed or pushed, but the next commit and push publish it"
+msgstr "Утверждать без запроса всё, из-за чего этот запуск иначе остановился бы и задал вопрос: согласование реестра после проверки, исправление --lint --fix, миграцию --mark-auto-disabled и отдельную очистку --clean. ОБЯЗАТЕЛЬНО для любой неинтерактивной записи — без этого флага команда, запущенная через конвейер или скрипт, выводит на экран то, что она собирается сделать, но ничего не изменяет. Обратите внимание на масштаб воздействия: с флагом --clean эта команда УДАЛЯЕТ ebuild-файлы, а с флагом --fix или --mark-auto-disabled она перезаписывает файл packages.toml; ничего не коммитится и не отправляется, но следующий коммит и push это опубликуют."
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Distfiles directory used by pkgdev (default: the host's own DISTDIR, as reported by portageq distdir; overrides the autoupdate.distdir config key)"
@@ -941,10 +941,6 @@ msgid_plural "Wrote %d version pin(s) to packages.toml."
 msgstr[0] "Записано %d привязок версий в packages.toml."
 msgstr[1] "Записано %d привязки версий в packages.toml."
 msgstr[2] "Записано %d привязок версий в packages.toml."
-
-#: cmd/bentoo/overlay_autoupdate.go cmd/bentoo/overlay_autoupdate_sweep.go
-msgid "Review the diff before it is published: 'bentoo overlay diff'"
-msgstr "Просмотрите разницу перед публикацией: 'bentoo overlay diff'"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Registry Reconciliation"
@@ -1009,11 +1005,6 @@ msgid_plural "About to write %d version pin(s) into packages.toml — %d pinned 
 msgstr[0] "Собираемся записать %d привязку версий в packages.toml — %d привязано ВПЕРВЫЕ, %d устаревших привязок исправлено."
 msgstr[1] "Собираемся записать %d привязки версий в packages.toml — %d привязано ВПЕРВЫЕ, %d устаревших привязок исправлено."
 msgstr[2] "Собираемся записать %d привязок версий в packages.toml — %d привязано ВПЕРВЫЕ, %d устаревших привязок исправлено."
-
-#: cmd/bentoo/overlay_autoupdate.go cmd/bentoo/overlay_autoupdate_lintfix.go
-#: cmd/bentoo/overlay_autoupdate_markauto.go
-msgid "packages.toml is PUBLISHED: this overlay auto-commits and pushes, so this write reaches origin."
-msgstr "packages.toml ОПУБЛИКОВАН: этот оверлей автоматически выполняет коммит и пуш, поэтому эта запись попадает в origin."
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "--yes given: writing %d version pin(s) without a prompt."
@@ -1108,10 +1099,6 @@ msgstr "Непроверенные: %d (нет действительного д
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Failed:   %d"
 msgstr "Ошибок:   %d"
-
-#: cmd/bentoo/overlay_autoupdate.go
-msgid "Don't forget to commit the changes with 'bentoo overlay commit'"
-msgstr "Не забудьте зафиксировать изменения с помощью «bentoo overlay commit»"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Apply Result"
@@ -1555,11 +1542,6 @@ msgstr[1] "Исправлен файл packages.toml: записано %d изм
 msgstr[2] "Исправлен файл packages.toml: записано %d изменений."
 
 #: cmd/bentoo/overlay_autoupdate_lintfix.go
-#: cmd/bentoo/overlay_autoupdate_markauto.go cmd/bentoo/overlay_cooldown_set.go
-msgid "Review it before it is published: 'bentoo overlay diff'"
-msgstr "Просмотрите его перед публикацией: 'bentoo overlay diff'"
-
-#: cmd/bentoo/overlay_autoupdate_lintfix.go
 msgid "%d finding(s) still need a human — --fix does not guess at them:"
 msgid_plural "%d finding(s) still need a human — --fix does not guess at them:"
 msgstr[0] "%d проблеме всё ещё требуется вмешательство человека — --fix не может их исправить самостоятельно:"
@@ -1752,6 +1734,21 @@ msgstr "Зеркало: KEYWORDS не переписан (значение не 
 #: cmd/bentoo/overlay_autoupdate_mirror.go
 msgid "Note: no local ::gentoo tree could be read (set BENTOO_GENTOO_REPO), so no bump was checked for leaving ::gentoo behind"
 msgstr "Примечание: не удалось прочитать локальное дерево ::gentoo (задайте BENTOO_GENTOO_REPO), поэтому ни одно обновление не проверено на опережение ::gentoo"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%d mirror(s) ::gentoo passed with python3_15 after dropping the version they copy: what differs cannot be attributed to the overlay, so compare each with ::gentoo's ebuild and retire it unless something of ours remains"
+msgid_plural "%d mirror(s) ::gentoo passed with python3_15 after dropping the version they copy: what differs cannot be attributed to the overlay, so compare each with ::gentoo's ebuild and retire it unless something of ours remains"
+msgstr[0] "%d зеркало ::gentoo обогнал с python3_15, удалив версию, которую оно копирует: различия нельзя приписать оверлею, поэтому сравните его с ebuild из ::gentoo и уберите, если в нём не осталось ничего нашего"
+msgstr[1] "%d зеркала ::gentoo обогнал с python3_15, удалив версии, которые они копируют: различия нельзя приписать оверлею, поэтому сравните каждое с ebuild из ::gentoo и уберите, если в нём не осталось ничего нашего"
+msgstr[2] "%d зеркал ::gentoo обогнал с python3_15, удалив версии, которые они копируют: различия нельзя приписать оверлею, поэтому сравните каждое с ebuild из ::gentoo и уберите, если в нём не осталось ничего нашего"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%s:%s  ours %s, ::gentoo %s — cannot tell whose change it is; differs by: %s"
+msgstr "%s:%s  наша %s, ::gentoo %s — нельзя определить, чьё это изменение; отличается: %s"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%s:%s  ours %s, ::gentoo %s — retire candidate, its tags declare only python3_15; differs by: %s"
+msgstr "%s:%s  наша %s, ::gentoo %s — кандидат на удаление, его теги объявляют только python3_15; отличается: %s"
 
 #: cmd/bentoo/overlay_autoupdate_mirror.go
 msgid "%d mirror(s) overtaken by ::gentoo: python3_15 profiles get ::gentoo's version, which lacks python3_15"
@@ -2030,10 +2027,6 @@ msgid_plural "Re-run with --yes to remove these %d ebuild(s) unattended."
 msgstr[0] "Запустите повторно с флагом --yes, чтобы удалить эти %d ebuild без запроса подтверждения."
 msgstr[1] "Запустите повторно с флагом --yes, чтобы удалить эти %d ebuild-файла без запроса подтверждения."
 msgstr[2] "Запустите повторно с параметром --yes, чтобы удалить эти %d ebuild-файлов без запроса подтверждения."
-
-#: cmd/bentoo/overlay_autoupdate_sweep.go
-msgid "These ebuilds are deleted from the overlay, which auto-commits and publishes."
-msgstr "Эти ebuild удаляются из оверлея, который автоматически выполняет коммит и публикацию."
 
 #: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "Remove %d ebuild(s) from %d director(ies)?"
@@ -3102,10 +3095,6 @@ msgstr[1] "  Указан флаг --keep-registry: файл .autoupdate/package
 msgstr[2] "  --keep-registry указан: файл .autoupdate/packages.toml не был изменён, и в нём по-прежнему хранятся записи о %d удалённых пакетах.\n"
 
 #: cmd/bentoo/overlay_prune.go
-msgid "  Review the diff before it is published: 'bentoo overlay diff'"
-msgstr "  Просмотрите diff перед публикацией: 'bentoo overlay diff'"
-
-#: cmd/bentoo/overlay_prune.go
 msgid "  %s/%s was planned as removable but is in the refused group; no confirmation covers that group, so it was left alone (this is a bug in the prune planner).\n"
 msgstr "  %s/%s был запланирован к удалению, но находится в группе отказанных; ни одно подтверждение не распространяется на эту группу, поэтому он был оставлен без изменений (это ошибка в планировщике очистки).\n"
 
@@ -3126,10 +3115,6 @@ msgstr[2] "  Не интерактивный терминал, и флаг --yes
 #: cmd/bentoo/overlay_prune.go
 msgid "  Re-run with --yes to carry them out unattended."
 msgstr "  Запустите повторно с флагом --yes, чтобы выполнить их без участия пользователя."
-
-#: cmd/bentoo/overlay_prune.go
-msgid "  These package directories are deleted from the overlay, which auto-commits and publishes within minutes."
-msgstr "  Эти каталоги пакетов удаляются из оверлея, который автоматически фиксирует изменения и публикует их в течение нескольких минут."
 
 #: cmd/bentoo/overlay_prune.go
 msgid "Remove %d package(s) ::gentoo already provides?"
@@ -3374,6 +3359,22 @@ msgstr "  В реестре объявляется статус «patched», и 
 #: cmd/bentoo/overlay_prune.go
 msgid "  Repair or restore .autoupdate/packages.toml in the overlay, then re-run."
 msgstr "  Восстановите или верните в исходное состояние файл .autoupdate/packages.toml в оверлее, а затем запустите команду повторно."
+
+#: cmd/bentoo/overlay_publish_notes.go
+msgid "Written to the working tree only: nothing was committed or pushed. Review with 'bentoo overlay diff', stage the paths you want with 'bentoo overlay add <path>', then run 'bentoo overlay commit' and 'bentoo overlay push'."
+msgstr "Записано только в рабочее дерево: ничего не закоммичено и не отправлено. Проверьте с помощью 'bentoo overlay diff', добавьте нужные пути в индекс через 'bentoo overlay add <path>', затем выполните 'bentoo overlay commit' и 'bentoo overlay push'."
+
+#: cmd/bentoo/overlay_publish_notes.go
+msgid "Written to the working tree only: nothing was committed or pushed. Stage what the apply wrote with 'bentoo overlay add --autoupdate', then run 'bentoo overlay commit' and 'bentoo overlay push'."
+msgstr "Записано только в рабочее дерево: ничего не закоммичено и не отправлено. Добавьте в индекс то, что записал apply, через 'bentoo overlay add --autoupdate', затем выполните 'bentoo overlay commit' и 'bentoo overlay push'."
+
+#: cmd/bentoo/overlay_publish_notes.go
+msgid "These files are deleted from the overlay's working tree. This command commits and pushes nothing: the deletion is published by 'bentoo overlay commit' and 'bentoo overlay push'."
+msgstr "Эти файлы удаляются из рабочего дерева оверлея. Эта команда ничего не коммитит и не отправляет: удаление публикуется командами 'bentoo overlay commit' и 'bentoo overlay push'."
+
+#: cmd/bentoo/overlay_publish_notes.go
+msgid "packages.toml is tracked in the overlay's git. This command commits and pushes nothing: the write is published by the next 'bentoo overlay commit' and 'bentoo overlay push'."
+msgstr "packages.toml отслеживается в git оверлея. Эта команда ничего не коммитит и не отправляет: запись публикуется следующими 'bentoo overlay commit' и 'bentoo overlay push'."
 
 #: cmd/bentoo/overlay_pull.go
 msgid "Pull upstream changes into the overlay"
@@ -5811,6 +5812,27 @@ msgstr[2] "Удалено %d элементов."
 #: misc/safety/bentoo-secure-delete.desktop.in
 msgid "Delete permanently (Bentoo code)"
 msgstr "Удалить безвозвратно (код Bentoo)"
+
+#~ msgid "Review the diff before it is published: 'bentoo overlay diff'"
+#~ msgstr "Просмотрите разницу перед публикацией: 'bentoo overlay diff'"
+
+#~ msgid "packages.toml is PUBLISHED: this overlay auto-commits and pushes, so this write reaches origin."
+#~ msgstr "packages.toml ОПУБЛИКОВАН: этот оверлей автоматически выполняет коммит и пуш, поэтому эта запись попадает в origin."
+
+#~ msgid "Don't forget to commit the changes with 'bentoo overlay commit'"
+#~ msgstr "Не забудьте зафиксировать изменения с помощью «bentoo overlay commit»"
+
+#~ msgid "Review it before it is published: 'bentoo overlay diff'"
+#~ msgstr "Просмотрите его перед публикацией: 'bentoo overlay diff'"
+
+#~ msgid "These ebuilds are deleted from the overlay, which auto-commits and publishes."
+#~ msgstr "Эти ebuild удаляются из оверлея, который автоматически выполняет коммит и публикацию."
+
+#~ msgid "  Review the diff before it is published: 'bentoo overlay diff'"
+#~ msgstr "  Просмотрите diff перед публикацией: 'bentoo overlay diff'"
+
+#~ msgid "  These package directories are deleted from the overlay, which auto-commits and publishes within minutes."
+#~ msgstr "  Эти каталоги пакетов удаляются из оверлея, который автоматически фиксирует изменения и публикует их в течение нескольких минут."
 
 #~ msgid "%d bump(s) need you: each is offered an interactive repair session, one at a time. Answer n to skip one."
 #~ msgid_plural "%d bump(s) need you: each is offered an interactive repair session, one at a time. Answer n to skip one."

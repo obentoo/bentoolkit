@@ -56,7 +56,9 @@ func (ar *autoupdateRun) noteUnknownGentooTree(result *autoupdate.ApplyResult) {
 // reportMirrors prints, after a check's report, the python3_15 mirrors
 // ::gentoo overtook (Portage installs ::gentoo's version without python3_15)
 // or made redundant, the ones whose python3_15 ::gentoo now lists but that
-// are kept for a divergence of their own, and the stale lines of the mirror guard block. only
+// are kept for a divergence of their own, the ones whose difference cannot be
+// attributed because ::gentoo dropped the version they mirror, and the stale
+// lines of the mirror guard block. only
 // narrows it to one registry key's package, "" reports the whole overlay.
 // Every finding is also a structured log record. It is best-effort: a sweep
 // that fails is logged and the check's exit code is not touched.
@@ -75,7 +77,7 @@ func (ar *autoupdateRun) reportMirrors(overlayPath string, checked []autoupdate.
 	atom, _ := ebuilds.SplitPkgSlot(only)
 	keep := func(f autoupdate.MirrorFinding) bool { return only == "" || f.Package == atom }
 
-	var overtaken, redundant, kept []autoupdate.MirrorFinding
+	var overtaken, redundant, kept, unattributed []autoupdate.MirrorFinding
 	for _, f := range sweep.Overtaken {
 		if keep(f) {
 			overtaken = append(overtaken, f)
@@ -96,6 +98,14 @@ func (ar *autoupdateRun) reportMirrors(overlayPath string, checked []autoupdate.
 				"ours", f.Ours, "gentoo", f.Gentoo, "kept_for", f.Kept)
 		}
 	}
+	for _, f := range sweep.Unattributed {
+		if keep(f) {
+			unattributed = append(unattributed, f)
+			ar.log().Warn("mirror: ::gentoo lists python3_15 above a mirror whose version it no longer carries, difference not attributable",
+				"package", f.Package, "slot", f.Slot, "ours", f.Ours, "gentoo", f.Gentoo,
+				"differs", f.Unattributed, "python_only_tags", f.PythonOnlyTags, "retire_candidate", f.PythonOnlyTags)
+		}
+	}
 	var guard []string
 	if only == "" {
 		for _, g := range sweep.Guard {
@@ -103,10 +113,29 @@ func (ar *autoupdateRun) reportMirrors(overlayPath string, checked []autoupdate.
 			ar.log().Warn("mirror: stale guard entry", "line", g.Line, "entry", g.Text, "reason", g.Reason)
 		}
 	}
-	if quiet || len(overtaken)+len(redundant)+len(kept)+len(guard) == 0 {
+	if quiet || len(overtaken)+len(redundant)+len(kept)+len(unattributed)+len(guard) == 0 {
 		return
 	}
 	printMirrorReport(overtaken, redundant, kept, guard, queued)
+	printUnattributedMirrors(unattributed)
+}
+
+// printUnattributedMirrors lists the mirrors ::gentoo passed with python3_15
+// after dropping the version they copy. What differs may be ::gentoo's own
+// later edit, so each row offers the retirement and names what to compare; it
+// never says the mirror is kept.
+func printUnattributedMirrors(unattributed []autoupdate.MirrorFinding) {
+	if len(unattributed) == 0 {
+		return
+	}
+	output.Warning.Printf(i18n.TCount("%d mirror(s) ::gentoo passed with python3_15 after dropping the version they copy: what differs cannot be attributed to the overlay, so compare each with ::gentoo's ebuild and retire it unless something of ours remains", len(unattributed))+"\n", len(unattributed))
+	for _, f := range unattributed {
+		row := i18n.T("%s:%s  ours %s, ::gentoo %s — cannot tell whose change it is; differs by: %s")
+		if f.PythonOnlyTags {
+			row = i18n.T("%s:%s  ours %s, ::gentoo %s — retire candidate, its tags declare only python3_15; differs by: %s")
+		}
+		output.Warning.Printf("  "+row+"\n", f.Package, f.Slot, f.Ours, f.Gentoo, f.Unattributed)
+	}
 }
 
 // printMirrorReport is reportMirrors' footer: one block per non-empty list.

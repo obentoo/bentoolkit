@@ -33,6 +33,12 @@ const (
 	// ::gentoo's (Assessment.Kept): the mirror stays, and only its header and
 	// tags are stale.
 	StateKept
+	// StateUnattributed means ::gentoo lists python3_15 above our version and
+	// no longer carries the version we mirrored, and our copy has a line or a
+	// files/ entry none of ::gentoo's ebuilds has. Without the base nobody can
+	// tell our divergence from ::gentoo's own later edit, so neither "kept"
+	// nor "redundant" is claimed (Assessment.Unattributed).
+	StateUnattributed
 )
 
 // String is the state's word in logs and reports.
@@ -44,6 +50,8 @@ func (s State) String() string {
 		return "redundant"
 	case StateKept:
 		return "kept"
+	case StateUnattributed:
+		return "unattributed"
 	case StateCurrent:
 		return "current"
 	}
@@ -71,6 +79,13 @@ type Assessment struct {
 	// Kept is, for StateKept, what our copy carries that ::gentoo's does not,
 	// in one English phrase.
 	Kept string
+	// Unattributed is, for StateUnattributed, what our copy has that no
+	// ::gentoo ebuild has, in one English phrase: evidence, not a divergence.
+	Unattributed string
+	// PythonOnlyTags reports whether the ebuild's BENTOO-DIVERGENCE tags
+	// exist and declare nothing beyond the python target. With
+	// StateUnattributed it makes the mirror a retire candidate.
+	PythonOnlyTags bool
 }
 
 // Detail is the assessment in one English sentence, for logs and reports.
@@ -85,6 +100,13 @@ func (a Assessment) Detail() string {
 	case StateKept:
 		return fmt.Sprintf("kept: %s now in ::gentoo (%s-%s, SLOT %s, at or above our %s); the mirror is kept for: %s; update its header and BENTOO-DIVERGENCE tags",
 			Target, a.Package, a.Gentoo, a.Slot, a.Ours, a.Kept)
+	case StateUnattributed:
+		advice := "cannot tell whose change that is: compare our copy with that ebuild, then retire the mirror if nothing of ours remains or re-derive it from that ebuild"
+		if a.PythonOnlyTags {
+			advice = "our BENTOO-DIVERGENCE tags declare only the " + Target + " change, so the difference is ::gentoo's own later edit unless the tags are wrong: retire candidate, compare our copy with that ebuild before retiring the mirror"
+		}
+		return fmt.Sprintf("unattributed: %s now in ::gentoo (%s-%s, SLOT %s, above our %s), and ::gentoo no longer carries %s-%s, the version we mirrored: %s; %s",
+			Target, a.Package, a.Gentoo, a.Slot, a.Ours, a.Package[strings.IndexByte(a.Package, '/')+1:], a.Ours, a.Unattributed, advice)
 	case StateCurrent:
 	}
 	return fmt.Sprintf("current: our mirror %s-%s (SLOT %s) is ahead of ::gentoo's %s", a.Package, a.Ours, a.Slot, a.Gentoo)
@@ -205,12 +227,27 @@ func Assess(overlay, gentoo, category, pn, patched string) ([]Assessment, error)
 		case cmp > 0 && !a.GentooLists:
 			a.State = StateOvertaken
 		case cmp >= 0 && a.GentooLists && a.Declared:
-			if a.Kept, err = kept(overlay, gentoo, category, pn, top, theirs); err != nil {
+			differs, hasBase, err := kept(overlay, gentoo, category, pn, top, theirs)
+			if err != nil {
 				return nil, err
 			}
-			a.State = StateRedundant
-			if a.Kept != "" {
+			// Kept needs the difference to be ours: ::gentoo still carries
+			// our version to compare with, or a BENTOO-DIVERGENCE tag
+			// declares more than the python target. With the base gone and no
+			// such tag it is unattributed: sys-auth/polkit-128 was a pure
+			// mirror whose old lines ::gentoo's 128-r1 rewrote, and calling
+			// them our divergence kept a mirror that had none.
+			declared, pythonOnly := declaredBeyondTarget(top.body)
+			switch {
+			case differs == "":
+				a.State = StateRedundant
+			case hasBase:
+				a.State, a.Kept = StateKept, differs
+			case declared != "":
 				a.State = StateKept
+				a.Kept = fmt.Sprintf("the ebuild declares a divergence beyond PYTHON_COMPAT (%q); %s", declared, differs)
+			default:
+				a.State, a.Unattributed, a.PythonOnlyTags = StateUnattributed, differs, pythonOnly
 			}
 		}
 		out = append(out, a)
@@ -218,9 +255,24 @@ func Assess(overlay, gentoo, category, pn, patched string) ([]Assessment, error)
 	return out, nil
 }
 
+// declaredBeyondTarget reads the ebuild's BENTOO-DIVERGENCE tags: beyond is
+// the first one that declares more than the python target, "" when none does,
+// and pythonOnly reports that tags exist and every one is about that target.
+func declaredBeyondTarget(body string) (beyond string, pythonOnly bool) {
+	tags := DivergenceTags(body)
+	for _, tag := range tags {
+		if !pythonOnlyTag(tag) {
+			return tag, false
+		}
+	}
+	return "", len(tags) > 0
+}
+
 // kept is what our top version carries that ::gentoo's ebuilds and files/ do
-// not, "" when nothing: the divergence line, then each files/ entry.
-func kept(overlay, gentoo, category, pn string, top version, theirs []version) (string, error) {
+// not, "" when nothing: the divergence line, then each files/ entry. hasBase
+// reports whether ::gentoo still carries our exact version: only then is the
+// difference known to be ours and not ::gentoo's edit of a later version.
+func kept(overlay, gentoo, category, pn string, top version, theirs []version) (differs string, hasBase bool, err error) {
 	var parts []string
 	var base []byte
 	for _, v := range theirs {
@@ -230,7 +282,7 @@ func kept(overlay, gentoo, category, pn string, top version, theirs []version) (
 	}
 	others, err := EbuildBodies(filepath.Join(gentoo, category, pn))
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if line := Divergence([]byte(top.body), base, others); line != "" {
 		if base != nil {
@@ -242,12 +294,12 @@ func kept(overlay, gentoo, category, pn string, top version, theirs []version) (
 	files, err := FilesDiverging([]byte(top.body), pn, top.pvr,
 		filepath.Join(overlay, category, pn, "files"), filepath.Join(gentoo, category, pn, "files"))
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	for _, f := range files {
 		parts = append(parts, "files/"+f)
 	}
-	return strings.Join(parts, "; "), nil
+	return strings.Join(parts, "; "), base != nil, nil
 }
 
 // SlotOf returns the main SLOT of tree/category/pn/pn-pvr.ebuild.

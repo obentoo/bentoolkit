@@ -782,6 +782,19 @@ Authentication is hybrid, selected by `llm.bare`:
 
 **An expired or missing login is named, once.** When the `claude` CLI answers that it is not authenticated (for example `Failed to authenticate: OAuth session expired`), bentoo reports "claude is not authenticated", quotes the CLI's line and tells you to log in by running `claude` (or to check the configured Anthropic API key) and re-run, instead of printing an exit code. A package whose build or Manifest fix hit it reads "the LLM build fixer was unavailable, so no repair was attempted", and each fixer, reviewer and the `overlay compare` review client stop starting `claude` for the rest of the run after the first such answer.
 
+**A `claude` call that exits non-zero says why.** Its log record is a WARN,
+`claude CLI invocation finished outcome=exited-non-zero`, carrying
+`exit_code`, `stderr_tail` (the end of what the CLI wrote on stderr) and
+`cli_said` (the errors or result of its JSON reply), plus `auth_failure=true`
+with the remedy when the cause is a missing login. The error bentoo reports
+names the exit status and the same text. Each quoted piece is one line of at
+most 300 characters with terminal escapes removed, and anything named or
+shaped like a credential (`*KEY=…`, `Authorization: …`, `sk-ant-…`) is
+masked; the command line and the environment are never logged. In
+`bentoo overlay compare`, the "Left Without an Answer" row of a failed review
+ends with that error: `review failed (exited non-zero): … exit status 1: …`.
+A call that finished normally stays an INFO record.
+
 #### Files named for the old version
 
 A bump renames the ebuild and nothing in `files/`. When the ebuild builds a
@@ -892,7 +905,20 @@ KEYWORDS):
 - **kept** — the same, except ours still diverges (dev-debug/rr-5.10.0 installs
   an OpenRC initd ::gentoo's lacks). The mirror stays; the report says
   `python3_15 now in ::gentoo; the mirror is kept for: <divergence>` so its
-  header and `BENTOO-DIVERGENCE` tags can be updated. Nothing is queued.
+  header and `BENTOO-DIVERGENCE` tags can be updated. Nothing is queued. Kept
+  is claimed only when the difference is known to be ours: ::gentoo still
+  carries our exact version to compare with, or a `BENTOO-DIVERGENCE` tag
+  declares more than the python target.
+- **unattributed** — ::gentoo lists `python3_15` above our version and no
+  longer carries the version we copied, and ours has a line or a `files/`
+  entry no ::gentoo ebuild has, with no tag declaring it. Nobody can tell our
+  divergence from ::gentoo's own later edit: sys-auth/polkit-128 was a pure
+  mirror, and ::gentoo's 128-r1 rewrote the `inherit` line our copy still
+  had. The report never says "kept". It says **retire candidate** when the
+  ebuild's tags declare only the python target, and **cannot tell** when it
+  has no tag; either way it names the first differing line, so compare our
+  copy with ::gentoo's ebuild and retire the mirror unless something of ours
+  remains. Nothing is queued.
 
 The candidate of a re-mirror is **::gentoo's new ebuild**, never our copy
 carried forward: its `PYTHON_COMPAT` widened with what ours adds, and our
@@ -909,7 +935,7 @@ lacks or holds with other bytes. The new version's md5-cache entry is deleted
 and regenerated, never renamed.
 
 After the check's report, a sweep of the whole overlay lists every overtaken,
-redundant and kept mirror, with what the check did about each, and the stale lines
+redundant, kept and unattributed mirror, with what the check did about each, and the stale lines
 of the mirror guard block (see [`--lint`](overlay.md)).
 
 #### The mirror guard follows the bump
@@ -1787,6 +1813,38 @@ time. A diverged checkout
 (ahead and behind) counts as behind. An overlay that is not the top of a git
 checkout, a detached `HEAD` and a branch with no upstream skip the check
 (logged at DEBUG).
+
+#### What autoupdate commits and pushes
+
+Nothing. `bentoo overlay autoupdate` only changes the working tree of the
+overlay checkout, in every mode that writes: `--apply` (with or without
+`--clean` and `--cooldown`), a standalone `--clean`, `--revive`, `--repair`,
+`--lint --fix`, `--mark-auto-disabled` and the version pins `--check` writes.
+The same holds for `bentoo overlay prune` and `bentoo overlay cooldown`. No
+configuration key and no outcome of a run (every bump passing, no bump
+failing) changes that: the only commands that run `git commit` and `git push`
+are `bentoo overlay commit` and `bentoo overlay push`.
+
+So after a run that wrote something, the tree is uncommitted until you
+publish it:
+
+```bash
+bentoo overlay diff                 # review
+bentoo overlay add --autoupdate     # stage exactly what --apply wrote
+bentoo overlay commit
+bentoo overlay push
+```
+
+`add --autoupdate` covers what `--apply` recorded; stage anything else a run
+changed (a standalone `--clean`, a repaired `packages.toml`) by path with
+`bentoo overlay add <path>`. Every command says so when it ends: `Written to
+the working tree only: nothing was committed or pushed`, with these steps.
+Where this page says a bump is "published", it means written into the overlay
+checkout, as opposed to the staged copy the gates read.
+
+If something else commits or pushes the checkout (a script, a timer, another
+session), it publishes whatever these commands left in the tree. That is why
+deletions and `packages.toml` writes ask for a confirmation or `--yes`.
 
 #### Example Autoupdate Workflow
 

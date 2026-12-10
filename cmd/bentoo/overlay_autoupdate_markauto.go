@@ -96,7 +96,7 @@ func (ar *autoupdateRun) runMarkAutoDisabled(overlayPath string) error {
 	for _, pkg := range marked {
 		fmt.Println("    " + pkg)
 	}
-	output.Info.Println("  " + i18n.T("Review it before it is published: 'bentoo overlay diff'"))
+	output.Info.Println("  " + noteNotPublished())
 
 	// The plan and the write are separate reads of the same file, and only the
 	// second one touched it. A shortfall means a record the plan selected has an
@@ -154,7 +154,7 @@ func printAutoDisableGroup(style *color.Color, heading string, pkgs []string) {
 // answer is no — a run that silently declines to write is indistinguishable from
 // one that wrote and failed to say so.
 func (ar *autoupdateRun) confirmAutoDisableMigration(plan *registry.AutoDisableMigration) bool {
-	output.Warning.Println("  " + i18n.T("packages.toml is PUBLISHED: this overlay auto-commits and pushes, so this write reaches origin."))
+	output.Warning.Println("  " + noteRegistryNotPublished())
 
 	if ar.opts.yes {
 		// An explicit, in-so-many-words approval. Stdin is never read on this

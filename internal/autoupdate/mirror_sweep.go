@@ -12,7 +12,7 @@ import (
 	"github.com/obentoo/bentoolkit/internal/gentoo/repo"
 )
 
-// MirrorFinding is one overtaken, redundant or kept mirror the sweep found, with
+// MirrorFinding is one overtaken, redundant, kept or unattributed mirror the sweep found, with
 // what the registry lets the check do about it.
 type MirrorFinding struct {
 	mirror.Assessment
@@ -32,8 +32,13 @@ type MirrorSweep struct {
 	// Kept is every declared mirror whose python3_15 ::gentoo now lists but
 	// which still carries a divergence of its own (mirror.StateKept): not a
 	// retirement, a stale header.
-	Kept  []MirrorFinding
-	Guard []mirror.GuardIssue
+	Kept []MirrorFinding
+	// Unattributed is every declared mirror whose python3_15 ::gentoo now
+	// lists above a version it no longer carries, while our copy has lines or
+	// files no ::gentoo ebuild has (mirror.StateUnattributed): nobody can say
+	// whose change that is, so it is neither kept nor redundant.
+	Unattributed []MirrorFinding
+	Guard        []mirror.GuardIssue
 }
 
 // SweepMirrors measures every package of overlay against ::gentoo at gentoo
@@ -86,6 +91,8 @@ func SweepMirrors(overlay, gentoo string, cfg *registry.PackagesConfig) (MirrorS
 					sweep.Redundant = append(sweep.Redundant, f)
 				case mirror.StateKept:
 					sweep.Kept = append(sweep.Kept, f)
+				case mirror.StateUnattributed:
+					sweep.Unattributed = append(sweep.Unattributed, f)
 				case mirror.StateCurrent:
 				}
 			}

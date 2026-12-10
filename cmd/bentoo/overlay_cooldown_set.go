@@ -146,7 +146,7 @@ func runCooldownEdit(cmd *cobra.Command, verb string, opts cooldownEditOpts, req
 			"old_days", cooldownDaysLog(c.OldDays), "new_days", cooldownDaysLog(c.NewDays))
 	}
 	output.Success.Printf(i18n.TCount("packages.toml: %d record(s) changed", len(edit.Changes))+"\n", len(edit.Changes))
-	output.Info.Println("  " + i18n.T("Review it before it is published: 'bentoo overlay diff'"))
+	output.Info.Println("  " + noteNotPublished())
 	warnIfCooldownDisabled(log, overlayPath)
 
 	if !opts.sweep {
