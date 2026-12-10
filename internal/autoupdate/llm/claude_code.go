@@ -587,11 +587,13 @@ func (c *ClaudeCodeClient) run(ctx context.Context, instruction string, content 
 	// channel for a duration, so a log line at the external-call boundary is
 	// the sink, as the project convention asks.
 	//
-	// Info, not Warn: a call at its ordinary cost is an event, not a
-	// degradation, and one measurement must not be split across two sinks. The
-	// line carries a duration and an outcome only — never the API key.
+	// Info for a call at its ordinary cost: an event, not a degradation. A
+	// non-zero exit is a Warn carrying what explains it (logClaudeInvocation):
+	// its exit code and the sanitized end of what the CLI said. One record per
+	// invocation either way, and never the API key.
+	var exitDiagnosis *claudeExitDiagnosis
 	defer func() {
-		c.logger().Info("claude CLI invocation finished", "outcome", outcome.String(), "elapsed", elapsed)
+		logClaudeInvocation(c.logger(), outcome, elapsed, exitDiagnosis)
 	}()
 
 	// Attempt to parse the envelope regardless of exit code: a non-zero exit
@@ -650,23 +652,13 @@ func (c *ClaudeCodeClient) run(ctx context.Context, instruction string, content 
 			// framed as an exit as well, never as a success.
 		}
 
-		// A missing login outranks the exit framing: "exit 1 (success)" hides
-		// the one cause whose remedy is not in bentoo at all.
-		if reason, ok := ClaudeAuthFailure(env, stderrStr); ok {
-			return "", withClaudeOutcome(c.authLatch.Observe(NotAuthenticatedError(reason)), ErrClaudeExitedNonZero)
-		}
+		// What the CLI said about its own failure, read once for the record
+		// above and the error below: sanitized and bounded, with the key this
+		// client holds masked wherever the CLI echoed it.
+		diag := diagnoseClaudeExit(runErr, env, stderrStr, []string{c.apiKey})
+		exitDiagnosis = &diag
 
-		// claudeExitedNonZero: the process ran and exited with a status. Its
-		// three messages are byte for byte the ones existing tests and every
-		// operator already read. Prefer the structured errors/subtype from the
-		// envelope when available; fall back to stderr.
-		if jsonErr == nil && (len(env.Errors) > 0 || env.Subtype != "") {
-			return "", withClaudeOutcome(fmt.Errorf("%w: claude CLI failed (%s): %s", ErrLLMRequestFailed, env.Subtype, strings.Join(env.Errors, "; ")), ErrClaudeExitedNonZero)
-		}
-		if stderrStr != "" {
-			return "", withClaudeOutcome(fmt.Errorf("%w: claude CLI failed: %w: %s", ErrLLMRequestFailed, runErr, stderrStr), ErrClaudeExitedNonZero)
-		}
-		return "", withClaudeOutcome(fmt.Errorf("%w: claude CLI failed: %w", ErrLLMRequestFailed, runErr), ErrClaudeExitedNonZero)
+		return "", c.exitedNonZeroError(runErr, env, jsonErr == nil, diag)
 	}
 
 	if jsonErr != nil {

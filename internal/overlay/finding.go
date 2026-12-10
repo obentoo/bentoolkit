@@ -279,6 +279,12 @@ const (
 	// lists, but whose ebuild or files/ still diverge from ::gentoo's: the
 	// mirror stays, its header and tags are stale. Never a removal.
 	FindingMirrorKept
+	// FindingMirrorUnattributed is a declared mirror whose python3_15 ::gentoo
+	// now lists above a version it no longer carries, while our copy has
+	// lines or files no ::gentoo ebuild has. With the base gone the difference
+	// may be ::gentoo's own later edit, so it is a retire candidate to compare
+	// by hand, never a "kept" divergence.
+	FindingMirrorUnattributed
 )
 
 // String returns the finding's stable word, used in a report and in an export.
@@ -300,6 +306,8 @@ func (k FindingKind) String() string {
 		return "mirror-redundant"
 	case FindingMirrorKept:
 		return "mirror-kept"
+	case FindingMirrorUnattributed:
+		return "mirror-unattributed"
 	case FindingUndeclaredDivergence:
 		return "undeclared-divergence"
 	case FindingDeclaredDivergence:

@@ -143,7 +143,7 @@ func TestRun_AnUnrelatedFailureLeavesTheLatchOpen(t *testing.T) {
 		if errors.Is(err, ErrClaudeNotAuthenticated) {
 			t.Fatalf("call %d: an unrelated failure %q was classified as a login failure", i+1, err)
 		}
-		if want := "LLM API request failed: claude CLI failed (error_during_execution): boom"; err == nil || err.Error() != want {
+		if want := "LLM API request failed: claude CLI failed (error_during_execution): exit status 3: boom"; err == nil || err.Error() != want {
 			t.Errorf("call %d: %v; want the unchanged %q", i+1, err, want)
 		}
 	}

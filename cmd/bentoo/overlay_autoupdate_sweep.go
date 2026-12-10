@@ -277,7 +277,7 @@ func (ar *autoupdateRun) confirmSweep(batch autoupdate.SweepBatch) bool {
 	}
 
 	fmt.Println()
-	output.Warning.Println("  " + i18n.T("These ebuilds are deleted from the overlay, which auto-commits and publishes."))
+	output.Warning.Println("  " + noteDeletionNotPublished())
 	return ar.deps.confirmSweep(fmt.Sprintf(
 		i18n.TCount("Remove %d ebuild(s) from %d director(ies)?", batch.TotalRemove), batch.TotalRemove, dirs))
 }
@@ -329,6 +329,6 @@ func displaySweepReport(report autoupdate.SweepReport) {
 		output.Warning.Printf("  "+i18n.TCount("%d director(ies) failed — nothing else was affected.", report.Failed)+"\n", report.Failed)
 	}
 	if report.Removed > 0 {
-		output.Info.Println("  " + i18n.T("Review the diff before it is published: 'bentoo overlay diff'"))
+		output.Info.Println("  " + noteNotPublished())
 	}
 }

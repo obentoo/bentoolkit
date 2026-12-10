@@ -892,7 +892,7 @@ func compareUnansweredSection(r CompareRun, opts SectionOptions) Section {
 	s.Rows.Headers = []string{opts.t(i18n.N("PACKAGE")), opts.t(i18n.N("LOCAL")), opts.t(i18n.N("REMOTE")), opts.t(i18n.N("WHY"))}
 	for _, u := range r.Unanswered {
 		// The reason is the adapter's closed vocabulary plus, for a failed
-		// lookup, the error's own text; only the fixed words have a catalog
+		// lookup or a failed review, the error's own text; only the fixed words have a catalog
 		// entry, so an error stays English, as errors do everywhere.
 		s.Rows.Rows = append(s.Rows.Rows, Row{Cells: []string{u.Package, u.Local, u.Remote, opts.t(u.Reason)}})
 	}

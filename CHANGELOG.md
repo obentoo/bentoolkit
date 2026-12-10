@@ -38,6 +38,42 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   left. A declined record (`hold = true` with `enabled = false`) is still never
   listed.
 
+### Fixed
+
+- **A mirror ::gentoo passed after dropping its version is no longer "kept
+  for its divergence".** On 2026-12-10 `--check` and `overlay compare` said
+  `sys-auth/polkit-128` was kept for the line `inherit meson pam …` and told
+  the maintainer to update its header instead of retiring it. The mirror was
+  pure: ::gentoo had deleted 128 for 128-r1, which lists `python3_15` and
+  rewrote that line itself. A mirror is now "kept" only when the difference is
+  known to be ours: ::gentoo still carries our exact version to compare with,
+  or a `BENTOO-DIVERGENCE` tag declares more than the python target. Otherwise
+  the report has a block of its own (`mirror-unattributed` in compare): a
+  **retire candidate** when the ebuild's tags declare only the python target,
+  **cannot tell** when it has no tag, each naming the first differing line and
+  ::gentoo's ebuild to compare with. A same-version divergence (a patch in
+  `PATCHES`, a file under `files/`) is still kept.
+- **A `claude` call that exits non-zero says why.** A failed `overlay compare`
+  review printed `review failed (exited non-zero)` and logged an INFO line
+  with no cause. The call's record is now a WARN with `exit_code`,
+  `stderr_tail` and `cli_said`, and names a missing login with its remedy; the
+  error and the "Left Without an Answer" row carry the exit status and the
+  same text. An error reply whose cause was only in `result` used to read
+  `claude CLI failed (success): `; it now quotes it. Quoted text is one line
+  of at most 300 characters, with terminal escapes removed and anything named
+  or shaped like a credential masked.
+- **No message claims a commit or a push that does not happen.** `autoupdate
+  --clean` asked to delete ebuilds "from the overlay, which auto-commits and
+  publishes", then said "review the diff before it is published", and left
+  the tree uncommitted; `--apply` ended with "don't forget to commit". No
+  autoupdate, prune or cooldown mode has ever run `git commit` or `git push`:
+  only `bentoo overlay commit` and `bentoo overlay push` do. The prompts, the
+  closing lines and the `--clean`, `--fix`, `--yes` and `--mark-auto-disabled`
+  help now say that nothing was committed or pushed and name the commands
+  that publish (`overlay add --autoupdate` after an apply). Behaviour is
+  unchanged. See "What autoupdate commits and pushes" in
+  [docs/autoupdate.md](docs/autoupdate.md).
+
 ## [0.55.0] - 2026-12-09
 
 ### Changed

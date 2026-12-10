@@ -265,8 +265,11 @@ func TestAssess_KeptForDivergence(t *testing.T) {
 	writeFile(t, filepath.Join(overlay, "dev-libs", "samefiles", "files", "samefiles-1.0-fix.patch"), "same\n")
 	writeFile(t, filepath.Join(gentoo, "dev-libs", "samefiles", "files", "samefiles-1.0-fix.patch"), "same\n")
 	// ahead: ::gentoo no longer has our version; its higher one lists
-	// python3_15, and a line of ours is in none of its ebuilds.
-	tree(t, overlay, "dev-libs/ahead", map[string]string{"1.0": strings.Replace(oursGdb, "\tdefault\n", "\tdefault\n\tskip Test_spelldump\n", 1)})
+	// python3_15, a line of ours is in none of its ebuilds, and a tag of ours
+	// declares it, so the line is ours.
+	tree(t, overlay, "dev-libs/ahead", map[string]string{"1.0": strings.Replace(
+		strings.Replace(oursGdb, "\tdefault\n", "\tdefault\n\tskip Test_spelldump\n", 1),
+		"PYTHON_COMPAT=(", "# BENTOO-DIVERGENCE: src_prepare - Test_spelldump skipped, it needs the network.\nPYTHON_COMPAT=(", 1)})
 	tree(t, gentoo, "dev-libs/ahead", map[string]string{"2.0": gentooPy})
 
 	for atom, want := range map[string]struct {
@@ -277,7 +280,7 @@ func TestAssess_KeptForDivergence(t *testing.T) {
 		"dev-python/pure":    {StateRedundant, nil},
 		"dev-libs/patchonly": {StateKept, []string{"files/patchonly-1.0-fix.patch (::gentoo's has other bytes)"}},
 		"dev-libs/samefiles": {StateRedundant, nil},
-		"dev-libs/ahead":     {StateKept, []string{"no ::gentoo ebuild has", "skip Test_spelldump"}},
+		"dev-libs/ahead":     {StateKept, []string{"Test_spelldump skipped", "no ::gentoo ebuild has", "skip Test_spelldump"}},
 	} {
 		category, pn, _ := strings.Cut(atom, "/")
 		got, err := Assess(overlay, gentoo, category, pn, "")
@@ -303,6 +306,98 @@ func TestAssess_KeptForDivergence(t *testing.T) {
 				t.Errorf("%s: detail %q must say why it is kept and never recommend retiring it", atom, d)
 			}
 		}
+	}
+}
+
+// TestAssess_BaseGone is sys-auth/polkit-128: a pure python3_15 mirror whose
+// version ::gentoo deleted for 128-r1, which lists python3_15 itself and also
+// rewrote unrelated lines. Our old lines are then in no ::gentoo ebuild, but
+// they are ::gentoo's own earlier text, not a divergence of ours: with the
+// base gone nothing can be attributed, so the mirror is never "kept". It is a
+// retire candidate when its tags declare only the python target, and
+// "cannot tell" when it declares nothing.
+func TestAssess_BaseGone(t *testing.T) {
+	overlay, gentoo := t.TempDir(), t.TempDir()
+	// ::gentoo's -r1: python3_15 listed, inherit and RDEPEND rewritten.
+	r1 := strings.Replace(strings.Replace(gentooGdb("y"), "{11..14}", "{11..15}", 1), "inherit python-single-r1", "inherit optfeature python-single-r1", 1)
+	untagged := strings.Replace(oursGdb, "# BENTOO-DIVERGENCE: IUSE - python3_15 added to PYTHON_COMPAT, nothing else.\n", "", 1)
+
+	tree(t, overlay, "sys-auth/polkit", map[string]string{"128": oursGdb})
+	tree(t, gentoo, "sys-auth/polkit", map[string]string{"128-r1": r1, "9999": r1})
+	tree(t, overlay, "sys-auth/untagged", map[string]string{"128": untagged})
+	tree(t, gentoo, "sys-auth/untagged", map[string]string{"128-r1": r1})
+	// dropped: ::gentoo's -r1 also dropped a patch the old version applied.
+	withPatch := strings.Replace(oursGdb, "\tdefault\n", "\teapply \"${FILESDIR}\"/${P}-fix.patch\n\tdefault\n", 1)
+	tree(t, overlay, "sys-auth/dropped", map[string]string{"128": withPatch})
+	writeFile(t, filepath.Join(overlay, "sys-auth", "dropped", "files", "dropped-128-fix.patch"), "fix\n")
+	tree(t, gentoo, "sys-auth/dropped", map[string]string{"128-r1": r1})
+
+	for atom, want := range map[string]struct {
+		pythonOnly bool
+		evidence   []string
+	}{
+		"sys-auth/polkit":   {true, []string{"no ::gentoo ebuild has", "inherit python-single-r1"}},
+		"sys-auth/untagged": {false, []string{"no ::gentoo ebuild has", "inherit python-single-r1"}},
+		"sys-auth/dropped":  {true, []string{"files/dropped-128-fix.patch (::gentoo has none)"}},
+	} {
+		category, pn, _ := strings.Cut(atom, "/")
+		got, err := Assess(overlay, gentoo, category, pn, "")
+		if err != nil {
+			t.Fatalf("%s: %v", atom, err)
+		}
+		if len(got) != 1 || got[0].State != StateUnattributed {
+			t.Errorf("%s: %+v, want %s", atom, got, StateUnattributed)
+			continue
+		}
+		a := got[0]
+		if a.Kept != "" || a.PythonOnlyTags != want.pythonOnly {
+			t.Errorf("%s: Kept = %q, PythonOnlyTags = %v, want no kept reason and %v", atom, a.Kept, a.PythonOnlyTags, want.pythonOnly)
+		}
+		d := a.Detail()
+		for _, w := range append(want.evidence, "::gentoo no longer carries "+pn+"-128", pn+"-128-r1", "retire") {
+			if !strings.Contains(a.Unattributed+" "+d, w) {
+				t.Errorf("%s: evidence %q, detail %q, want %q named", atom, a.Unattributed, d, w)
+			}
+		}
+		if strings.Contains(d, "the mirror is kept") || strings.Contains(d, "update its header") {
+			t.Errorf("%s: detail %q asserts a divergence nobody can attribute", atom, d)
+		}
+		if candidate := strings.Contains(d, "retire candidate"); candidate != want.pythonOnly {
+			t.Errorf("%s: detail %q, retire candidate = %v, want %v", atom, d, candidate, want.pythonOnly)
+		}
+	}
+	if StateUnattributed.String() != "unattributed" {
+		t.Errorf("state word = %q", StateUnattributed.String())
+	}
+}
+
+// TestAssess_SameVersionDivergenceStaysKept is dev-qt/qtwebengine: ::gentoo
+// carries our exact version, and ours adds a patch to PATCHES with its file
+// under files/. That difference is ours beyond doubt, so the mirror is kept
+// even while ::gentoo also ships a higher revision that lists python3_15.
+func TestAssess_SameVersionDivergenceStaysKept(t *testing.T) {
+	overlay, gentoo := t.TempDir(), t.TempDir()
+	gentooPy := strings.Replace(gentooGdb("x"), "{11..14}", "{11..15}", 1)
+	ours := strings.Replace(strings.Replace(oursGdb, ">=dev-libs/rocdbgapi-6.3", "x", 1),
+		"src_prepare() {", "PATCHES=( \"${FILESDIR}\"/${PN}-6.140.0-gcc16.patch )\n\nsrc_prepare() {", 1)
+	tree(t, overlay, "dev-qt/qtwebengine", map[string]string{"6.140.0": ours})
+	writeFile(t, filepath.Join(overlay, "dev-qt", "qtwebengine", "files", "qtwebengine-6.140.0-gcc16.patch"), "ours\n")
+	tree(t, gentoo, "dev-qt/qtwebengine", map[string]string{"6.140.0": gentooPy, "6.140.0-r1": gentooPy})
+
+	got, err := Assess(overlay, gentoo, "dev-qt", "qtwebengine", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].State != StateKept {
+		t.Fatalf("%+v, want %s", got, StateKept)
+	}
+	for _, w := range []string{"differs from ::gentoo's 6.140.0", "PATCHES=", "files/qtwebengine-6.140.0-gcc16.patch (::gentoo has none)"} {
+		if !strings.Contains(got[0].Kept, w) {
+			t.Errorf("kept for %q, want it to name %q", got[0].Kept, w)
+		}
+	}
+	if got[0].Unattributed != "" {
+		t.Errorf("a same-version divergence is attributed, got unattributed %q", got[0].Unattributed)
 	}
 }
 

@@ -92,6 +92,43 @@ func TestReportMirrors_PrintsOvertakenHeldAndGuard(t *testing.T) {
 	}
 }
 
+// TestReportMirrors_BaseGoneIsARetireCandidate is sys-auth/polkit-128: a pure
+// python3_15 mirror whose version ::gentoo replaced with 128-r1, which lists
+// python3_15 and rewrote the inherit line. The footer offers the retirement
+// and never calls ::gentoo's own edit a divergence the mirror is kept for.
+func TestReportMirrors_BaseGoneIsARetireCandidate(t *testing.T) {
+	root := t.TempDir()
+	overlay, gentoo := filepath.Join(root, "overlay"), filepath.Join(root, "gentoo")
+	body := func(inherit string) string {
+		return "EAPI=8\nPYTHON_COMPAT=( python3_{12..15} )\n" + inherit + "\nSLOT=\"0\"\nKEYWORDS=\"~amd64\"\n"
+	}
+	writeMirrorFile(t, filepath.Join(overlay, "sys-auth", "polkit", "polkit-128.ebuild"),
+		"# Mirrored from ::gentoo only to add python3_15.\n# BENTOO-DIVERGENCE: BDEPEND - python3_15 added to PYTHON_COMPAT, nothing else.\n"+body("inherit meson pam"))
+	writeMirrorFile(t, filepath.Join(gentoo, "sys-auth", "polkit", "polkit-128-r1.ebuild"), body("inherit meson optfeature pam"))
+	writeMirrorFile(t, filepath.Join(overlay, "sys-auth", "untagged", "untagged-1.ebuild"),
+		"# Mirrored from ::gentoo only to add python3_15.\n"+body("inherit meson pam"))
+	writeMirrorFile(t, filepath.Join(gentoo, "sys-auth", "untagged", "untagged-1-r1.ebuild"), body("inherit meson optfeature pam"))
+	t.Setenv("BENTOO_GENTOO_REPO", gentoo)
+
+	out := captureStdout(t, func() {
+		testAutoupdateRun(testAutoupdateOptions()).reportMirrors(overlay, nil, "")
+	})
+	for _, want := range []string{
+		"2 mirror(s) ::gentoo passed with python3_15 after dropping the version they copy",
+		`sys-auth/polkit:0  ours 128, ::gentoo 128-r1 — retire candidate, its tags declare only python3_15; differs by: the ebuild has a line no ::gentoo ebuild has: "inherit meson pam"`,
+		"sys-auth/untagged:0  ours 1, ::gentoo 1-r1 — cannot tell whose change it is; differs by:",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	for _, never := range []string{"mirror(s) kept although", "the mirror is kept for", "instead of retiring"} {
+		if strings.Contains(out, never) {
+			t.Errorf("output claims a divergence nobody can attribute (%q):\n%s", never, out)
+		}
+	}
+}
+
 func TestMirrorDisposition(t *testing.T) {
 	f := autoupdate.MirrorFinding{Record: "a/b"}
 	for want, c := range map[string]struct {

@@ -258,8 +258,13 @@ func compareNotEvaluated(rep *overlay.CompareReport, results []overlay.CompareRe
 			// the run set out to establish is missing.
 			continue
 		case result.Reading == overlay.ReadingFailed:
-			// A review that was attempted and did not return.
+			// A review that was attempted and did not return: the cause word,
+			// then the review's own error (an exit code, what the CLI printed,
+			// a login to renew), which the word alone never says.
 			why = "review failed (" + compareCauseWord(result) + ")"
+			if text := compareFailureCell(result.FailureText); text != "" {
+				why += ": " + text
+			}
 		case result.Reading == overlay.ReadingNotComparable:
 			// A pair of versions the content check refused: the recommendation
 			// stands on evidence nobody has.
@@ -279,6 +284,21 @@ func compareNotEvaluated(rep *overlay.CompareReport, results []overlay.CompareRe
 	}
 
 	return unreached + len(unanswered), unanswered
+}
+
+// compareFailureCellMax bounds, in runes, the error text a "Left Without an
+// Answer" row quotes after a failed review. ComparePkg.Error keeps it whole.
+const compareFailureCellMax = 400
+
+// compareFailureCell is a failure's text for one table cell: one line, and
+// cut to compareFailureCellMax runes behind an ellipsis. The start is kept,
+// because an error names what was attempted first and its cause in order.
+func compareFailureCell(text string) string {
+	text = compareOneLine(text)
+	if r := []rune(text); len(r) > compareFailureCellMax {
+		text = string(r[:compareFailureCellMax]) + "…"
+	}
+	return text
 }
 
 // compareVerdictIgnoresContent reports whether a package's verdict is settled by

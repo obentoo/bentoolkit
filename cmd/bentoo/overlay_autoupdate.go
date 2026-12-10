@@ -374,7 +374,7 @@ Examples:
   bentoo overlay autoupdate --repair net-misc/foo Repair a failed bump in its staged tree with claude
   bentoo overlay autoupdate --lint                Check packages.toml against the record model
   bentoo overlay autoupdate --lint --fix          Repair what the linter can, after showing the diff
-  bentoo overlay autoupdate --lint --fix --yes    Repair unattended (this overlay auto-commits and pushes)
+  bentoo overlay autoupdate --lint --fix --yes    Repair unattended (nothing is committed or pushed)
   bentoo overlay autoupdate --mark-auto-disabled --except dev-libs/icu-compat,media-libs/libjxl-compat
                                                   ONE-SHOT: unfreeze the entries the checker disabled before
                                                   disabled_by existed, sparing the two deliberate pins. Run it
@@ -406,7 +406,7 @@ Examples:
 	cmd.Flags().DurationVar(&o.buildBudget, "build-budget", 0, i18n.N("Cap how deep a bump is built: a package whose average build on this host (qlop) is above this duration, or which has no build history, is taken no further than configure. Overrides autoupdate.build.budget for this run; give the same budget to --apply, or set the key, so the apply asks for the depth the check proved"))
 	cmd.Flags().StringVar(&o.buildBackend, "build-backend", "", i18n.N("Where the build gates of --check --llm, --revive and --repair run: host (the default), vm or container. Overrides autoupdate.build.backend for this run; a backend that is not available stops the run before any work, it never falls back to host"))
 	cmd.Flags().BoolVar(&o.requireIsolation, "require-isolation", false, i18n.N("SKIP the compile gate rather than run it without a verified network namespace. Without this an unisolated compile still runs, and its pass is labelled \"unverified isolation\" — creating the namespace needs privilege an ordinary user does not have, and Portage reports network-sandbox in FEATURES either way"))
-	cmd.Flags().BoolVarP(&o.clean, "clean", "c", false, i18n.N("With --apply: sweep that package's directory after a successful apply. WITHOUT --apply: sweep the whole overlay — every package directory holding an ebuild no registry entry claims — optionally narrowed by a positional <category> or <category/package>. The full plan is printed BEFORE the confirmation, and the ebuilds are DELETED from an overlay that auto-commits and pushes, which is why an unattended sweep requires --yes. A directory whose entry has no version pin, or that no entry claims, is reported and left alone"))
+	cmd.Flags().BoolVarP(&o.clean, "clean", "c", false, i18n.N("With --apply: sweep that package's directory after a successful apply. WITHOUT --apply: sweep the whole overlay — every package directory holding an ebuild no registry entry claims — optionally narrowed by a positional <category> or <category/package>. The full plan is printed BEFORE the confirmation, and the ebuilds are DELETED from the overlay's working tree, where the next commit and push publish the deletion, which is why an unattended sweep requires --yes. A directory whose entry has no version pin, or that no entry claims, is reported and left alone"))
 	cmd.Flags().IntVar(&o.concurrency, "concurrency", autoupdate.DefaultConcurrency, i18n.N("max parallel checks/applies (1-100). A standalone --clean sweep does NOT take this default: it runs one directory at a time unless the flag is passed explicitly, because whether concurrent pkgdev manifest runs contend on DISTDIR or on pkgdev's own locking was never measured"))
 	cmd.Flags().IntVar(&o.manifestConcurrency, "manifest-concurrency", 0, i18n.N("how many pkgdev manifest runs may download distfiles at once, whatever --concurrency is (0 = use config autoupdate.manifest.concurrency, default 4). A run waiting for a slot spends none of its time budget"))
 	cmd.Flags().IntVar(&o.timeout, "timeout", 0, i18n.N("per-request HTTP timeout in seconds for --check, --revive and the vendor-tarball probe of --apply (0 = use config autoupdate.http_timeout, default 30)"))
@@ -435,7 +435,7 @@ Examples:
 	// No back-quoted words in this usage string: pflag reads the first one as the
 	// flag's value placeholder and strips the quotes, which would render a bool
 	// flag as "--fix binary".
-	cmd.Flags().BoolVar(&o.fix, "fix", false, i18n.N("With --lint: repair in place the violations that have a mechanical fix (the retired binary key, a redundant enabled = true, the canonical field order). The unified diff is printed BEFORE the confirmation, and packages.toml is PUBLISHED — this overlay auto-commits and pushes, so the write reaches origin — which is why an unattended repair requires --yes. Findings no repair can guess (an entry tracking commits with no base source) are reported and left to a human"))
+	cmd.Flags().BoolVar(&o.fix, "fix", false, i18n.N("With --lint: repair in place the violations that have a mechanical fix (the retired binary key, a redundant enabled = true, the canonical field order). The unified diff is printed BEFORE the confirmation, and packages.toml is tracked in the overlay's git, so the write reaches origin with the next commit and push — which is why an unattended repair requires --yes. Findings no repair can guess (an entry tracking commits with no base source) are reported and left to a human"))
 	// The presentation flags. All three change what this run SHOWS and none of
 	// them changes what it does: the same packages are scanned, validated and
 	// acted upon, and the exit status is the same, whichever way they are set.
@@ -448,9 +448,9 @@ Examples:
 
 	// No back-quoted words in either usage string below — see the --fix note
 	// above: pflag reads the first one as the flag's value placeholder.
-	cmd.Flags().BoolVar(&o.markAutoDisabled, "mark-auto-disabled", false, i18n.N("ONE-SHOT MIGRATION: stamp disabled_by = \"auto\" on every entry the checker disabled before that key existed, so the reconciliation is free to re-enable them when their ebuild returns. Without it those entries state no origin, which now reads as a deliberate decision and freezes them for good. An entry that is held, already stamped, still enabled, or named in --except is left alone, and a second run changes nothing. The full plan is printed BEFORE the confirmation, and packages.toml is PUBLISHED — this overlay auto-commits and pushes, so the write reaches origin — which is why an unattended migration requires --yes"))
+	cmd.Flags().BoolVar(&o.markAutoDisabled, "mark-auto-disabled", false, i18n.N("ONE-SHOT MIGRATION: stamp disabled_by = \"auto\" on every entry the checker disabled before that key existed, so the reconciliation is free to re-enable them when their ebuild returns. Without it those entries state no origin, which now reads as a deliberate decision and freezes them for good. An entry that is held, already stamped, still enabled, or named in --except is left alone, and a second run changes nothing. The full plan is printed BEFORE the confirmation, and packages.toml is tracked in the overlay's git, so the write reaches origin with the next commit and push — which is why an unattended migration requires --yes"))
 	cmd.Flags().StringSliceVar(&o.except, "except", nil, i18n.N("With --mark-auto-disabled: the entries the migration must NOT stamp, comma-separated or repeated. These are the pins a maintainer disabled ON PURPOSE — for this overlay, dev-libs/icu-compat and media-libs/libjxl-compat — and stamping one hands it back to the reconciliation that re-enabled and bumped it before. An entry naming no record in packages.toml ABORTS the run: a typo protects nothing and would otherwise pass in silence"))
-	cmd.Flags().BoolVarP(&o.yes, "yes", "y", false, i18n.N("Approve without prompting whatever this run would otherwise stop and ask about: the post-check registry reconciliation, a --lint --fix repair, a --mark-auto-disabled migration, and a standalone --clean sweep. REQUIRED for any non-interactive write — without it, a piped or scripted run prints what it would do and changes nothing. Note the reach: with --clean this DELETES ebuilds, and with --fix or --mark-auto-disabled it rewrites packages.toml, in an overlay that auto-commits and pushes"))
+	cmd.Flags().BoolVarP(&o.yes, "yes", "y", false, i18n.N("Approve without prompting whatever this run would otherwise stop and ask about: the post-check registry reconciliation, a --lint --fix repair, a --mark-auto-disabled migration, and a standalone --clean sweep. REQUIRED for any non-interactive write — without it, a piped or scripted run prints what it would do and changes nothing. Note the reach: with --clean this DELETES ebuilds, and with --fix or --mark-auto-disabled it rewrites packages.toml; nothing is committed or pushed, but the next commit and push publish it"))
 
 	// The two distfile directories. The names are byte-identical to `overlay
 	// manifest`'s and so is what they mean; the DEFAULT of --distdir is not,
@@ -1350,7 +1350,7 @@ func (ar *autoupdateRun) reconcileRegistryAfterCheck(overlayPath string) {
 		return
 	}
 	output.Success.Printf("  "+i18n.TCount("Wrote %d version pin(s) to packages.toml.", len(pins))+"\n", len(pins))
-	output.Info.Println("  " + i18n.T("Review the diff before it is published: 'bentoo overlay diff'"))
+	output.Info.Println("  " + noteNotPublished())
 }
 
 // displayDivergences prints the three classes grouped, then the batch summary
@@ -1459,7 +1459,7 @@ func displayDivergences(divs []autoupdate.Divergence, writable int) {
 	default:
 		output.Warning.Printf("  "+i18n.TCount("About to write %d version pin(s) into packages.toml — %d pinned for the FIRST time, %d stale pin(s) corrected.", writable)+"\n", writable, firstTime, corrected)
 	}
-	output.Warning.Println("  " + i18n.T("packages.toml is PUBLISHED: this overlay auto-commits and pushes, so this write reaches origin."))
+	output.Warning.Println("  " + noteRegistryNotPublished())
 }
 
 // confirmRegistryWrite is the write gate. It reports whether the
@@ -2180,7 +2180,7 @@ func (ar *autoupdateRun) displayApplyAllResults(results []*autoupdate.ApplyResul
 		output.Error.Printf("  "+i18n.T("Failed:   %d")+"\n", failures)
 	}
 	if applied > 0 {
-		output.Info.Println(i18n.T("Don't forget to commit the changes with 'bentoo overlay commit'"))
+		output.Info.Println(noteApplyNotPublished())
 	}
 }
 
@@ -2280,7 +2280,7 @@ func (ar *autoupdateRun) displayApplySuccess(result *autoupdate.ApplyResult) {
 	}
 	displayMirrorConversion(result)
 	output.Success.Println("\n" + i18n.T("✓ Update applied successfully"))
-	output.Info.Println(i18n.T("Don't forget to commit the changes with 'bentoo overlay commit'"))
+	output.Info.Println(noteApplyNotPublished())
 }
 
 // displayApplyFailure prints the error, log, staged tree and repair hint of a
@@ -2757,7 +2757,7 @@ func displayReviveSummary(outcomes []autoupdate.ReviveOutcome) int {
 		output.Error.Printf("  "+i18n.T("Failed:  %d")+"\n", failed)
 	}
 	if revived > 0 {
-		output.Info.Println(i18n.T("Don't forget to commit the changes with 'bentoo overlay commit'"))
+		output.Info.Println(noteNotPublished())
 	}
 
 	return failed

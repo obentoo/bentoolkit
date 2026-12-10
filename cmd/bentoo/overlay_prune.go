@@ -383,7 +383,7 @@ func runPrune(ctx context.Context, overlayPath string, args []string, cfg *confi
 	// is part of the same diff, so advice printed before it would send the operator
 	// to look at half of what this run did.
 	if removed > 0 {
-		output.Info.Println(i18n.T("  Review the diff before it is published: 'bentoo overlay diff'"))
+		output.Info.Println("  " + noteNotPublished())
 	}
 
 	// The exit code runPrune documents. All three causes are the same answer to
@@ -543,7 +543,7 @@ func confirmIdenticalPrune(n int, d *deps) pruneConsentAnswer {
 	}
 
 	fmt.Println()
-	output.Warning.Println(i18n.T("  These package directories are deleted from the overlay, which auto-commits and publishes within minutes."))
+	output.Warning.Println("  " + noteDeletionNotPublished())
 	if !d.confirmPrune(fmt.Sprintf(i18n.TCount("Remove %d package(s) ::gentoo already provides?", n), n)) {
 		return pruneConsentDeclined
 	}

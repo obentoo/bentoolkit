@@ -72,7 +72,7 @@ func TestUnchanged092SuccessApplyResult(t *testing.T) {
 		"    Fixed:   manifest repaired by LLM — rewrote SRC_URI",
 		"",
 		"✓ Update applied successfully",
-		"Don't forget to commit the changes with 'bentoo overlay commit'",
+		"Written to the working tree only: nothing was committed or pushed. Stage what the apply wrote with 'bentoo overlay add --autoupdate', then run 'bentoo overlay commit' and 'bentoo overlay push'.",
 		"",
 	}, "\n")
 	if got != want {

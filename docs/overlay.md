@@ -332,7 +332,13 @@ caught up with — it lists `python3_15` at our version or above — gets a
 beyond `PYTHON_COMPAT`, `KEYWORDS` and comments, no `files/` entry that is not
 ::gentoo's bytes): the mirror can be retired. When it does carry more, the
 finding is `mirror-kept` ("python3_15 now in ::gentoo; the mirror is kept
-for: ..."): update the header and tags, never remove it. A newer version in
+for: ..."): update the header and tags, never remove it. That needs the
+difference to be ours beyond doubt — ::gentoo still carries our version, or a
+`BENTOO-DIVERGENCE` tag declares it. When ::gentoo dropped the version we
+copied and lists `python3_15` in a higher one, a line of ours missing from
+its ebuilds may be ::gentoo's own later edit: the finding is
+`mirror-unattributed`, a retire candidate (or "cannot tell" for an ebuild
+with no tag) to compare by hand. A newer version in
 another SLOT is not an overtake. `bentoo overlay autoupdate --check` reports
 the same and queues the re-mirror (see
 [When ::gentoo overtakes a mirror](autoupdate.md#when-gentoo-overtakes-a-mirror)).
@@ -574,9 +580,11 @@ The repair is textual: your quoting, spacing and every `comments` block come
 through byte for byte. Before writing it reparses the result and compares it
 record by record against the original, aborting without writing on any
 difference outside those transformations. **The write is gated behind the diff
-and a confirmation** — this overlay auto-commits and pushes, so a repair written
-unattended is a repair published unattended. Use `--yes` only when you mean
-that; a piped or scripted run without it prints the diff and writes nothing.
+and a confirmation** — `packages.toml` is tracked in the overlay's git, so a
+repair written unattended reaches origin with the next commit and push. bentoo
+itself does not commit or push it (see
+[What autoupdate commits and pushes](autoupdate.md#what-autoupdate-commits-and-pushes)).
+Use `--yes` only when you mean that; a piped or scripted run without it prints the diff and writes nothing.
 
 The autoupdate system reads version schemas from `packages.toml` in your overlay root, fetches upstream sources, and updates ebuilds when a new version is found.
 

@@ -716,7 +716,7 @@ msgid ""
 "  bentoo overlay autoupdate --repair net-misc/foo Repair a failed bump in its staged tree with claude\n"
 "  bentoo overlay autoupdate --lint                Check packages.toml against the record model\n"
 "  bentoo overlay autoupdate --lint --fix          Repair what the linter can, after showing the diff\n"
-"  bentoo overlay autoupdate --lint --fix --yes    Repair unattended (this overlay auto-commits and pushes)\n"
+"  bentoo overlay autoupdate --lint --fix --yes    Repair unattended (nothing is committed or pushed)\n"
 "  bentoo overlay autoupdate --mark-auto-disabled --except dev-libs/icu-compat,media-libs/libjxl-compat\n"
 "                                                  ONE-SHOT: unfreeze the entries the checker disabled before\n"
 "                                                  disabled_by existed, sparing the two deliberate pins. Run it\n"
@@ -769,7 +769,7 @@ msgstr ""
 "  bentoo overlay autoupdate --repair net-misc/foo 使用 claude 修复其暂存树中失败的版本更新\n"
 "  bentoo overlay autoupdate --lint                根据记录模型检查 packages.toml\n"
 "  bentoo overlay autoupdate --lint --fix          显示差异后，修复 linter 能够修复的内容\n"
-"  bentoo overlay autoupdate --lint --fix --yes    无人值守修复（此 overlay 会自动提交并推送）\n"
+"  bentoo overlay autoupdate --lint --fix --yes    无人值守修复（不会提交或推送）\n"
 "  bentoo overlay autoupdate --mark-auto-disabled --except dev-libs/icu-compat,media-libs/libjxl-compat\n"
 "                                                  一次性操作：解冻之前由检查器禁用的条目\n"
 "                                                  存在 disabled_by，保留了两个有意设定的锁定。运行它\n"
@@ -814,8 +814,8 @@ msgid "SKIP the compile gate rather than run it without a verified network names
 msgstr "SKIP 编译门，而不是在没有经过验证的网络命名空间的情况下运行它。如果没有此选项，未隔离的编译仍会运行，其通过结果将被标记为“未经验证的隔离” — 创建命名空间需要普通用户不具备的权限，无论哪种情况，Portage 都会在 FEATURES 中报告 network-sandbox。"
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "With --apply: sweep that package's directory after a successful apply. WITHOUT --apply: sweep the whole overlay — every package directory holding an ebuild no registry entry claims — optionally narrowed by a positional <category> or <category/package>. The full plan is printed BEFORE the confirmation, and the ebuilds are DELETED from an overlay that auto-commits and pushes, which is why an unattended sweep requires --yes. A directory whose entry has no version pin, or that no entry claims, is reported and left alone"
-msgstr "使用 --apply：在成功应用后，清理该软件包的目录。不使用 --apply：清理整个 overlay — 每个包含 ebuild 但没有注册表条目声明的软件包目录 — 可选通过位置参数 <category> 或 <category/package> 缩小范围。完整计划会在确认之前打印出来，ebuild 会从自动提交和推送的 overlay 中被删除，这就是为什么无人值守的清理需要 --yes 的原因。对于条目没有版本锁定或没有条目声明的目录，将报告该目录并不做任何处理。"
+msgid "With --apply: sweep that package's directory after a successful apply. WITHOUT --apply: sweep the whole overlay — every package directory holding an ebuild no registry entry claims — optionally narrowed by a positional <category> or <category/package>. The full plan is printed BEFORE the confirmation, and the ebuilds are DELETED from the overlay's working tree, where the next commit and push publish the deletion, which is why an unattended sweep requires --yes. A directory whose entry has no version pin, or that no entry claims, is reported and left alone"
+msgstr "使用 --apply：在成功应用后，清理该软件包的目录。不使用 --apply：清理整个 overlay — 每个包含 ebuild 但没有注册表条目声明的软件包目录 — 可选通过位置参数 <category> 或 <category/package> 缩小范围。完整计划会在确认之前打印出来，ebuild 会从 overlay 的工作区中被删除，下一次提交和推送会发布该删除，这就是为什么无人值守的清理需要 --yes 的原因。对于条目没有版本锁定或没有条目声明的目录，将报告该目录并不做任何处理。"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "max parallel checks/applies (1-100). A standalone --clean sweep does NOT take this default: it runs one directory at a time unless the flag is passed explicitly, because whether concurrent pkgdev manifest runs contend on DISTDIR or on pkgdev's own locking was never measured"
@@ -866,20 +866,20 @@ msgid "Check packages.toml against the record model: layout (# END marker, comme
 msgstr "对照记录模型检查 packages.toml：布局（# END 标记、comments 字段在最后、无浮动注释）、字段集（未知或已弃用的键、冗余的 enabled = true、规范字段顺序）和语义（无效或模糊的条目、未声明的发布行、无基准源代码的提交跟踪）"
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "With --lint: repair in place the violations that have a mechanical fix (the retired binary key, a redundant enabled = true, the canonical field order). The unified diff is printed BEFORE the confirmation, and packages.toml is PUBLISHED — this overlay auto-commits and pushes, so the write reaches origin — which is why an unattended repair requires --yes. Findings no repair can guess (an entry tracking commits with no base source) are reported and left to a human"
-msgstr "使用 --lint：就地修复存在机械性修复方法的违规（已弃用的二进制键、冗余的 enabled = true、规范的字段顺序）。统一的差异会在确认之前打印出来，并且 packages.toml 会被 PUBLISHED（发布）——此 overlay 会自动提交和推送，因此写入会到达源仓库——这就是为什么无人值守的修复需要 --yes 的原因。对于无法通过修复推测的问题（例如跟踪提交但没有基准源代码的条目），系统会报告这些问题并交由人工处理。"
+msgid "With --lint: repair in place the violations that have a mechanical fix (the retired binary key, a redundant enabled = true, the canonical field order). The unified diff is printed BEFORE the confirmation, and packages.toml is tracked in the overlay's git, so the write reaches origin with the next commit and push — which is why an unattended repair requires --yes. Findings no repair can guess (an entry tracking commits with no base source) are reported and left to a human"
+msgstr "使用 --lint：就地修复存在机械性修复方法的违规（已弃用的二进制键、冗余的 enabled = true、规范的字段顺序）。统一的差异会在确认之前打印出来，并且 packages.toml 由 overlay 的 git 跟踪，因此写入会随下一次提交和推送到达 origin——这就是为什么无人值守的修复需要 --yes 的原因。对于无法通过修复推测的问题（例如跟踪提交但没有基准源代码的条目），系统会报告这些问题并交由人工处理。"
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "ONE-SHOT MIGRATION: stamp disabled_by = \"auto\" on every entry the checker disabled before that key existed, so the reconciliation is free to re-enable them when their ebuild returns. Without it those entries state no origin, which now reads as a deliberate decision and freezes them for good. An entry that is held, already stamped, still enabled, or named in --except is left alone, and a second run changes nothing. The full plan is printed BEFORE the confirmation, and packages.toml is PUBLISHED — this overlay auto-commits and pushes, so the write reaches origin — which is why an unattended migration requires --yes"
-msgstr "一次性迁移：对检查器在该键存在之前禁用的每个条目，都标记 disabled_by = \"auto\"，这样在它们的 ebuild 返回时，协调过程就可以自由地重新启用它们。如果没有此操作，这些条目将不显示来源，这现在被视为一项刻意决定，并将它们永久冻结。对于被保留、已加盖标记、仍处于启用状态或在 --except 中指定的条目，将不做任何处理，第二次运行也不会有任何变化。完整计划会在确认之前打印出来，并且 packages.toml 会被 PUBLISHED — 此 overlay 会自动提交并推送，因此写入会到达 origin — 这就是为什么无人值守的迁移需要 --yes 的原因。"
+msgid "ONE-SHOT MIGRATION: stamp disabled_by = \"auto\" on every entry the checker disabled before that key existed, so the reconciliation is free to re-enable them when their ebuild returns. Without it those entries state no origin, which now reads as a deliberate decision and freezes them for good. An entry that is held, already stamped, still enabled, or named in --except is left alone, and a second run changes nothing. The full plan is printed BEFORE the confirmation, and packages.toml is tracked in the overlay's git, so the write reaches origin with the next commit and push — which is why an unattended migration requires --yes"
+msgstr "一次性迁移：对检查器在该键存在之前禁用的每个条目，都标记 disabled_by = \"auto\"，这样在它们的 ebuild 返回时，协调过程就可以自由地重新启用它们。如果没有此操作，这些条目将不显示来源，这现在被视为一项刻意决定，并将它们永久冻结。对于被保留、已加盖标记、仍处于启用状态或在 --except 中指定的条目，将不做任何处理，第二次运行也不会有任何变化。完整计划会在确认之前打印出来，并且 packages.toml 由 overlay 的 git 跟踪，因此写入会随下一次提交和推送到达 origin — 这就是为什么无人值守的迁移需要 --yes 的原因。"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "With --mark-auto-disabled: the entries the migration must NOT stamp, comma-separated or repeated. These are the pins a maintainer disabled ON PURPOSE — for this overlay, dev-libs/icu-compat and media-libs/libjxl-compat — and stamping one hands it back to the reconciliation that re-enabled and bumped it before. An entry naming no record in packages.toml ABORTS the run: a typo protects nothing and would otherwise pass in silence"
 msgstr "使用 --mark-auto-disabled：迁移过程绝不能加盖戳记的条目，以逗号分隔或重复列出。这些是维护者故意禁用的锁定——对于此 overlay，是 dev-libs/icu-compat 和 media-libs/libjxl-compat ——而对其中一个进行标记会将其交还给之前重新启用并提升过它的协调过程。如果条目指定的名称在 packages.toml 中没有对应的记录，则会中止运行：拼写错误无法提供任何保护，否则将悄然通过。"
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "Approve without prompting whatever this run would otherwise stop and ask about: the post-check registry reconciliation, a --lint --fix repair, a --mark-auto-disabled migration, and a standalone --clean sweep. REQUIRED for any non-interactive write — without it, a piped or scripted run prints what it would do and changes nothing. Note the reach: with --clean this DELETES ebuilds, and with --fix or --mark-auto-disabled it rewrites packages.toml, in an overlay that auto-commits and pushes"
-msgstr "对于本次运行中本应停止并询问的所有事项，一律不经提示直接批准：检查后注册表协调、--lint --fix 修复、--mark-auto-disabled 迁移以及独立的 --clean 清理。对于任何非交互式写入，此选项是必需的 — 如果没有此选项，通过管道或脚本运行的命令将仅打印其将要执行的操作，而不会进行任何更改。请注意影响范围：使用 --clean 时，这会删除 ebuild；使用 --fix 或 --mark-auto-disabled 时，这会在自动提交并推送的 overlay 中重写 packages.toml。"
+msgid "Approve without prompting whatever this run would otherwise stop and ask about: the post-check registry reconciliation, a --lint --fix repair, a --mark-auto-disabled migration, and a standalone --clean sweep. REQUIRED for any non-interactive write — without it, a piped or scripted run prints what it would do and changes nothing. Note the reach: with --clean this DELETES ebuilds, and with --fix or --mark-auto-disabled it rewrites packages.toml; nothing is committed or pushed, but the next commit and push publish it"
+msgstr "对于本次运行中本应停止并询问的所有事项，一律不经提示直接批准：检查后注册表协调、--lint --fix 修复、--mark-auto-disabled 迁移以及独立的 --clean 清理。对于任何非交互式写入，此选项是必需的 — 如果没有此选项，通过管道或脚本运行的命令将仅打印其将要执行的操作，而不会进行任何更改。请注意影响范围：使用 --clean 时，这会删除 ebuild；使用 --fix 或 --mark-auto-disabled 时，这会重写 packages.toml；此命令不会提交或推送，但下一次提交和推送会将其发布。"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Distfiles directory used by pkgdev (default: the host's own DISTDIR, as reported by portageq distdir; overrides the autoupdate.distdir config key)"
@@ -925,10 +925,6 @@ msgstr "注册表未更新：%v"
 msgid "Wrote %d version pin(s) to packages.toml."
 msgid_plural "Wrote %d version pin(s) to packages.toml."
 msgstr[0] "已将 %d 个版本锁定写入 packages.toml。"
-
-#: cmd/bentoo/overlay_autoupdate.go cmd/bentoo/overlay_autoupdate_sweep.go
-msgid "Review the diff before it is published: 'bentoo overlay diff'"
-msgstr "在发布之前查看差异：“bentoo overlay diff”"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Registry Reconciliation"
@@ -985,11 +981,6 @@ msgstr[0] "即将向 packages.toml 写入 %d 个版本锁定 — 已更正 %d �
 msgid "About to write %d version pin(s) into packages.toml — %d pinned for the FIRST time, %d stale pin(s) corrected."
 msgid_plural "About to write %d version pin(s) into packages.toml — %d pinned for the FIRST time, %d stale pin(s) corrected."
 msgstr[0] "即将向 packages.toml 中写入 %d 个版本锁定 — %d 个首次锁定，%d 个过时锁定已更正。"
-
-#: cmd/bentoo/overlay_autoupdate.go cmd/bentoo/overlay_autoupdate_lintfix.go
-#: cmd/bentoo/overlay_autoupdate_markauto.go
-msgid "packages.toml is PUBLISHED: this overlay auto-commits and pushes, so this write reaches origin."
-msgstr "packages.toml 已发布：此 overlay 会自动提交和推送，因此此写入会到达源仓库。"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "--yes given: writing %d version pin(s) without a prompt."
@@ -1076,10 +1067,6 @@ msgstr "未经验证： %d（无有效证明；请运行 --check --llm，保留�
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Failed:   %d"
 msgstr "失败：  %d"
-
-#: cmd/bentoo/overlay_autoupdate.go
-msgid "Don't forget to commit the changes with 'bentoo overlay commit'"
-msgstr "别忘了使用“bentoo overlay commit”提交更改"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Apply Result"
@@ -1499,11 +1486,6 @@ msgid_plural "Repaired packages.toml: %d change(s) written."
 msgstr[0] "已修复 packages.toml：已写入 %d 项更改。"
 
 #: cmd/bentoo/overlay_autoupdate_lintfix.go
-#: cmd/bentoo/overlay_autoupdate_markauto.go cmd/bentoo/overlay_cooldown_set.go
-msgid "Review it before it is published: 'bentoo overlay diff'"
-msgstr "在发布前进行审核：“bentoo overlay diff”"
-
-#: cmd/bentoo/overlay_autoupdate_lintfix.go
 msgid "%d finding(s) still need a human — --fix does not guess at them:"
 msgid_plural "%d finding(s) still need a human — --fix does not guess at them:"
 msgstr[0] "%d 个发现仍需要人工处理 — --fix 不会对其进行猜测："
@@ -1660,6 +1642,19 @@ msgstr "镜像：  未改写 KEYWORDS（不是单行值）— 请手动设为 ~a
 #: cmd/bentoo/overlay_autoupdate_mirror.go
 msgid "Note: no local ::gentoo tree could be read (set BENTOO_GENTOO_REPO), so no bump was checked for leaving ::gentoo behind"
 msgstr "注意：无法读取本地 ::gentoo 树（请设置 BENTOO_GENTOO_REPO），因此未检查任何升级是否超过 ::gentoo"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%d mirror(s) ::gentoo passed with python3_15 after dropping the version they copy: what differs cannot be attributed to the overlay, so compare each with ::gentoo's ebuild and retire it unless something of ours remains"
+msgid_plural "%d mirror(s) ::gentoo passed with python3_15 after dropping the version they copy: what differs cannot be attributed to the overlay, so compare each with ::gentoo's ebuild and retire it unless something of ours remains"
+msgstr[0] "%d 个镜像在 ::gentoo 删除其所复制的版本后被带有 python3_15 的更高版本超越：差异无法归因于 overlay，请逐一与 ::gentoo 的 ebuild 比较，除非仍有我们自己的改动，否则移除该镜像"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%s:%s  ours %s, ::gentoo %s — cannot tell whose change it is; differs by: %s"
+msgstr "%s:%s  我们的 %s，::gentoo %s — 无法判断是谁的改动；差异：%s"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%s:%s  ours %s, ::gentoo %s — retire candidate, its tags declare only python3_15; differs by: %s"
+msgstr "%s:%s  我们的 %s，::gentoo %s — 可移除的候选，其标签仅声明了 python3_15；差异：%s"
 
 #: cmd/bentoo/overlay_autoupdate_mirror.go
 msgid "%d mirror(s) overtaken by ::gentoo: python3_15 profiles get ::gentoo's version, which lacks python3_15"
@@ -1918,10 +1913,6 @@ msgstr "不是交互式终端，且未提供 --yes：未删除任何内容。"
 msgid "Re-run with --yes to remove these %d ebuild(s) unattended."
 msgid_plural "Re-run with --yes to remove these %d ebuild(s) unattended."
 msgstr[0] "使用 --yes 选项重新运行，即可在无人干预的情况下移除这 %d 个 ebuild。"
-
-#: cmd/bentoo/overlay_autoupdate_sweep.go
-msgid "These ebuilds are deleted from the overlay, which auto-commits and publishes."
-msgstr "这些 ebuild 将从 overlay 中删除，overlay 会自动提交并发布。"
 
 #: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "Remove %d ebuild(s) from %d director(ies)?"
@@ -2960,10 +2951,6 @@ msgid_plural "  --keep-registry given: .autoupdate/packages.toml was not touched
 msgstr[0] "  指定了 --keep-registry：.autoupdate/packages.toml 未被修改，其中仍保留着 %d 个已移除软件包的条目。\n"
 
 #: cmd/bentoo/overlay_prune.go
-msgid "  Review the diff before it is published: 'bentoo overlay diff'"
-msgstr "  在发布之前查看差异：“bentoo overlay diff”"
-
-#: cmd/bentoo/overlay_prune.go
 msgid "  %s/%s was planned as removable but is in the refused group; no confirmation covers that group, so it was left alone (this is a bug in the prune planner).\n"
 msgstr "  %s/%s原计划可移除，但位于拒绝组中；没有确认涵盖该组，因此未作处理（这是prune规划器中的一个缺陷）。\n"
 
@@ -2980,10 +2967,6 @@ msgstr[0] "  这不是交互式终端，且未指定 --yes：%d 项计划的移�
 #: cmd/bentoo/overlay_prune.go
 msgid "  Re-run with --yes to carry them out unattended."
 msgstr "  使用 --yes 重新运行，以便在无人干预的情况下执行。"
-
-#: cmd/bentoo/overlay_prune.go
-msgid "  These package directories are deleted from the overlay, which auto-commits and publishes within minutes."
-msgstr "  这些软件包目录将从 overlay 中删除，overlay 会在几分钟内自动提交并发布。"
 
 #: cmd/bentoo/overlay_prune.go
 msgid "Remove %d package(s) ::gentoo already provides?"
@@ -3188,6 +3171,22 @@ msgstr "  “已修补”是在注册表中声明的，如果无法读取某个�
 #: cmd/bentoo/overlay_prune.go
 msgid "  Repair or restore .autoupdate/packages.toml in the overlay, then re-run."
 msgstr "  修复或还原 overlay 中的 .autoupdate/packages.toml，然后重新运行。"
+
+#: cmd/bentoo/overlay_publish_notes.go
+msgid "Written to the working tree only: nothing was committed or pushed. Review with 'bentoo overlay diff', stage the paths you want with 'bentoo overlay add <path>', then run 'bentoo overlay commit' and 'bentoo overlay push'."
+msgstr "仅写入工作区：没有提交，也没有推送。请用 'bentoo overlay diff' 检查，用 'bentoo overlay add <path>' 暂存所需路径，然后运行 'bentoo overlay commit' 和 'bentoo overlay push'。"
+
+#: cmd/bentoo/overlay_publish_notes.go
+msgid "Written to the working tree only: nothing was committed or pushed. Stage what the apply wrote with 'bentoo overlay add --autoupdate', then run 'bentoo overlay commit' and 'bentoo overlay push'."
+msgstr "仅写入工作区：没有提交，也没有推送。请用 'bentoo overlay add --autoupdate' 暂存本次 apply 写入的内容，然后运行 'bentoo overlay commit' 和 'bentoo overlay push'。"
+
+#: cmd/bentoo/overlay_publish_notes.go
+msgid "These files are deleted from the overlay's working tree. This command commits and pushes nothing: the deletion is published by 'bentoo overlay commit' and 'bentoo overlay push'."
+msgstr "这些文件将从 overlay 的工作区中删除。此命令不会提交或推送：删除由 'bentoo overlay commit' 和 'bentoo overlay push' 发布。"
+
+#: cmd/bentoo/overlay_publish_notes.go
+msgid "packages.toml is tracked in the overlay's git. This command commits and pushes nothing: the write is published by the next 'bentoo overlay commit' and 'bentoo overlay push'."
+msgstr "packages.toml 由 overlay 的 git 跟踪。此命令不会提交或推送：写入由下一次 'bentoo overlay commit' 和 'bentoo overlay push' 发布。"
 
 #: cmd/bentoo/overlay_pull.go
 msgid "Pull upstream changes into the overlay"
@@ -5429,6 +5428,27 @@ msgstr[0] "已删除 %d 个项目。"
 #: misc/safety/bentoo-secure-delete.desktop.in
 msgid "Delete permanently (Bentoo code)"
 msgstr "永久删除（Bentoo 代码）"
+
+#~ msgid "Review the diff before it is published: 'bentoo overlay diff'"
+#~ msgstr "在发布之前查看差异：“bentoo overlay diff”"
+
+#~ msgid "packages.toml is PUBLISHED: this overlay auto-commits and pushes, so this write reaches origin."
+#~ msgstr "packages.toml 已发布：此 overlay 会自动提交和推送，因此此写入会到达源仓库。"
+
+#~ msgid "Don't forget to commit the changes with 'bentoo overlay commit'"
+#~ msgstr "别忘了使用“bentoo overlay commit”提交更改"
+
+#~ msgid "Review it before it is published: 'bentoo overlay diff'"
+#~ msgstr "在发布前进行审核：“bentoo overlay diff”"
+
+#~ msgid "These ebuilds are deleted from the overlay, which auto-commits and publishes."
+#~ msgstr "这些 ebuild 将从 overlay 中删除，overlay 会自动提交并发布。"
+
+#~ msgid "  Review the diff before it is published: 'bentoo overlay diff'"
+#~ msgstr "  在发布之前查看差异：“bentoo overlay diff”"
+
+#~ msgid "  These package directories are deleted from the overlay, which auto-commits and publishes within minutes."
+#~ msgstr "  这些软件包目录将从 overlay 中删除，overlay 会在几分钟内自动提交并发布。"
 
 #~ msgid "%d bump(s) need you: each is offered an interactive repair session, one at a time. Answer n to skip one."
 #~ msgid_plural "%d bump(s) need you: each is offered an interactive repair session, one at a time. Answer n to skip one."
