@@ -905,6 +905,10 @@ msgid "Unproven: %d (no valid proof; run --check --llm, kept in pending)"
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
+msgid "Upload pending: %d (upload the tarball, then run --apply again)"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate.go
 msgid "Failed:   %d"
 msgstr ""
 
@@ -2142,11 +2146,11 @@ msgid ""
 msgstr ""
 
 #: cmd/bentoo/overlay_compare_report.go
-msgid "content check could not read both ebuilds"
+msgid "versions differ; content check needs equal ones"
 msgstr ""
 
 #: cmd/bentoo/overlay_compare_report.go
-msgid "versions differ; content check needs equal ones"
+msgid "content check could not read both ebuilds"
 msgstr ""
 
 #: cmd/bentoo/overlay_compare_report.go
@@ -4037,10 +4041,6 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: internal/common/report/compare_run.go
-msgid "A pair whose versions differ is refused by design: the content check reads our changes only against the same version upstream, so it cannot say whether they carry over to a newer one."
-msgstr ""
-
-#: internal/common/report/compare_run.go
 msgid "LOCAL"
 msgstr ""
 
@@ -4050,6 +4050,20 @@ msgstr ""
 
 #: internal/common/report/compare_run.go
 msgid "WHY"
+msgstr ""
+
+#: internal/common/report/compare_run.go
+msgid "Not Compared: Versions Differ"
+msgstr ""
+
+#: internal/common/report/compare_run.go
+msgid "%d package(s) not compared: the two versions differ."
+msgid_plural "%d package(s) not compared: the two versions differ."
+msgstr[0] ""
+msgstr[1] ""
+
+#: internal/common/report/compare_run.go
+msgid "A pair whose versions differ is refused by design: the content check reads our changes only against the same version upstream, so it cannot say whether they carry over to a newer one."
 msgstr ""
 
 #: internal/common/report/compare_run.go

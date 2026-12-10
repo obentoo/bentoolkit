@@ -168,6 +168,15 @@ type StageRecord struct {
 	// while VendorUnpublished is set.
 	VendorURI string `json:"vendor_uri,omitempty"`
 
+	// PublishedWith lists the category/package-version of every coupled
+	// candidate of the same run the gates ran without: it was not installed
+	// here, because it is not published yet. The proof holds only for a
+	// publication that carries those versions too, so a reuse refuses while
+	// one is neither in the overlay nor published together with this bump.
+	// Empty for a proof that assumed nothing, and on a record written before
+	// the field existed.
+	PublishedWith []string `json:"published_with,omitempty"`
+
 	// Backend names where the gates ran: "host" today; the VM and container
 	// backends will name themselves.
 	Backend string `json:"backend,omitempty"`
@@ -207,6 +216,7 @@ type stageRecordWire struct {
 	CandidateDistfile  *string      `json:"candidate_distfile_digest,omitempty"`
 	VendorUnpublished  string       `json:"vendor_unpublished,omitempty"`
 	VendorURI          string       `json:"vendor_uri,omitempty"`
+	PublishedWith      []string     `json:"published_with,omitempty"`
 	Backend            string       `json:"backend,omitempty"`
 	Environment        string       `json:"environment,omitempty"`
 	RecordedAt         time.Time    `json:"recorded_at,omitzero"`
@@ -258,6 +268,7 @@ func WriteStageRecord(stagedRoot string, rec StageRecord) error {
 		CandidateDistfile:  rec.CandidateDistfileDigest,
 		VendorUnpublished:  rec.VendorUnpublished,
 		VendorURI:          rec.VendorURI,
+		PublishedWith:      rec.PublishedWith,
 		Backend:            rec.Backend,
 		Environment:        rec.Environment,
 		RecordedAt:         rec.RecordedAt,
@@ -342,6 +353,7 @@ func ReadStageRecord(stagedRoot string) (StageRecord, error) {
 		CandidateDistfileDigest: wire.CandidateDistfile,
 		VendorUnpublished:       wire.VendorUnpublished,
 		VendorURI:               wire.VendorURI,
+		PublishedWith:           wire.PublishedWith,
 		Backend:                 wire.Backend,
 		Environment:             wire.Environment,
 		RecordedAt:              wire.RecordedAt,

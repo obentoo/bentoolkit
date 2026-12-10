@@ -870,6 +870,11 @@ func skipReason(result validate.EbuildResult, entry validationPlanEntry) string 
 	if reason := gateReasons(result, validate.OutcomeSkipped); reason != "" {
 		return reason
 	}
+	// Only once no other gate explains the missing verdict: then "this gate
+	// does not apply to the package" IS the explanation.
+	if reason := notApplicableReasons(result); reason != "" {
+		return reason
+	}
 	if result.DepthReason != "" {
 		return result.DepthReason
 	}

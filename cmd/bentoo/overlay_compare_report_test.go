@@ -905,7 +905,9 @@ func TestCompareRedundantRowCarriesProvedOurs(t *testing.T) {
 // TestCompareUnansweredNamesTheCountedRows is issue #306: "Run Incomplete"
 // stated a count and named nothing, so a refused pair read like a real gap.
 // Every reached unit NotEvaluated counts must be named, with its versions and
-// why, and a refusal the verdict ignores must be neither counted nor named.
+// why, and a refusal the verdict ignores must be neither counted nor named. A
+// pair refused because its versions differ is refused by design: it is named
+// as not compared, apart, and is not a gap either.
 func TestCompareUnansweredNamesTheCountedRows(t *testing.T) {
 	refused := compareFixtureResultStatus("dev-build", "automake", overlay.StatusOutdated)
 	refused.LocalVersion, refused.RemoteVersion = "1.19", "1.20"
@@ -934,11 +936,17 @@ func TestCompareUnansweredNamesTheCountedRows(t *testing.T) {
 		got = append(got, u.Package+" "+u.Local+" "+u.Remote+" | "+u.Reason)
 	}
 	want := []string{
-		"dev-build/automake 1.19 1.20 | versions differ; content check needs equal ones",
 		"dev-lang/rust " + errored.LocalVersion + " " + errored.RemoteVersion + " | upstream lookup failed",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("Unanswered =\n %q\nwant\n %q", got, want)
+	}
+	var apart []string
+	for _, u := range payload.NotCompared {
+		apart = append(apart, u.Package+" "+u.Local+" "+u.Remote+" | "+u.Reason)
+	}
+	if want := []string{"dev-build/automake 1.19 1.20 | versions differ; content check needs equal ones"}; !slices.Equal(apart, want) {
+		t.Errorf("NotCompared =\n %q\nwant\n %q", apart, want)
 	}
 	// One unreached package has no row; the rest of the count is the list.
 	if run.NotEvaluated != len(payload.Unanswered)+1 {

@@ -2144,7 +2144,7 @@ func (ar *autoupdateRun) displayApplyAllResults(results []*autoupdate.ApplyResul
 		ar.displayApplyResult(result)
 	}
 
-	applied, obsolete, held, waiting, unproven := 0, 0, 0, 0, 0
+	applied, obsolete, held, waiting, unproven, uploads := 0, 0, 0, 0, 0, 0
 	for _, r := range results {
 		switch {
 		case r == nil:
@@ -2158,8 +2158,14 @@ func (ar *autoupdateRun) displayApplyAllResults(results []*autoupdate.ApplyResul
 			held++
 		case r.Success:
 			applied++
+		case uploadPending(r):
+			uploads++
 		}
 	}
+	// A pending upload reaches here as an Apply that returned an error, so the
+	// batch counted it; the bump did not fail, its tarball is owed a manual
+	// upload, and it has its own line.
+	failures = max(failures-uploads, 0)
 
 	fmt.Println()
 	output.Header.Println(i18n.T("Apply All Summary"))
@@ -2176,12 +2182,22 @@ func (ar *autoupdateRun) displayApplyAllResults(results []*autoupdate.ApplyResul
 	if unproven > 0 {
 		output.Warning.Printf("  "+i18n.T("Unproven: %d (no valid proof; run --check --llm, kept in pending)")+"\n", unproven)
 	}
+	if uploads > 0 {
+		output.Warning.Printf("  "+i18n.T("Upload pending: %d (upload the tarball, then run --apply again)")+"\n", uploads)
+	}
 	if failures > 0 {
 		output.Error.Printf("  "+i18n.T("Failed:   %d")+"\n", failures)
 	}
 	if applied > 0 {
 		output.Info.Println(noteApplyNotPublished())
 	}
+}
+
+// uploadPending reports a bump that stopped only because its generated vendor
+// tarball waits for a manual upload.
+func uploadPending(r *autoupdate.ApplyResult) bool {
+	_, ok := autoupdate.VendorUploadAction(r.Error)
+	return ok
 }
 
 // displayApplyResult formats and displays a single apply outcome.

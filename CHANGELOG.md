@@ -40,6 +40,42 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ### Fixed
 
+- **A coupled pair that pins each other's version no longer waits forever.**
+  `media-libs/mesa` pins `~dev-util/mesa_clc-${PV}` and the two are bumped to
+  the same snapshot. On 2026-12-10 `--check` reported mesa_clc READY and mesa
+  WAIT (`publish and install dev-util/mesa_clc-… first`), and `--apply` then
+  held mesa_clc for mesa, as coupled bumps are published together: neither
+  could ever be published (`sys-apps/ai-jail` and `ai-jail-bin` the same).
+  When everything the host lacks is a candidate of the same run that the
+  record names in `cooldown_with`, the build gates now run the phases up to
+  `patches` without it. A bump whose policy asks for `patches` is READY, with a
+  note naming the partner; a deeper policy reaches `patches` and stays WAIT,
+  because those phases need the partner installed; a failure of those phases
+  stays WAIT and is never handed to the LLM fixer. The stage record lists the
+  partner (`published_with`), and `--apply` promotes the tree only when that
+  version is already in the overlay or is published together with the bump in
+  the same run. A sibling that is not coupled still waits, as before.
+- **A validation row states what stopped the bump, not that Meson does not
+  apply.** Every row of a cargo, Go or prebuilt package opened with `options:
+  … build system undetermined, but cargo was found …; review: … is built with
+  cargo, not Meson …`, and the reason the bump waited came third; READY rows
+  carried the same text. A gate that does not apply to the package now adds
+  nothing to the row unless nothing else explains it, and the build gates'
+  reasons come before the option gate's and the reviewer's. The sentences
+  stay in `--json`, the stage record and the debug log.
+- **`--apply all` counts a pending vendor upload apart from failures.** A bump
+  whose generated vendor tarball waits for a manual upload was summed under
+  `Failed`. The summary now prints `Upload pending: N (upload the tarball,
+  then run --apply again)`; the exit status is unchanged.
+- **`overlay compare` no longer reports an incomplete run for a pair it
+  refuses by design.** A package whose two versions differ
+  (`app-editors/zed` `1.30.2_pre` against ::gentoo `1.30.2`) was counted in
+  "Run Incomplete" and listed under "Left Without an Answer", beside a note
+  saying the refusal is by design. It is now listed under "Not Compared:
+  Versions Differ" (`not_compared` in the JSON export, a new key) and the run
+  stays complete; `unanswered` and `not_evaluated` keep the lookups that
+  failed, the reviews that did not return and the ebuilds that could not be
+  read.
 - **A mirror ::gentoo passed after dropping its version is no longer "kept
   for its divergence".** On 2026-12-10 `--check` and `overlay compare` said
   `sys-auth/polkit-128` was kept for the line `inherit meson pam …` and told

@@ -1049,6 +1049,16 @@ define, not an option. Other build systems are reported as out of scope, and
 so is a prebuilt archive (`.deb`, `.rpm`, AppImage), which is recognised by
 name rather than handed to `tar`.
 
+A gate that does not apply to the package (the option gate over such an
+archive, the bump reviewer over a project that is not Meson or over a binary
+package) adds nothing to the row's reason in "Validation Results": the reason
+is what stopped the bump, such as `this host does not hold the build
+dependencies of …`. Its sentence is printed only when nothing else explains
+the row, and is always in `--json`, the stage record and the debug log
+(`static gate: not applicable`, `bump review: not applicable`). When several
+gates have something to say, the build gates come first and the option gate
+and the reviewer after them.
+
 On the screen, a failed package folds the info findings into a count; the
 JSON report lists each one.
 
@@ -1086,6 +1096,29 @@ dependency this host lacks, and the build gates are declined (WAIT) naming it.
   own tree is, and it is removed when the run ends. The build still needs the
   sibling installed, so the bump stays WAIT with `publish and install
   <sibling> (a candidate of this same run, so not published yet) first`.
+- **A coupled sibling does not stop the patches depth.** When everything the
+  host lacks is a candidate of this run that the record names in
+  `cooldown_with` (`media-libs/mesa` lacking only `dev-util/mesa_clc` at the
+  same snapshot), waiting would never end: the partner is installed only once
+  published, and coupled bumps are published together or not at all. The build
+  gates then run the phases that do not need it installed, up to `patches`:
+  - a bump whose policy asks for `patches` is READY, with the note `validated
+    up to patches without <partner> installed … --apply publishes this bump
+    only together with it`;
+  - a bump whose policy asks for `configure` or deeper reaches `patches` and
+    stays WAIT, the deeper gates declined naming the partner: those phases need
+    it installed, which this host cannot do before it is published. A lab VM or
+    container that carries both proves it;
+  - when those phases fail, the bump stays WAIT as before, the reason quoting
+    the failure; with a dependency missing the failure is never read as the
+    ebuild's, and the LLM fixer is not called.
+
+  The stage record lists the partner under `published_with`, and `--apply`
+  promotes that tree only when each listed version is already in the overlay
+  or is published together with the bump in the same run; otherwise it is
+  **Unproven**, naming the partner. A sibling that is not coupled
+  (`requires`, or an undeclared dependency) still waits for its dependency to
+  be published and installed.
 - **Versions held by the cooldown are named as such.** A dependency the
   overlay's cooldown block masks is an overlay version waiting for time, not a
   broken one. A host that links `.autoupdate/cooldown.unmask` resolves it and
@@ -1743,7 +1776,9 @@ fetch.
   ```
 
   The pending entry is marked failed with that reason and the exit status
-  counts it as a failure. Upload the file, then run `--apply` again: the URL is
+  counts it as a failure. The "Apply All Summary" counts it on a line of its
+  own, `Upload pending: N (upload the tarball, then run --apply again)`, not
+  under `Failed`. Upload the file, then run `--apply` again: the URL is
   served by then, so the tarball is fetched, not regenerated.
 
 A retained staged tree whose record says it digested a tarball that was never

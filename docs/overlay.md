@@ -282,6 +282,16 @@ Total: 2 outdated packages
 
 **Note:** Live ebuilds (versions containing `9999`) are automatically ignored, as they represent bleeding-edge/git versions and not stable releases.
 
+**Pairs that are not compared.** The content check reads our changes only
+against the same version upstream, so a package whose two versions differ
+(local `1.30.2_pre`, ::gentoo `1.30.2`) is refused by design. Such a package
+is listed under "Not Compared: Versions Differ" (`not_compared` in the
+`--export` JSON) and does not make the run incomplete. "Run Incomplete" and
+"Left Without an Answer" (`unanswered`, counted by `not_evaluated`) are kept
+for what the run set out to establish and could not: a lookup that failed, a
+review that did not return, an ebuild that could not be read, a package never
+reached.
+
 **Copies ahead of ::gentoo still shaped as mirrors.** With a local ::gentoo
 tree (`provider: local` or `--clone`), compare reads every overlay version
 ::gentoo does not carry, of a package ::gentoo does carry, and adds a

@@ -10,6 +10,14 @@
 
 | PACKAGE | LOCAL | REMOTE | WHY |
 | --- | --- | --- | --- |
+| dev-lang/go | 1.27.0 | 1.27.0 | content check could not read both ebuilds |
+
+## Not Compared: Versions Differ
+
+1 package(s) not compared: the two versions differ.
+
+| PACKAGE | LOCAL | REMOTE | WHY |
+| --- | --- | --- | --- |
 | dev-build/automake | 1.19 | 1.20 | versions differ; content check needs equal ones |
 
 A pair whose versions differ is refused by design: the content check reads our changes only against the same version upstream, so it cannot say whether they carry over to a newer one.

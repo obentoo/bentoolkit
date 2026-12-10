@@ -85,6 +85,18 @@ type GateResult struct {
 	// Declined is why a SKIPPED gate declined. It is meaningless on PASS and
 	// FAILED, which measured something and therefore declined nothing.
 	Declined DeclineCause `json:"-"`
+
+	// NotApplicable marks a SKIPPED gate that had no question to ask of this
+	// package: the option gate over an archive that carries no Meson or CMake
+	// project, the bump reviewer over a project that is not Meson. Nothing
+	// about the candidate or the host stopped it, and nothing the operator
+	// does would make it run, so a report states it only when no other gate
+	// explains the result. The Reason is kept, for --json and the logs.
+	//
+	// It is `json:"-"` for the reason Declined is, and at the same price: a
+	// gate list reloaded from a StageRecord comes back with it unset, and its
+	// reason is then printed as any other skip's.
+	NotApplicable bool `json:"-"`
 }
 
 // EbuildResult is everything the run has to say about one ebuild version.
@@ -249,6 +261,14 @@ func skippedResult(pkg, version, reason string) EbuildResult {
 			Reason:  reason,
 		}},
 	}
+}
+
+// notApplicableResult is skippedResult for an archive the option gate has no
+// reader for: the gate was not stopped, it had nothing to compare.
+func notApplicableResult(pkg, version, reason string) EbuildResult {
+	res := skippedResult(pkg, version, reason)
+	res.Gates[0].NotApplicable = true
+	return res
 }
 
 // comparedResult builds the outcome for an ebuild whose two sides were both

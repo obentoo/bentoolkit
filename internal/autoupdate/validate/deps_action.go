@@ -10,6 +10,13 @@ const blockerNote = " (blocks the candidate)"
 // run: it resolved from the siblings repository, so it is not published yet.
 const siblingNote = " (a candidate of this run)"
 
+// SiblingOfRun returns the category/package-version of an unsatisfied
+// entry that is another candidate of the same run, and false for any other
+// entry.
+func SiblingOfRun(entry string) (cpv string, ok bool) {
+	return strings.CutSuffix(entry, siblingNote)
+}
+
 // cooldownNote marks an unsatisfied entry that is an overlay version the
 // cooldown masks ON THIS HOST: the resolve was refused over it.
 const cooldownNote = " (held by the cooldown)"

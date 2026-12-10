@@ -106,6 +106,9 @@ func compareSeededRun(r report.CompareRun) report.CompareRun {
 	if r.Notes == nil {
 		r.Notes = []string{}
 	}
+	if r.NotCompared == nil {
+		r.NotCompared = []report.CompareUnanswered{}
+	}
 	return r
 }
 
@@ -162,6 +165,11 @@ func comparePopulatedRun() report.Run {
 			// bare marker stays pinned too.
 			ReadingFailures: []report.CauseCount{{Cause: "timed out", Count: 1}, {Cause: "could not start", Count: 1}},
 			Unanswered: []report.CompareUnanswered{{
+				Package: "dev-lang/go", Local: "1.27.0", Remote: "1.27.0",
+				Reason: "content check could not read both ebuilds",
+			}},
+			// Refused by design, so listed apart and not counted as a gap.
+			NotCompared: []report.CompareUnanswered{{
 				Package: "dev-build/automake", Local: "1.19", Remote: "1.20",
 				Reason: "versions differ; content check needs equal ones",
 			}},

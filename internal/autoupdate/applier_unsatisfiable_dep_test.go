@@ -24,7 +24,7 @@ func libvirtPythonGates(t *testing.T, a *Applier, out string, refused bool) ([]v
 			return exec.CommandContext(ctx, "sh", "-c", `printf %s "$1"; exit 1`, "sh", out)
 		}
 	}
-	declined, stop := a.hostDependencyGates(context.Background(),
+	declined, stop, _ := a.hostDependencyGates(context.Background(),
 		stagedCandidateTree(t, "bentoolkit-staging-libvirt-python-12_10_0"),
 		"dev-python/libvirt-python", "12.10.0", validate.DepthConfigure, deps)
 	gates := []validate.GateResult{{Gate: validate.GateRequiredUse, Outcome: validate.OutcomePass, Reason: "offers every implementation"}}
