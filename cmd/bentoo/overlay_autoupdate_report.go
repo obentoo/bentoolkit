@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 
@@ -342,24 +343,69 @@ func rowReason(outcome report.Outcome, result validate.EbuildResult, entry valid
 			return reason
 		}
 	}
+	if outcome == report.Proved {
+		return provedReason(result, entry)
+	}
 	return skipReason(result, entry)
+}
+
+// provedReason is skipReason for a proved package, which never falls back to a
+// gate that was not applicable: the proof stands without it, and a READY row
+// that opened with "is built with cargo, not Meson" read as a caveat.
+func provedReason(result validate.EbuildResult, entry validationPlanEntry) string {
+	applicable := result
+	applicable.Gates = make([]validate.GateResult, 0, len(result.Gates))
+	for _, gate := range result.Gates {
+		if !gate.NotApplicable {
+			applicable.Gates = append(applicable.Gates, gate)
+		}
+	}
+	return skipReason(applicable, entry)
 }
 
 // gateReasons joins the distinct reasons of every gate that ended in outcome,
 // each named by its gate when there is more than one. Taking only the first
 // gate made every row read as the `options` gate's, which runs first, while
 // the gate that stopped the bump sat further on.
+//
+// The gates that stopped the bump come first and the advisory ones (options,
+// review) after them, so the reason a reader can act on opens the line. A gate
+// that was not applicable to the package is left out: a row for a cargo or a
+// prebuilt package otherwise opened with two sentences about Meson.
+// notApplicableReasons carries those for a row nothing else explains.
 func gateReasons(result validate.EbuildResult, outcome validate.Outcome) string {
+	return joinGateReasons(result, func(gate validate.GateResult) bool {
+		return gate.Outcome == outcome && !gate.NotApplicable
+	})
+}
+
+// notApplicableReasons joins the reasons of the SKIPPED gates that had no
+// question to ask of this package.
+func notApplicableReasons(result validate.EbuildResult) string {
+	return joinGateReasons(result, func(gate validate.GateResult) bool {
+		return gate.Outcome == validate.OutcomeSkipped && gate.NotApplicable
+	})
+}
+
+// joinGateReasons joins the distinct reasons of the gates keep selects: the
+// gates that decide whether a bump is published first, the advisory ones after
+// them, each group in gate order.
+func joinGateReasons(result validate.EbuildResult, keep func(validate.GateResult) bool) string {
 	type stated struct{ gate, reason string }
-	var reasons []stated
+	var deciding, advisory []stated
 	seen := map[string]bool{}
 	for _, gate := range result.Gates {
-		if gate.Outcome != outcome || gate.Reason == "" || seen[gate.Reason] {
+		if !keep(gate) || gate.Reason == "" || seen[gate.Reason] {
 			continue
 		}
 		seen[gate.Reason] = true
-		reasons = append(reasons, stated{string(gate.Gate), gate.Reason})
+		if advisoryGate(gate.Gate) {
+			advisory = append(advisory, stated{gate.Gate, gate.Reason})
+			continue
+		}
+		deciding = append(deciding, stated{gate.Gate, gate.Reason})
 	}
+	reasons := slices.Concat(deciding, advisory)
 	if len(reasons) == 1 {
 		return reasons[0].reason
 	}
@@ -368,6 +414,13 @@ func gateReasons(result validate.EbuildResult, outcome validate.Outcome) string 
 		parts = append(parts, r.gate+": "+r.reason)
 	}
 	return strings.Join(parts, "; ")
+}
+
+// advisoryGate reports a gate whose skip never stops a bump on its own: the
+// option comparison and the bump reviewer read build declarations, and what
+// they could not read is context for the gate that did stop it.
+func advisoryGate(gate string) bool {
+	return gate == validate.GateOptions || gate == validate.GateReview || gate == validate.GateQA
 }
 
 // failureDetail is every finding a failed package produced, each named by the

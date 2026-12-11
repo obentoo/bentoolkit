@@ -231,6 +231,9 @@ func TestS089SkipBinaryPackageIsNotReviewed(t *testing.T) {
 	if n := f.spawns.count("ebuild"); n != 0 {
 		t.Errorf("an `ebuild` child was spawned %d time(s) for a binary package; nothing must be fetched", n)
 	}
+	if !review[0].NotApplicable {
+		t.Errorf("review gate %+v is not marked NotApplicable; a report would open the row with it", review[0])
+	}
 }
 
 // R3 (non-Meson): the candidate archive the manifest step fetched is CMake, and
@@ -271,6 +274,9 @@ func TestS089SkipCMakeCandidateNamesItsBuildSystem(t *testing.T) {
 	}
 	if n := f.spawns.count("ebuild"); n != 0 {
 		t.Errorf("an `ebuild` child was spawned %d time(s); the previous side must not be fetched for a non-Meson candidate", n)
+	}
+	if !g.NotApplicable {
+		t.Errorf("review gate %+v is not marked NotApplicable; a report would open the row with it", g)
 	}
 }
 

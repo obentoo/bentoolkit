@@ -1081,6 +1081,10 @@ msgid "Unproven: %d (no valid proof; run --check --llm, kept in pending)"
 msgstr "Sin probar: %d (no hay ninguna prueba válida; ejecuta --check --llm, se mantiene en «pendiente»)"
 
 #: cmd/bentoo/overlay_autoupdate.go
+msgid "Upload pending: %d (upload the tarball, then run --apply again)"
+msgstr "Carga pendiente: %d (suba el tarball y vuelva a ejecutar --apply)"
+
+#: cmd/bentoo/overlay_autoupdate.go
 msgid "Failed:   %d"
 msgstr "Error:   %d"
 
@@ -2382,12 +2386,12 @@ msgstr ""
 "Declaraciones de candidatos: una por cada eje no declarado, para que un mantenedor las acepte o las edite. Nada de lo que aparece aquí se ha escrito en ningún archivo.\n"
 
 #: cmd/bentoo/overlay_compare_report.go
-msgid "content check could not read both ebuilds"
-msgstr "la comprobación de contenido no pudo leer ambos ebuilds"
-
-#: cmd/bentoo/overlay_compare_report.go
 msgid "versions differ; content check needs equal ones"
 msgstr "las versiones difieren; la comprobación de contenido necesita versiones iguales"
+
+#: cmd/bentoo/overlay_compare_report.go
+msgid "content check could not read both ebuilds"
+msgstr "la comprobación de contenido no pudo leer ambos ebuilds"
 
 #: cmd/bentoo/overlay_compare_report.go
 msgid "Nothing is deleted here: act on the recommendation to remove with 'bentoo overlay prune', which decides on content — every version the two trees share, plus the whole files/ tree — and never on the verdict alone."
@@ -4602,10 +4606,6 @@ msgstr[0] "%d paquete alcanzado pero abandonado sin respuesta: las unidades que 
 msgstr[1] "%d paquetes contactados pero abandonados sin respuesta: las unidades que contabiliza el aviso de ejecución incompleta."
 
 #: internal/common/report/compare_run.go
-msgid "A pair whose versions differ is refused by design: the content check reads our changes only against the same version upstream, so it cannot say whether they carry over to a newer one."
-msgstr "Un par cuyas versiones difieren se rechaza por diseño: la comprobación de contenido lee nuestros cambios únicamente en comparación con la misma versión upstream, por lo que no puede determinar si se transfieren a una versión más reciente."
-
-#: internal/common/report/compare_run.go
 msgid "LOCAL"
 msgstr "LOCAL"
 
@@ -4616,6 +4616,20 @@ msgstr "REMOTE"
 #: internal/common/report/compare_run.go
 msgid "WHY"
 msgstr "POR QUÉ"
+
+#: internal/common/report/compare_run.go
+msgid "Not Compared: Versions Differ"
+msgstr "No comparado: las versiones difieren"
+
+#: internal/common/report/compare_run.go
+msgid "%d package(s) not compared: the two versions differ."
+msgid_plural "%d package(s) not compared: the two versions differ."
+msgstr[0] "%d paquete no comparado: las dos versiones difieren."
+msgstr[1] "%d paquetes no comparados: las dos versiones difieren."
+
+#: internal/common/report/compare_run.go
+msgid "A pair whose versions differ is refused by design: the content check reads our changes only against the same version upstream, so it cannot say whether they carry over to a newer one."
+msgstr "Un par cuyas versiones difieren se rechaza por diseño: la comprobación de contenido lee nuestros cambios únicamente en comparación con la misma versión upstream, por lo que no puede determinar si se transfieren a una versión más reciente."
 
 #: internal/common/report/compare_run.go
 msgid "Overlay Comparison"

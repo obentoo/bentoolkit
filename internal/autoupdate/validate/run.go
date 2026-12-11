@@ -1428,7 +1428,7 @@ func validateOptions(ctx context.Context, target ebuildTarget, distdir string, h
 	declared, err := OptionsFromArchive(ctx, archive)
 	if err != nil {
 		if errors.Is(err, ErrBuildSystemUndetermined) {
-			return skippedResult(target.atom, target.version, err.Error())
+			return notApplicableResult(target.atom, target.version, err.Error())
 		}
 		return skippedResult(target.atom, target.version,
 			fmt.Sprintf("the upstream archive could not be read: %v", err))

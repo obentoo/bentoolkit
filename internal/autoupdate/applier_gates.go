@@ -188,6 +188,12 @@ func (a *Applier) scanStaticGates(ctx context.Context, cand candidatePaths, pkg,
 
 	for _, res := range report.Results {
 		if res.Version == version {
+			for _, gate := range res.Gates {
+				if gate.NotApplicable {
+					a.logger().Debug("static gate: not applicable",
+						"package", pkg, "version", version, "gate", gate.Gate, "reason", gate.Reason)
+				}
+			}
 			return res.Gates
 		}
 	}
@@ -399,7 +405,8 @@ func (a *Applier) reviewBump(ctx context.Context, cand candidatePaths, pkg, oldV
 
 	a.reporter.TaskStage(pkg, fixer.StageBumpReview)
 	if a.resolvedPackageType(pkg, oldVersion) == "bin" {
-		*gates = append(*gates, reviewSkipped("binary package: there are no upstream build declarations to review"))
+		a.logger().Debug("bump review: not applicable", "package", pkg, "version", newVersion, "cause", "binary package")
+		*gates = append(*gates, reviewNotApplicable("binary package: there are no upstream build declarations to review"))
 		return floor
 	}
 	newArchive, searched := a.candidateReviewArchive(ctx, cand, newVersion)
@@ -415,7 +422,9 @@ func (a *Applier) reviewBump(ctx context.Context, cand candidatePaths, pkg, oldV
 		return floor
 	}
 	if system != "meson" {
-		*gates = append(*gates, reviewSkipped(notMesonReason(filepath.Base(newArchive), system)))
+		a.logger().Debug("bump review: not applicable",
+			"package", pkg, "version", newVersion, "archive", newArchive, "build_system", system)
+		*gates = append(*gates, reviewNotApplicable(notMesonReason(filepath.Base(newArchive), system)))
 		return floor
 	}
 	oldArchive, searched := a.previousReviewArchive(ctx, pkg, oldVersion)
@@ -646,6 +655,14 @@ func reviewSkipped(reason string) validate.GateResult {
 	return validate.GateResult{Gate: validate.GateReview, Outcome: validate.OutcomeSkipped, Reason: reason}
 }
 
+// reviewNotApplicable is the review gate of a bump the reviewer has no reader
+// for: a prebuilt package, or a project that is not Meson.
+func reviewNotApplicable(reason string) validate.GateResult {
+	gate := reviewSkipped(reason)
+	gate.NotApplicable = true
+	return gate
+}
+
 // hostDeclinedGates is validate.SkippedGates with the cause stamped on every
 // gate: THIS HOST could not answer.
 //
@@ -758,8 +775,16 @@ func (a *Applier) runBuildGates(ctx context.Context, cand candidatePaths, pkg, v
 		}
 		// Isolation is measured where the build runs, not on this host.
 		deps.IsolationProbe = func() (bool, string) { return env.Isolated(ctx) }
-	} else if declined, stop := a.hostDependencyGates(ctx, cand, pkg, version, depth, deps); stop {
-		return declined, nil
+	}
+	// Set when the only dependencies this host lacks are coupled candidates of
+	// this same run: the phases up to patches then run without them.
+	var partners *coupledPartnersMissing
+	if a.environment() == nil {
+		declined, stop, missing := a.hostDependencyGates(ctx, cand, pkg, version, depth, deps)
+		if stop {
+			return declined, nil
+		}
+		partners = missing
 	}
 
 	// The child's own failure, captured through the runner seam. RunBuildGates
@@ -788,6 +813,9 @@ func (a *Applier) runBuildGates(ctx context.Context, cand candidatePaths, pkg, v
 		// read.
 		Distdir: a.staticGateDistdir(cand),
 	}
+	if partners != nil {
+		req.Depth = validate.DepthPatches
+	}
 	if req.HostSandbox {
 		// Asked only when a sandbox is built: it is a portageq round trip.
 		req.SandboxTmpRoot = fixSandboxRoot(ctx)
@@ -799,6 +827,17 @@ func (a *Applier) runBuildGates(ctx context.Context, cand candidatePaths, pkg, v
 		// staged tree. Reporting it as a failed bump would blame the ebuild for a
 		// caller's bug, so it is wrapped and surfaced as this apply's own failure.
 		return nil, fmt.Errorf("running the build gates for %s-%s: %w", pkg, version, err)
+	}
+	if partners != nil {
+		// Never handed to the build fixer: with a dependency missing, a
+		// failure is this host's, as buildFaultVerdict reads it.
+		if attempt.err != nil {
+			a.logger().Warn("build gates: the phases run without the coupled partners failed; the bump waits for them",
+				"package", pkg, "version", version, "missing_partners", partners.cpvs, "err", attempt.err)
+		} else {
+			result.PublishedWith = partners.cpvs
+		}
+		return partners.gates(gates, attempt.err, pkg, version, depth), nil
 	}
 	if attempt.err == nil {
 		return gates, nil
@@ -1135,17 +1174,21 @@ func skippedBuildReasons(gates []validate.GateResult) []string {
 // hostDependencyGates asks this host's Portage whether it holds the
 // candidate's build dependencies, and returns the declined gates and true when
 // no build may run here.
-func (a *Applier) hostDependencyGates(ctx context.Context, cand candidatePaths, pkg, version string, depth validate.Depth, deps validate.BuildDeps) ([]validate.GateResult, bool) {
+//
+// The third value is set, with the build allowed, when everything this host
+// lacks is a coupled candidate of this same run (missingCoupledPartners): the
+// caller then runs the phases that do not need it installed.
+func (a *Applier) hostDependencyGates(ctx context.Context, cand candidatePaths, pkg, version string, depth validate.Depth, deps validate.BuildDeps) ([]validate.GateResult, bool, *coupledPartnersMissing) {
 	satisfied, missing, err := validate.DependenciesSatisfiedIn(ctx, cand.repoRoot, pkg, version, a.resolveScope(), deps)
 	switch {
 	case err != nil:
 		if gates, ok := a.requiredUseResolveFailure(cand, pkg, version, depth, err); ok {
-			return gates, true
+			return gates, true, nil
 		}
 		if res, ok := unsatisfiableDependencyFailure(pkg, version, err); ok {
 			return append(candidateDeclinedGates(depth, fmt.Sprintf(
 				"no build phase was run for %s-%s: one of its dependencies matches no ebuild (see the %s gate)",
-				pkg, version, validate.GateDependencies)), res), true
+				pkg, version, validate.GateDependencies)), res), true, nil
 		}
 		// UNDETERMINED. The caller still skips, but must NOT name a missing
 		// dependency, because it does not know of one.
@@ -1156,8 +1199,13 @@ func (a *Applier) hostDependencyGates(ctx context.Context, cand candidatePaths, 
 		// answer is this machine's problem, not the ebuild's.
 		return hostDeclinedGates(depth, fmt.Sprintf(
 			"whether this host holds the build dependencies of %s-%s could not be determined, so no build phase was run: %v",
-			pkg, version, err)), true
+			pkg, version, err)), true, nil
 	case !satisfied:
+		if partners := missingCoupledPartners(a.coupledPartners(pkg), missing); partners != nil {
+			a.logger().Info("build gates: only coupled candidates of this run are missing; running the phases up to patches without them",
+				"package", pkg, "version", version, "missing_partners", partners.cpvs, "relation", "cooldown_with")
+			return nil, false, partners
+		}
 		// Determined and unsatisfied. The atoms are named because
 		// they are the operator's next action, and the promotion report says the
 		// depth this bump therefore did not reach.
@@ -1168,9 +1216,9 @@ func (a *Applier) hostDependencyGates(ctx context.Context, cand candidatePaths, 
 		// already hold the bump's build dependencies, which is most of them.
 		return hostDeclinedGates(depth, fmt.Sprintf(
 			"this host does not hold the build dependencies of %s-%s, so no build phase was run; %s to validate it here",
-			pkg, version, validate.DependencyAction(missing))), true
+			pkg, version, validate.DependencyAction(missing))), true, nil
 	}
-	return nil, false
+	return nil, false, nil
 }
 
 // unsatisfiableDependencyFailure turns a pretend resolve that found no ebuild

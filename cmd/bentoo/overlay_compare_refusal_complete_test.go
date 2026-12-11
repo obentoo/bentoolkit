@@ -3,18 +3,14 @@ package main
 // Authored for story 047, sub-task 8.2 — S047-R5.1, S047-R5.2, S047-R5.3,
 // S047-R3.3.
 //
-// This is the assertion the story lacked: the ENVELOPE, on a machine with no
-// reviewer. internal/overlay's own test pins that the comparison records a
-// refused pair; this one pins that the record reaches `complete` and
-// `not_evaluated`, which is the pair of fields a machine reads to decide
-// whether the document may be acted on.
+// The ENVELOPE, on a machine with no reviewer: what reaches `complete` and
+// `not_evaluated`, the pair of fields a machine reads to decide whether the
+// document may be acted on.
 //
-// Both directions are here on purpose, because a fix for one is a plausible way
-// to break the other. Treating "no reviewer" itself as an incompleteness would
-// pass the first case and fail the second: `--no-review` is the operator
-// narrowing the run, and a choice is not a shortfall (S047-R5.3). Only the
-// producer knows the difference between "nobody asked" and "the check refused",
-// which is why the fact is recorded there and only counted here.
+// Both directions are here on purpose. A pair refused because its versions
+// differ is the content check's design, so it is named as not compared and
+// leaves the run complete; and `--no-review` is the operator narrowing the
+// run, and a choice is not a shortfall either (S047-R5.3).
 //
 // Reused rather than restated: reviewDirProvider and writeReviewEbuild come
 // from overlay_compare_review_test.go.
@@ -26,6 +22,7 @@ import (
 	"github.com/obentoo/bentoolkit/internal/gentoo/repo"
 
 	"github.com/obentoo/bentoolkit/internal/common/provider"
+	"github.com/obentoo/bentoolkit/internal/common/report"
 	"github.com/obentoo/bentoolkit/internal/overlay"
 )
 
@@ -66,28 +63,36 @@ func refusalFixture(t *testing.T, locals map[string]string, upstream map[string]
 	return report, prov, opts
 }
 
-// TestCompareRefusedPairIsNotEvaluatedWithoutAReviewer is the case the defect
-// hid: a pair the content check refused, on a run that never had a reviewer to
-// return early from.
-func TestCompareRefusedPairIsNotEvaluatedWithoutAReviewer(t *testing.T) {
-	report, prov, opts := refusalFixture(t,
+// TestCompareRefusedPairIsNotComparedWithoutAReviewer: a pair the content
+// check refused because its versions differ, on a run that never had a
+// reviewer to return early from. The refusal is the check's design, so the run
+// names the pair as not compared and is not reported incomplete for it, with
+// or without a reviewer.
+func TestCompareRefusedPairIsNotComparedWithoutAReviewer(t *testing.T) {
+	rep, prov, opts := refusalFixture(t,
 		map[string]string{"net-libs/nodejs": "1.0", "dev-libs/libixion": "1.0"},
 		map[string]string{"net-libs/nodejs": "2.0", "dev-libs/libixion": "1.0"})
 
 	// The nil reviewer IS the case. runCompare calls this pass with whatever
 	// compareDivergenceReviewer returned, and it returns nil both for
 	// `--no-review` and for a machine with no `claude` on PATH.
-	overlay.AnnotateReviews(t.Context(), report, nil, prov, opts)
+	overlay.AnnotateReviews(t.Context(), rep, nil, prov, opts)
 
-	run := buildCompareReport(report, "gentoo", nil)
-	if run.NotEvaluated < 1 {
-		t.Errorf("NotEvaluated = %d, want at least 1: net-libs/nodejs-1.0 was never compared against 2.0, so the recommendation "+
-			"printed for it stands on evidence nobody has, and a run with no reviewer must count it exactly as a run with one does (S047-R5.2)",
-			run.NotEvaluated)
+	run := buildCompareReport(rep, "gentoo", nil)
+	if run.NotEvaluated != 0 || !run.Complete {
+		t.Errorf("NotEvaluated = %d, Complete = %v; want 0 and true: net-libs/nodejs-1.0 against 2.0 is refused by design, "+
+			"which is an answer and not a gap", run.NotEvaluated, run.Complete)
 	}
-	if run.Complete {
-		t.Errorf("Complete = true beside NotEvaluated = %d: the document tells a machine reader that everything this run set out "+
-			"to establish was established, over a package whose two ebuilds were never compared (S047-R5.1)", run.NotEvaluated)
+	payload, ok := run.Payload.(report.CompareRun)
+	if !ok {
+		t.Fatalf("payload is %T, want report.CompareRun", run.Payload)
+	}
+	if len(payload.Unanswered) != 0 {
+		t.Errorf("Unanswered = %+v, want none", payload.Unanswered)
+	}
+	if len(payload.NotCompared) != 1 || payload.NotCompared[0].Package != "net-libs/nodejs" ||
+		payload.NotCompared[0].Local != "1.0" || payload.NotCompared[0].Remote != "2.0" {
+		t.Errorf("NotCompared = %+v, want net-libs/nodejs 1.0 against 2.0: a refused pair must still be named", payload.NotCompared)
 	}
 }
 

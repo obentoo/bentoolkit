@@ -138,7 +138,7 @@ func TestHostDependencyGates_NamesASameRunSibling(t *testing.T) {
 
 	out := "[ebuild  N    ] dev-util/mesa_clc-27.0.0_pre20261126::" + repo.Name() + "\n" +
 		"[ebuild  N    ] media-libs/mesa-27.0.0_pre20261126\n"
-	gates, stop := a.hostDependencyGates(context.Background(), stagedCandidateTree(t, "bentoolkit-staging-mesa-27_0_0_pre20261126"),
+	gates, stop, _ := a.hostDependencyGates(context.Background(), stagedCandidateTree(t, "bentoolkit-staging-mesa-27_0_0_pre20261126"),
 		"media-libs/mesa", "27.0.0_pre20261126", validate.DepthCompile, fakeEmerge(out))
 	if !stop || len(gates) == 0 {
 		t.Fatalf("stop=%v gates=%v, want the build gates declined", stop, gates)
@@ -161,7 +161,7 @@ func TestHostDependencyGates_ACooldownHeldDependencyThisHostResolvesIsAPlainInst
 
 	out := "[ebuild  N    ] dev-util/vulkan-utility-libraries-1.4.369_p20261123::bentoo\n" +
 		"[ebuild  N    ] media-libs/vulkan-layers-1.4.369_p20261126\n"
-	gates, stop := a.hostDependencyGates(context.Background(), stagedCandidateTree(t, "bentoolkit-staging-vulkan-layers-1_4_369_p20261126"),
+	gates, stop, _ := a.hostDependencyGates(context.Background(), stagedCandidateTree(t, "bentoolkit-staging-vulkan-layers-1_4_369_p20261126"),
 		"media-libs/vulkan-layers", "1.4.369_p20261126", validate.DepthCompile, fakeEmerge(out))
 	if !stop || len(gates) == 0 {
 		t.Fatalf("stop=%v gates=%v, want the build gates declined", stop, gates)

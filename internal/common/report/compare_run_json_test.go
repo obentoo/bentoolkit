@@ -132,7 +132,7 @@ func assertKeys(t *testing.T, value any, want []string) {
 // says, which is agreement rather than a check.
 var (
 	compareRunKeys = []string{
-		"in_both", "keep", "keep_groups", "needs_rebase", "notes", "only_local",
+		"in_both", "keep", "keep_groups", "needs_rebase", "not_compared", "notes", "only_local",
 		"reading_failures", "redundant", "repository", "scanned", "unanswered", "unknown", "unread", "verdicts",
 	}
 	comparePkgKeys = []string{

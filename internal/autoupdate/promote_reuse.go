@@ -379,6 +379,9 @@ func (a *Applier) reusableStagedTree(pkg, newVersion string, inputs stagedInputs
 	if !proved {
 		return stagedReuse{root: root, reason: why}
 	}
+	if why := a.partnersNotPublishedWith(pkg, record.PublishedWith); why != "" {
+		return stagedReuse{root: root, reason: why}
+	}
 
 	if record.EbuildDigest != inputs.ebuild {
 		return stagedReuse{root: root, reason: fmt.Sprintf(
@@ -516,7 +519,7 @@ func short(digest string) string {
 // vendor is the vendor tarball the run generated and did not publish (see
 // unpublishedVendor), so the next apply publishes it before it promotes a
 // Manifest that digests it.
-func (a *Applier) recordStagedProof(ctx context.Context, root, pkg, version string, inputs stagedInputs, gates []validate.GateResult, depth validate.Depth, validatedEbuild string, vendor VendorOutcome) {
+func (a *Applier) recordStagedProof(ctx context.Context, root, pkg, version string, inputs stagedInputs, gates []validate.GateResult, depth validate.Depth, validatedEbuild string, vendor VendorOutcome, publishedWith []string) {
 	if root == "" {
 		return
 	}
@@ -563,6 +566,7 @@ func (a *Applier) recordStagedProof(ctx context.Context, root, pkg, version stri
 		CandidateDistfileDigest: a.recordedCandidateDistfile(root, pkg, version, inputs),
 		VendorUnpublished:       vendor.File,
 		VendorURI:               vendor.URI,
+		PublishedWith:           publishedWith,
 		Backend:                 a.buildBackend.Name(),
 		Environment:             a.recordedEnvironment(),
 		RecordedAt:              time.Now().UTC(),

@@ -243,6 +243,10 @@ type ApplyResult struct {
 	// hold.
 	Unproven       bool
 	UnprovenReason string
+	// PublishedWith lists the coupled candidates of the same run the build
+	// gates ran without (category/package-version). The proof is recorded as
+	// holding only for a publication that carries them too.
+	PublishedWith []string
 	// HoldReason is the packages.toml key that refused the package
 	// ("hold = true" or "enabled = false"). Empty unless Held is true.
 	HoldReason string
@@ -1520,7 +1524,7 @@ func (r *applyRun) execute(ctx context.Context) (*ApplyResult, error) {
 				validatedEbuild = r.cand.ebuildPath
 			}
 			r.a.recordStagedProof(ctx, stagedRoot, r.pkg, r.newVersion, r.inputs, r.gates, r.depth.Depth, validatedEbuild,
-				unpublishedVendor(r.result.Vendor, r.vendorPublished))
+				unpublishedVendor(r.result.Vendor, r.vendorPublished), r.result.PublishedWith)
 		}()
 	}
 

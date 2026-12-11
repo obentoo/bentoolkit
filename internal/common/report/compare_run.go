@@ -198,6 +198,12 @@ type CompareRun struct {
 	// packages never reached, which have no row to name. No omitempty: [] is
 	// the good case.
 	Unanswered []CompareUnanswered `json:"unanswered"`
+	// NotCompared names every package whose two versions differ on a verdict
+	// content could change, so the content check refused the pair by design.
+	// It is an outcome, not a gap: the run answered "not compared", so these
+	// are not in Unanswered and the envelope's NotEvaluated does not count
+	// them. No omitempty: [] is a run with no such pair.
+	NotCompared []CompareUnanswered `json:"not_compared"`
 }
 
 // CompareUnanswered is one package the run reached and could not answer: the
@@ -860,6 +866,7 @@ func (r CompareRun) Sections(opts SectionOptions) []Section {
 	blocks := []Section{
 		compareScopeSectionIn(r, opts),
 		compareUnansweredSection(r, opts),
+		compareNotComparedSection(r, opts),
 		compareRedundantSection(r, opts),
 		compareNeedsRebaseSection(r, opts),
 		compareKeepSection(r, opts),
@@ -876,10 +883,10 @@ func (r CompareRun) Sections(opts SectionOptions) []Section {
 }
 
 // compareUnansweredSection lists the packages behind the "Run Incomplete"
-// count, so an operator can tell a harmless refusal from a real gap. It is the
-// one block that may be absent: it qualifies the envelope's gap block, which is
-// itself printed only on an incomplete run, and with nothing unanswered it
-// returns the zero Section, which Sections drops.
+// count: a lookup that failed, a review that did not return, an ebuild that
+// could not be read. It may be absent: it qualifies the envelope's gap block,
+// which is itself printed only on an incomplete run, and with nothing
+// unanswered it returns the zero Section, which Sections drops.
 func compareUnansweredSection(r CompareRun, opts SectionOptions) Section {
 	if len(r.Unanswered) == 0 {
 		return Section{}
@@ -888,12 +895,32 @@ func compareUnansweredSection(r CompareRun, opts SectionOptions) Section {
 	s.Lead = []string{fmt.Sprintf(
 		opts.count(i18n.NPlural("%d package(s) reached but left without an answer: the units the incomplete-run notice counts.", "%d package(s) reached but left without an answer: the units the incomplete-run notice counts."), len(r.Unanswered)),
 		len(r.Unanswered))}
-	s.Notes = []string{opts.t(i18n.N("A pair whose versions differ is refused by design: the content check reads our changes only against the same version upstream, so it cannot say whether they carry over to a newer one."))}
 	s.Rows.Headers = []string{opts.t(i18n.N("PACKAGE")), opts.t(i18n.N("LOCAL")), opts.t(i18n.N("REMOTE")), opts.t(i18n.N("WHY"))}
 	for _, u := range r.Unanswered {
 		// The reason is the adapter's closed vocabulary plus, for a failed
 		// lookup or a failed review, the error's own text; only the fixed words have a catalog
 		// entry, so an error stays English, as errors do everywhere.
+		s.Rows.Rows = append(s.Rows.Rows, Row{Cells: []string{u.Package, u.Local, u.Remote, opts.t(u.Reason)}})
+	}
+	return s
+}
+
+// compareNotComparedSection lists the pairs the content check refused because
+// their versions differ. The refusal is the check's design, not a shortfall of
+// this run, so the block stands apart from the unanswered one and the run is
+// not reported incomplete for it. With no such pair it returns the zero
+// Section, which Sections drops.
+func compareNotComparedSection(r CompareRun, opts SectionOptions) Section {
+	if len(r.NotCompared) == 0 {
+		return Section{}
+	}
+	s := Section{Title: opts.t(i18n.N("Not Compared: Versions Differ"))}
+	s.Lead = []string{fmt.Sprintf(
+		opts.count(i18n.NPlural("%d package(s) not compared: the two versions differ.", "%d package(s) not compared: the two versions differ."), len(r.NotCompared)),
+		len(r.NotCompared))}
+	s.Notes = []string{opts.t(i18n.N("A pair whose versions differ is refused by design: the content check reads our changes only against the same version upstream, so it cannot say whether they carry over to a newer one."))}
+	s.Rows.Headers = []string{opts.t(i18n.N("PACKAGE")), opts.t(i18n.N("LOCAL")), opts.t(i18n.N("REMOTE")), opts.t(i18n.N("WHY"))}
+	for _, u := range r.NotCompared {
 		s.Rows.Rows = append(s.Rows.Rows, Row{Cells: []string{u.Package, u.Local, u.Remote, opts.t(u.Reason)}})
 	}
 	return s

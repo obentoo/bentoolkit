@@ -13,6 +13,13 @@
 │ ──────────────────────                                                                           │
 │   1 package(s) reached but left without an answer: the units the incomplete-run notice counts.   │
 │                                                                                                  │
+│   PACKAGE      LOCAL   REMOTE  WHY                                                               │
+│   dev-lang/go  1.27.0  1.27.0  content check could not read both ebuilds                         │
+│                                                                                                  │
+│ Not Compared: Versions Differ                                                                    │
+│ ─────────────────────────────                                                                    │
+│   1 package(s) not compared: the two versions differ.                                            │
+│                                                                                                  │
 │   PACKAGE             LOCAL  REMOTE  WHY                                                         │
 │   dev-build/automake  1.19   1.20    versions differ; content check needs equal ones             │
 │                                                                                                  │

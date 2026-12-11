@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -79,5 +80,33 @@ func TestRequiresWaitingNoLineWhenNoneWait(t *testing.T) {
 	}
 	if !regexp.MustCompile(`(?m)^\s*Applied:\s+1\b`).MatchString(summary) {
 		t.Errorf("summary Applied count is not 1:\n%s", summary)
+	}
+}
+
+// A bump whose generated vendor tarball waits for a manual upload returned an
+// error, so the batch counts it, but it did not fail: the summary gives it its
+// own line and keeps it out of Failed.
+func TestUploadPendingCountedApartFromFailed(t *testing.T) {
+	pending := fmt.Errorf("%w: app-misc/vend-2.0: upload /staged/vend-2.0-vendor.tar.xz to https://distfiles.example/vend-2.0-vendor.tar.xz",
+		autoupdate.ErrVendorUploadPending)
+	results := []*autoupdate.ApplyResult{
+		{Package: "app-misc/applied", OldVersion: "1.0", NewVersion: "1.1", Success: true},
+		{Package: "app-misc/vend", OldVersion: "1.0", NewVersion: "2.0", Error: pending},
+		{Package: "app-misc/broken", OldVersion: "1.0", NewVersion: "1.1", Error: errors.New("manifest failed")},
+	}
+
+	out := captureStdout(t, func() { testAutoupdateRun(testAutoupdateOptions()).displayApplyAllResults(results, 2) })
+	_, summary := rwaitSplitSummary(t, out)
+	if !regexp.MustCompile(`(?m)^\s*Upload pending:\s+1\b`).MatchString(summary) {
+		t.Errorf("summary has no \"Upload pending: 1\" line:\n%s", summary)
+	}
+	if !regexp.MustCompile(`(?m)^\s*Failed:\s+1\b`).MatchString(summary) {
+		t.Errorf("summary Failed count is not 1 (a pending upload is not a failure):\n%s", summary)
+	}
+
+	out = captureStdout(t, func() { testAutoupdateRun(testAutoupdateOptions()).displayApplyAllResults(results[:2], 1) })
+	_, summary = rwaitSplitSummary(t, out)
+	if strings.Contains(summary, "Failed") {
+		t.Errorf("summary reports a failure although the only stopped bump waits for an upload:\n%s", summary)
 	}
 }

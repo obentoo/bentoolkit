@@ -210,8 +210,9 @@ func buildCompareReport(rep *overlay.CompareReport, repository string, unfiltere
 	// Interruption stays a recorded FACT rather than a count — a run cut short
 	// after its last package has a gap of zero and was still cut short — so it
 	// is OR-ed in and never inferred.
-	notEvaluated, unanswered := compareNotEvaluated(rep, whole)
+	notEvaluated, unanswered, notCompared := compareNotEvaluated(rep, whole)
 	payload.Unanswered = unanswered
+	payload.NotCompared = notCompared
 	return compareEnvelope(payload, !rep.Interrupted && notEvaluated == 0, notEvaluated, rep.Interrupted)
 }
 
@@ -223,17 +224,18 @@ func buildCompareReport(rep *overlay.CompareReport, repository string, unfiltere
 //     the second population. Such a package has no row, because Results is
 //     appended under the same lock that increments ComparedPackages.
 //   - packages reached and not finished: a lookup that errored, a review that
-//     was killed, a version pair the content check refused. Counted once per
+//     was killed, an ebuild the content check could not read. Counted once per
 //     ROW, not from ErrorCount: noteContentRefusal also marks an errored
 //     package ReadingNotComparable, so summing the two would count it twice.
 //
 // Not counted: ReadingNotRequested (`--no-review` is a choice, not a
-// shortfall), and a refused pair whose verdict no content could change
-// (compareVerdictIgnoresContent).
+// shortfall), a refused pair whose verdict no content could change
+// (compareVerdictIgnoresContent), and a pair refused because its versions
+// differ: refused by design, so it comes back named in the third value.
 //
 // The rows are the whole run's, never the narrowed view. Population two also
 // comes back NAMED, from the same walk, so list and count cannot disagree.
-func compareNotEvaluated(rep *overlay.CompareReport, results []overlay.CompareResult) (int, []report.CompareUnanswered) {
+func compareNotEvaluated(rep *overlay.CompareReport, results []overlay.CompareResult) (int, []report.CompareUnanswered, []report.CompareUnanswered) {
 	// Population one: dispatched never, so established nothing.
 	unreached := rep.TotalPackages - rep.ComparedPackages
 	if unreached < 0 {
@@ -242,6 +244,7 @@ func compareNotEvaluated(rep *overlay.CompareReport, results []overlay.CompareRe
 
 	// Population two: reached, and still short of an answer.
 	unanswered := []report.CompareUnanswered{}
+	notCompared := []report.CompareUnanswered{}
 	for _, result := range results {
 		var why string
 		switch {
@@ -265,13 +268,20 @@ func compareNotEvaluated(rep *overlay.CompareReport, results []overlay.CompareRe
 			if text := compareFailureCell(result.FailureText); text != "" {
 				why += ": " + text
 			}
+		case result.Reading == overlay.ReadingNotComparable && result.LocalVersion != result.RemoteVersion:
+			// Refused by design, before either ebuild was opened: the content
+			// check diffs one version against the same version upstream.
+			notCompared = append(notCompared, report.CompareUnanswered{
+				Package: result.Category + "/" + result.Package,
+				Local:   result.LocalVersion,
+				Remote:  result.RemoteVersion,
+				Reason:  i18n.N("versions differ; content check needs equal ones"),
+			})
+			continue
 		case result.Reading == overlay.ReadingNotComparable:
-			// A pair of versions the content check refused: the recommendation
-			// stands on evidence nobody has.
+			// Equal versions the content check still could not read: the
+			// recommendation stands on evidence nobody has.
 			why = i18n.N("content check could not read both ebuilds")
-			if result.LocalVersion != result.RemoteVersion {
-				why = i18n.N("versions differ; content check needs equal ones")
-			}
 		default:
 			continue
 		}
@@ -283,7 +293,7 @@ func compareNotEvaluated(rep *overlay.CompareReport, results []overlay.CompareRe
 		})
 	}
 
-	return unreached + len(unanswered), unanswered
+	return unreached + len(unanswered), unanswered, notCompared
 }
 
 // compareFailureCellMax bounds, in runes, the error text a "Left Without an

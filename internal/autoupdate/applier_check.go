@@ -191,7 +191,7 @@ func (a *Applier) Validate(ctx context.Context, pkg string, ceiling validate.Dep
 			validatedEbuild = cand.ebuildPath
 		}
 		a.recordStagedProof(ctx, stagedRoot, pkg, newVersion, inputs, gates, depth.Depth, validatedEbuild,
-			unpublishedVendor(local.Vendor, false))
+			unpublishedVendor(local.Vendor, false), local.PublishedWith)
 	}()
 	// The bundle --repair works from, for a bump this check leaves to the
 	// maintainer. Registered after the record, so it runs first.
@@ -333,7 +333,17 @@ func checkResult(pkg, version string, local *ApplyResult, depth validate.DepthDe
 	if local.Vendor.Generated {
 		res.Notes = append(res.Notes, VendorGeneratedNote)
 	}
+	if len(local.PublishedWith) > 0 {
+		res.Notes = append(res.Notes, publishedWithNote(local.PublishedWith))
+	}
 	return res
+}
+
+// publishedWithNote marks a check whose build gates ran without the coupled
+// candidates in cpvs installed, and says what that proof is good for.
+func publishedWithNote(cpvs []string) string {
+	return fmt.Sprintf("validated up to %s without %s installed (coupled by cooldown_with, a candidate of this same run); "+
+		"--apply publishes this bump only together with it", validate.DepthPatches, strings.Join(cpvs, ", "))
 }
 
 // VendorGeneratedNote marks a check whose gates ran on a vendor tarball this

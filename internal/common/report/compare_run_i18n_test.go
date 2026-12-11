@@ -9,7 +9,8 @@ import (
 	"github.com/obentoo/bentoolkit/internal/common/i18n/i18ntest"
 )
 
-// The adapter's fixed sentences: a run note and two Unanswered reasons. They
+// The adapter's fixed sentences: a run note, a NotCompared reason and an
+// Unanswered one. They
 // live in cmd/bentoo, so this package cannot name their constants; the strings
 // are repeated here, and TestCatalogsInSync keeps both copies in the catalog.
 const (
@@ -23,8 +24,10 @@ func i18nTestRun() CompareRun {
 		Repository: "gentoo",
 		Notes:      []string{i18nTestNote, "3 of the 5 packages compared were found to have no ::gentoo counterpart."},
 		Unanswered: []CompareUnanswered{
-			{Package: "llvm-core/llvm", Local: "23.1.5", Remote: "23.1.6", Reason: i18nTestReason},
 			{Package: "dev-lang/rust", Local: "1.99.0", Remote: "1.99.0", Reason: i18nTestError},
+		},
+		NotCompared: []CompareUnanswered{
+			{Package: "llvm-core/llvm", Local: "23.1.5", Remote: "23.1.6", Reason: i18nTestReason},
 		},
 	}
 }
@@ -46,7 +49,7 @@ func i18nTestText(sections []Section) string {
 }
 
 // TestCompareRunTranslatesFixedSentences: the terminal report shows the run's
-// fixed notes and the closed Unanswered vocabulary in the reader's language,
+// fixed notes and the closed Unanswered and NotCompared vocabulary in the reader's language,
 // while a composed note and an error's own text, which have no catalog entry,
 // stay as written. An export (SectionOptions.English) stays English, and the
 // payload is never rewritten by rendering it.
@@ -90,7 +93,35 @@ func TestCompareRunTranslatesFixedSentences(t *testing.T) {
 		t.Errorf("an export carries a translation:\n%s", export)
 	}
 
-	if !slices.Equal(run.Notes, before) || run.Unanswered[0].Reason != i18nTestReason {
-		t.Errorf("rendering rewrote the payload: notes %q, reason %q", run.Notes, run.Unanswered[0].Reason)
+	if !slices.Equal(run.Notes, before) || run.NotCompared[0].Reason != i18nTestReason {
+		t.Errorf("rendering rewrote the payload: notes %q, reason %q", run.Notes, run.NotCompared[0].Reason)
+	}
+}
+
+// A pair refused because its versions differ has its own block, apart from the
+// unanswered one, and neither block is printed for a run that has no such row.
+func TestCompareRunListsNotComparedApartFromUnanswered(t *testing.T) {
+	titles := func(r CompareRun) []string {
+		var out []string
+		for _, s := range r.Sections(SectionOptions{English: true}) {
+			out = append(out, s.Title)
+		}
+		return out
+	}
+
+	both := titles(i18nTestRun())
+	at := slices.Index(both, "Left Without an Answer")
+	if at < 0 || at+1 >= len(both) || both[at+1] != "Not Compared: Versions Differ" {
+		t.Errorf("sections = %q; want the not-compared block right after the unanswered one", both)
+	}
+
+	onlyRefused := i18nTestRun()
+	onlyRefused.Unanswered = nil
+	if got := titles(onlyRefused); slices.Contains(got, "Left Without an Answer") || !slices.Contains(got, "Not Compared: Versions Differ") {
+		t.Errorf("sections = %q; a run with only refused pairs must list them and no unanswered block", got)
+	}
+
+	if got := titles(CompareRun{Repository: "gentoo"}); slices.Contains(got, "Not Compared: Versions Differ") {
+		t.Errorf("sections = %q; a run with no refused pair printed the block", got)
 	}
 }
