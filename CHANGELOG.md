@@ -9,6 +9,19 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Added
+
+- **The Claude account can be managed by kyomei.** With
+  `autoupdate.llm.kyomei.enabled: true`, every spawned `claude` agent —
+  autoupdate's fixers and reviewer, `--check --llm`, `overlay compare`'s two
+  reviews — runs in a configuration directory of bentoo's own
+  (`$XDG_DATA_HOME/bentoo/claude` by default) into which kyomei delivers an
+  access token. kyomei's timer renews it and, with `five_hour`/`weekly`
+  thresholds set, moves it to the account with the most quota left mid-run;
+  bentoo never holds a refresh token. An account that needs a login fails the
+  run fast, naming `kyomei add`, instead of each agent failing on its own. Off
+  by default. See [Claude account via kyomei](docs/configuration.md#claude-account-via-kyomei).
+
 ### Changed
 
 - **`--check` reports a held package whose upstream moved.** `hold = true` used

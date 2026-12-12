@@ -70,8 +70,8 @@ type claudeAsker interface {
 // that pointer would be non-nil and wave every `!= nil` check through to a
 // dereference. It takes NO context: the client stores none, and each AskJSON
 // call receives the context of the review that makes it.
-func newClaudeCodeAsker(log *slog.Logger, budget time.Duration) (claudeAsker, error) {
-	client, err := llm.NewClaudeCodeClient(reviewLLMConfig(),
+func newClaudeCodeAsker(log *slog.Logger, budget time.Duration, account llm.KyomeiConfig) (claudeAsker, error) {
+	client, err := llm.NewClaudeCodeClient(reviewLLMConfig(account),
 		llm.WithClaudeCodeTimeout(budget), llm.WithClaudeCodeLogger(log))
 	if err != nil {
 		return nil, err
@@ -96,8 +96,9 @@ func newClaudeCodeAsker(log *slog.Logger, budget time.Duration) (claudeAsker, er
 // The model is left unset so it follows autoupdate's own default (sonnet), which
 // is the one place that decision is made for every `claude` invocation this
 // program issues.
-func reviewLLMConfig() llm.LLMConfig {
-	return llm.LLMConfig{Bare: "false"}
+// It takes only the kyomei block, which picks WHICH subscription login runs.
+func reviewLLMConfig(account llm.KyomeiConfig) llm.LLMConfig {
+	return llm.LLMConfig{Bare: "false", Kyomei: account}
 }
 
 // compareDivergenceReviewer answers "what reviewer should this compare run use?"
@@ -148,7 +149,7 @@ func compareDivergenceReviewer(log *slog.Logger, noReview bool, budget time.Dura
 // The BUDGET is threaded into the client, and this function does nothing with
 // it but carry it to the seam.
 func newDivergenceReviewer(log *slog.Logger, budget time.Duration, d *deps) (overlay.DivergenceReviewer, error) {
-	asker, err := d.newClaudeAsker(log, budget)
+	asker, err := d.newClaudeAsker(log, budget, d.claudeAccount)
 	if err != nil {
 		if errors.Is(err, llm.ErrClaudeCodeUnavailable) {
 			return nil, nil

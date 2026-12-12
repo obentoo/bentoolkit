@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -21,10 +22,14 @@ func TestLLMConfigToAutoupdate_CarriesAllFields(t *testing.T) {
 		Model:        "claude-3-haiku-20240307",
 		Bare:         "true",
 		MaxBudgetUSD: 12.5,
+		Kyomei:       config.KyomeiConfig{Enabled: true, Account: "work", ConfigDir: "/k", FiveHour: 90, Weekly: 80},
 	}
 
 	got := llmConfigToAutoupdate(src)
 
+	if want := (llm.KyomeiConfig{Enabled: true, Account: "work", ConfigDir: "/k", FiveHour: 90, Weekly: 80}); got.Kyomei != want {
+		t.Errorf("Kyomei = %+v, want %+v", got.Kyomei, want)
+	}
 	if got.Provider != src.Provider {
 		t.Errorf("Provider = %q, want %q", got.Provider, src.Provider)
 	}
@@ -68,6 +73,7 @@ func TestLLMConfigToAutoupdate_FieldParity(t *testing.T) {
 		Model:        "claude-3-haiku-20240307",
 		Bare:         "true",
 		MaxBudgetUSD: 12.5,
+		Kyomei:       config.KyomeiConfig{Enabled: true},
 	}
 
 	got := llmConfigToAutoupdate(src)
@@ -407,4 +413,19 @@ func TestConfiguredCapabilities_NilIsStrictlyNilAtTheApplierGate(t *testing.T) {
 			t.Errorf("newConfiguredBumpReviewer returned a non-nil interface (%T) alongside its error %v", reviewer, err)
 		}
 	})
+}
+
+// TestKyomeiConfigToLLM carries every key of the kyomei block and expands a
+// leading ~ in config_dir, which kyomei itself would refuse as relative.
+func TestKyomeiConfigToLLM(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	got := kyomeiConfigToLLM(config.KyomeiConfig{Enabled: true, Account: "t1", ConfigDir: "~/claude-bentoo", FiveHour: 90, Weekly: 80})
+	want := llm.KyomeiConfig{Enabled: true, Account: "t1", ConfigDir: filepath.Join(home, "claude-bentoo"), FiveHour: 90, Weekly: 80}
+	if got != want {
+		t.Fatalf("kyomeiConfigToLLM = %+v, want %+v", got, want)
+	}
+	if got := kyomeiConfigToLLM(config.KyomeiConfig{ConfigDir: "/abs"}); got.ConfigDir != "/abs" {
+		t.Fatalf("an absolute config_dir was rewritten to %q", got.ConfigDir)
+	}
 }

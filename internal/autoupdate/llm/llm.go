@@ -105,6 +105,8 @@ type LLMConfig struct {
 	Bare string
 	// MaxBudgetUSD is an optional spend cap passed to a CLI provider via --max-budget-usd
 	MaxBudgetUSD float64
+	// Kyomei hands the Claude account of every spawned `claude` agent to kyomei.
+	Kyomei KyomeiConfig
 }
 
 // readCappedBody reads an HTTP response body while enforcing a maximum size.

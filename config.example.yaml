@@ -238,6 +238,12 @@ autoupdate:
     bare: auto                 # CLI bare mode: auto | true | false
     # max_budget_usd: 5.0      # optional spend cap passed to the CLI (--max-budget-usd)
     # api_key_env: ANTHROPIC_API_KEY   # needed ONLY for provider: claude (API)
+    # kyomei:                  # hand the Claude account to kyomei (claude-code; off by default)
+    #   enabled: true
+    #   account: work          # kyomei REF (number, alias, t1); empty = current, else active account
+    #   config_dir: ""         # empty = $XDG_DATA_HOME/bentoo/claude; a leading ~/ is expanded
+    #   five_hour: 90          # percent of the 5-hour window that swaps accounts (0 = no policy)
+    #   weekly: 90             # percent of the weekly window that swaps accounts (0 = no policy)
 
   # --------------------------------------------------------------------------
   # search — optional search provider for the discovery flows.

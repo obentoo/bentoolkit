@@ -138,6 +138,10 @@ type ClaudeCodeClient struct {
 	// authLatch fails every call after the first one the CLI refused for want
 	// of a login, without spawning it again.
 	authLatch ClaudeAuthLatch
+
+	// account is the kyomei-served Claude account, nil when the integration is
+	// off; see KyomeiAccount.
+	account *KyomeiAccount
 }
 
 // logger returns the client's logger, or a discarding one when none
@@ -201,7 +205,13 @@ func WithClaudeCodeTimeout(d time.Duration) ClaudeCodeOption {
 //     non-empty. The key is resolved ONCE by the caller (via secrets.Lookup) and
 //     handed in, so this decision no longer reads the environment itself — a key
 //     that lives only in a secrets file still selects bare.
+//
+// An enabled kyomei integration overrides all three: the account kyomei
+// delivers is an OAuth login, and a bare child would ignore it for a key.
 func ResolveBare(cfg LLMConfig, key string) bool {
+	if cfg.Kyomei.Enabled {
+		return false
+	}
 	switch cfg.Bare {
 	case "true":
 		return true
@@ -245,6 +255,9 @@ type AgentEnvExtra struct {
 	// validate/build.go gives: two assignments leave the choice to os/exec's
 	// duplicate-key order, which is a decision nobody made.
 	DistDir string
+	// ClaudeConfigDir, when non-empty, is emitted as the ONLY CLAUDE_CONFIG_DIR
+	// entry, replacing the parent's: it is the directory kyomei serves.
+	ClaudeConfigDir string
 }
 
 // agentEnvAllows reports whether the parent variable name may cross into an
@@ -288,6 +301,9 @@ func ChildEnv(bareMode bool, apiKeyEnv, key string, extra AgentEnvExtra) []strin
 		if !bareMode && name == apiKeyEnv {
 			continue
 		}
+		if extra.ClaudeConfigDir != "" && name == "CLAUDE_CONFIG_DIR" {
+			continue
+		}
 		if _, dup := seen[name]; dup {
 			continue
 		}
@@ -296,6 +312,9 @@ func ChildEnv(bareMode bool, apiKeyEnv, key string, extra AgentEnvExtra) []strin
 	}
 	if extra.DistDir != "" {
 		env = append(env, "DISTDIR="+extra.DistDir)
+	}
+	if extra.ClaudeConfigDir != "" {
+		env = append(env, "CLAUDE_CONFIG_DIR="+extra.ClaudeConfigDir)
 	}
 	if bareMode && key != "" {
 		env = append(env, "ANTHROPIC_API_KEY="+key)
@@ -353,6 +372,7 @@ func NewClaudeCodeClient(cfg LLMConfig, opts ...ClaudeCodeOption) (*ClaudeCodeCl
 		apiKeyEnv:    cfg.APIKeyEnv,
 		apiKey:       key,
 		bareMode:     ResolveBare(cfg, key),
+		account:      NewKyomeiAccount(cfg.Kyomei),
 		maxBudgetUSD: cfg.MaxBudgetUSD,
 		timeout:      DefaultClaudeCodeTimeout,
 		execCommand:  exec.CommandContext,
@@ -500,6 +520,13 @@ func (c *ClaudeCodeClient) run(ctx context.Context, instruction string, content 
 		return "", withClaudeOutcome(err, ErrClaudeCouldNotStart)
 	}
 
+	// The account kyomei serves, delivered on the first call; "" when the
+	// integration is off and the inherited login stands.
+	claudeDir, err := c.account.ConfigDir(ctx)
+	if err != nil {
+		return "", withClaudeOutcome(c.authLatch.Observe(err), ErrClaudeCouldNotStart)
+	}
+
 	callCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
@@ -541,7 +568,7 @@ func (c *ClaudeCodeClient) run(ctx context.Context, instruction string, content 
 	// Resolve the child environment from the auth mode: bare injects the API key
 	// (only via env, never argv/logs); non-bare scrubs any inherited API key so
 	// the CLI uses its logged-in session.
-	cmd.Env = ChildEnv(c.bareMode, c.apiKeyEnv, c.apiKey, AgentEnvExtra{})
+	cmd.Env = ChildEnv(c.bareMode, c.apiKeyEnv, c.apiKey, AgentEnvExtra{ClaudeConfigDir: claudeDir})
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

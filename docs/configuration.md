@@ -36,6 +36,11 @@ autoupdate:
     # claude-code only (drives the local `claude` CLI):
     bare: auto              # auto (default) | true | false
     max_budget_usd: 0.50    # optional per-call spend cap
+    kyomei:                 # optional: let kyomei manage the Claude account
+      enabled: true
+      account: work         # kyomei REF; omit to keep the current/active one
+      five_hour: 90         # optional: swap accounts at 90 % of the 5-hour window
+      weekly: 90            # optional: ...or of the weekly window
 ```
 
 ### Configuration Options
@@ -53,6 +58,10 @@ autoupdate:
 | `llm.model` | Model name (e.g. `claude-haiku-4-5`, `gpt-4o-mini`; `claude-code` defaults to the `sonnet` alias) | No |
 | `llm.bare` | `claude-code` only: `auto` (default — `--bare`+API key when `api_key_env` resolves to a non-empty key via env or the secrets file, else the CLI login), `true` (force `--bare`+key), or `false` (force login/subscription) | No |
 | `llm.max_budget_usd` | `claude-code` only: optional per-call spend cap passed to `claude --max-budget-usd` (unset = no cap) | No |
+| `llm.kyomei.enabled` | Hand the Claude account of every spawned `claude` agent to [kyomei](https://github.com/zeo-workspace/kyomei), autoupdate's and `overlay compare`'s alike (default `false`). See [Claude account via kyomei](#claude-account-via-kyomei) | No |
+| `llm.kyomei.account` | The kyomei REF to deliver: a number, an alias or a team slot (`t1`). Unset keeps the account already serving `config_dir`, else kyomei's active account | No |
+| `llm.kyomei.config_dir` | The Claude Code configuration directory kyomei serves for bentoo (default `$XDG_DATA_HOME/bentoo/claude`, else `~/.local/share/bentoo/claude`). A leading `~/` is expanded | No |
+| `llm.kyomei.five_hour` / `.weekly` | Swap thresholds in percent: bentoo records them as the directory's kyomei policy, and kyomei moves it to the account with the most room when a window reaches one. Both unset sets no policy and leaves one set by hand in place | No |
 | `autoupdate.vendor.hosts` | Distfile hosts whose Go vendor tarballs (`<name>-vendor.tar.xz`) autoupdate generates when the URL answers 404. A list here replaces the default `[distfiles.obentoo.org]`. See [Vendor tarballs](autoupdate.md#vendor-tarballs) | No |
 | `autoupdate.vendor.upload_command` | Command `--apply` runs to publish a generated vendor tarball, as an argv list run without a shell: `{path}` becomes the tarball's absolute path and `{file}` its file name; any other `{...}` token is refused when the config loads. Credentials come from the command's own environment or profile. Unset: nothing is uploaded and the package stops as "upload pending". Example: `[npx, --yes, wrangler@4, r2, object, put, "obentoo-distfiles/{file}", "--file={path}", --content-type=application/x-xz, --remote]` | No |
 | `autoupdate.manifest.concurrency` / `.stall_timeout` / `.timeout` / `.fetch_jobs` | How many `pkgdev manifest` runs download at once (default 4; `--manifest-concurrency` for one run), the seconds a run may go without download progress (default 300), its absolute ceiling in seconds (default 3600), and how many distfiles of one staged package are downloaded at once before `pkgdev` runs (default 8). See [Manifest runs](autoupdate.md#how-many-manifest-runs-download-at-once-and-when-one-is-stopped) | No |
@@ -69,6 +78,28 @@ checkout and says so in an INFO line. Otherwise `overlay.path` applies. The
 autoupdate state (`pending.json`, the version cache, logs, staged trees) lives
 in `$XDG_CONFIG_HOME/bentoo/autoupdate` (else `~/.config/bentoo/autoupdate`),
 beside `config.yaml`, and is shared by every checkout.
+
+### Claude account via kyomei
+
+kyomei is a credential keyring for Claude Code: it keeps each account's
+single-use refresh token in its own vault and hands out only short-lived
+access tokens ("badges"). With `autoupdate.llm.kyomei.enabled: true`:
+
+1. The first `claude` agent of a run makes `config_dir` (mode 0700), records
+   the policy when `five_hour`/`weekly` are set (`kyomei policy`), and asks
+   for a badge: `kyomei deliver <account> --config-dir <dir> --json`.
+2. Every agent then starts with `CLAUDE_CONFIG_DIR=<dir>`, replacing any
+   inherited one, and never in bare mode — the delivered login is OAuth, so
+   `bare` and any API key are ignored.
+3. kyomei's own timer (`kyomei tick`, from its `contrib/systemd/`) renews that
+   badge and, past a threshold, swaps the directory to another account while
+   bentoo runs. bentoo never sees a refresh token.
+
+When kyomei answers that the account needs a fresh login, the run fails fast
+with `claude is not authenticated` and names the remedy (`kyomei add`); no
+agent is started. Any other kyomei failure quotes kyomei's own message, and the
+next agent retries the delivery. The directory is bentoo's alone: it carries no
+settings, plugins or MCP servers of your own `~/.claude`.
 
 ### Secrets
 
