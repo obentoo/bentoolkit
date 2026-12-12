@@ -22,6 +22,13 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   run fast, naming `kyomei add`, instead of each agent failing on its own. Off
   by default. See [Claude account via kyomei](docs/configuration.md#claude-account-via-kyomei).
 
+### Fixed
+
+- **"Login expired · Please run /login" reads as a missing login.** The
+  `claude` CLI's newer wording was not on the list of authentication
+  failures, so a run on an expired login failed every agent one by one as an
+  ordinary failure instead of stopping at the first with the remedy.
+
 ### Changed
 
 - **`--check` reports a held package whose upstream moved.** `hold = true` used
