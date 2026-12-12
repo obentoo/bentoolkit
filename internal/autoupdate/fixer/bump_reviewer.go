@@ -246,6 +246,10 @@ type ClaudeCodeBumpReviewer struct {
 	// authLatch fails every call after the first one the CLI refused for want
 	// of a login, without spawning it again.
 	authLatch llm.ClaudeAuthLatch
+
+	// account is the kyomei-served Claude account, nil when the integration is
+	// off; see llm.KyomeiAccount.
+	account *llm.KyomeiAccount
 }
 
 // logger returns the bump reviewer's logger, or a discarding one when none
@@ -329,6 +333,7 @@ func NewClaudeCodeBumpReviewer(cfg llm.LLMConfig, opts ...BumpReviewerOption) (*
 		apiKeyEnv:    cfg.APIKeyEnv,
 		apiKey:       key,
 		bareMode:     llm.ResolveBare(cfg, key),
+		account:      llm.NewKyomeiAccount(cfg.Kyomei),
 		maxBudgetUSD: cfg.MaxBudgetUSD,
 		timeout:      DefaultManifestFixTimeout,
 		execCommand:  exec.CommandContext,
@@ -370,6 +375,13 @@ func (r *ClaudeCodeBumpReviewer) ReviewBump(ctx context.Context, req BumpReviewR
 		return bumpReviewSkipped(formatBumpReviewSkipProvider(err)), nil
 	}
 
+	// The account kyomei serves, delivered on the first call; "" when the
+	// integration is off and the inherited login stands.
+	claudeDir, err := r.account.ConfigDir(ctx)
+	if err != nil {
+		return bumpReviewSkipped(formatBumpReviewSkipProvider(r.authLatch.Observe(err))), nil
+	}
+
 	// The agent runs in a private 0700 directory made for this one review and
 	// removed after the child exits, never in bentoo's own cwd. The reviewer is
 	// advisory, so a directory that cannot be made is a named skip like every
@@ -405,7 +417,7 @@ func (r *ClaudeCodeBumpReviewer) ReviewBump(ctx context.Context, req BumpReviewR
 	// Resolve the child environment from the auth mode: bare injects the API key
 	// solely via env (never argv/logs); non-bare scrubs any inherited API key so
 	// the CLI uses its logged-in session.
-	cmd.Env = llm.ChildEnv(r.bareMode, r.apiKeyEnv, r.apiKey, llm.AgentEnvExtra{})
+	cmd.Env = llm.ChildEnv(r.bareMode, r.apiKeyEnv, r.apiKey, llm.AgentEnvExtra{ClaudeConfigDir: claudeDir})
 
 	run := runAgentStream(cmd, agentStreamSpec{
 		stage:    StageBumpReview,

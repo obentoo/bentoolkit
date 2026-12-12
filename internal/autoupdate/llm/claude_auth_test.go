@@ -24,6 +24,7 @@ func TestClaudeAuthFailure_RecognisesTheCLIsLoginFailures(t *testing.T) {
 		{"expired OAuth session in result", ClaudeCodeEnvelope{Subtype: "success", IsError: true,
 			Result: "Failed to authenticate: OAuth session expired and could not be refreshed"}, "", true},
 		{"never logged in", ClaudeCodeEnvelope{Result: "Not logged in · Please run /login"}, "", true},
+		{"login expired (2026-12-12 wording)", ClaudeCodeEnvelope{Result: "Login expired · Please run /login"}, "", true},
 		{"rejected API key", ClaudeCodeEnvelope{Result: "Invalid API key · Please run /login"}, "", true},
 		{"in the errors list", ClaudeCodeEnvelope{Errors: []string{"OAuth token has expired. Please obtain a new token"}}, "", true},
 		{"only on stderr", ClaudeCodeEnvelope{}, "  Not logged in\n", true},

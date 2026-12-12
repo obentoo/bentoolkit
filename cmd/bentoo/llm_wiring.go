@@ -3,6 +3,9 @@ package main
 import (
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/fixer"
@@ -28,6 +31,26 @@ func llmConfigToAutoupdate(c config.LLMConfig) llm.LLMConfig {
 		Model:        c.Model,
 		Bare:         c.Bare,
 		MaxBudgetUSD: c.MaxBudgetUSD,
+		Kyomei:       kyomeiConfigToLLM(c.Kyomei),
+	}
+}
+
+// kyomeiConfigToLLM carries the `autoupdate.llm.kyomei` block across. A config
+// dir written with a leading ~ is expanded here, where the home directory is
+// known; kyomei itself refuses a relative path.
+func kyomeiConfigToLLM(c config.KyomeiConfig) llm.KyomeiConfig {
+	dir := c.ConfigDir
+	if rest, ok := strings.CutPrefix(dir, "~/"); ok {
+		if home, err := os.UserHomeDir(); err == nil {
+			dir = filepath.Join(home, rest)
+		}
+	}
+	return llm.KyomeiConfig{
+		Enabled:   c.Enabled,
+		Account:   c.Account,
+		ConfigDir: dir,
+		FiveHour:  c.FiveHour,
+		Weekly:    c.Weekly,
 	}
 }
 

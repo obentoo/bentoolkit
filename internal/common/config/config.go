@@ -462,6 +462,27 @@ type LLMConfig struct {
 	Model        string  `yaml:"model"`                    // Model name to use
 	Bare         string  `yaml:"bare,omitempty"`           // CLI bare-mode selector: "auto" (default), "true", or "false"
 	MaxBudgetUSD float64 `yaml:"max_budget_usd,omitempty"` // Optional spend cap passed to the CLI provider via --max-budget-usd
+	// Kyomei hands the Claude account every spawned `claude` agent uses —
+	// autoupdate's and `overlay compare`'s reviews alike — to the kyomei
+	// keyring. Off by default.
+	Kyomei KyomeiConfig `yaml:"kyomei,omitempty"`
+}
+
+// KyomeiConfig is the `autoupdate.llm.kyomei` block. When Enabled, bentoo asks
+// kyomei to deliver an account into a Claude Code configuration directory of
+// its own and starts every agent there; kyomei's timer then renews that login
+// and, past a threshold, moves it to the account with the most quota left.
+type KyomeiConfig struct {
+	Enabled bool `yaml:"enabled,omitempty"`
+	// Account is the kyomei REF (number, alias or team slot). Empty keeps the
+	// directory's current account, else kyomei's active one.
+	Account string `yaml:"account,omitempty"`
+	// ConfigDir is the directory kyomei serves. Empty means
+	// $XDG_DATA_HOME/bentoo/claude.
+	ConfigDir string `yaml:"config_dir,omitempty"`
+	// FiveHour and Weekly are the swap thresholds in percent; zero sets none.
+	FiveHour int `yaml:"five_hour,omitempty"`
+	Weekly   int `yaml:"weekly,omitempty"`
 }
 
 // SearchConfig holds search provider configuration for autoupdate

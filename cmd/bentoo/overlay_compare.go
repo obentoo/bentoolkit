@@ -402,6 +402,8 @@ func runCompare(cmd *cobra.Command, args []string, d *deps) error {
 	// DefaultReviewTimeout there, and newClaudeAsker states what forwarding a raw
 	// zero past it would cost.
 	reviewBudget := cfg.Autoupdate.Review.GetTimeout()
+	// Both reviews below run on the account the kyomei block names, if any.
+	d.claudeAccount = kyomeiConfigToLLM(cfg.Autoupdate.LLM.Kyomei)
 
 	// What a MODEL makes of the differences the report cannot settle: where each
 	// one came from, what it does, and — where it is ours — the `patched` text

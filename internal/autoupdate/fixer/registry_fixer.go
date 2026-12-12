@@ -160,6 +160,10 @@ type ClaudeCodeRegistryFixer struct {
 	// authLatch fails every call after the first one the CLI refused for want
 	// of a login, without spawning it again.
 	authLatch llm.ClaudeAuthLatch
+
+	// account is the kyomei-served Claude account, nil when the integration is
+	// off; see llm.KyomeiAccount.
+	account *llm.KyomeiAccount
 }
 
 // logger returns the registry fixer's logger, or a discarding one when none
@@ -242,6 +246,7 @@ func NewClaudeCodeRegistryFixer(cfg llm.LLMConfig, opts ...RegistryFixerOption) 
 		apiKeyEnv:    cfg.APIKeyEnv,
 		apiKey:       key,
 		bareMode:     llm.ResolveBare(cfg, key),
+		account:      llm.NewKyomeiAccount(cfg.Kyomei),
 		maxBudgetUSD: cfg.MaxBudgetUSD,
 		timeout:      DefaultManifestFixTimeout,
 		execCommand:  exec.CommandContext,
@@ -374,6 +379,13 @@ func (f *ClaudeCodeRegistryFixer) FixRegistry(ctx context.Context, req RegistryF
 		return RegistryFixResult{}, err
 	}
 
+	// The account kyomei serves, delivered on the first call; "" when the
+	// integration is off and the inherited login stands.
+	claudeDir, err := f.account.ConfigDir(ctx)
+	if err != nil {
+		return RegistryFixResult{}, f.authLatch.Observe(err)
+	}
+
 	// Derive the per-call deadline from the caller's context so a cancelled parent
 	// (SIGINT/deadline) kills the in-flight `claude` process.
 	runCtx, cancel := context.WithTimeout(ctx, f.timeout)
@@ -401,7 +413,7 @@ func (f *ClaudeCodeRegistryFixer) FixRegistry(ctx context.Context, req RegistryF
 	// Resolve the child environment from the auth mode: bare injects the API key
 	// solely via env (never argv/logs); non-bare scrubs any inherited API key so
 	// the CLI uses its logged-in session.
-	cmd.Env = llm.ChildEnv(f.bareMode, f.apiKeyEnv, f.apiKey, llm.AgentEnvExtra{})
+	cmd.Env = llm.ChildEnv(f.bareMode, f.apiKeyEnv, f.apiKey, llm.AgentEnvExtra{ClaudeConfigDir: claudeDir})
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

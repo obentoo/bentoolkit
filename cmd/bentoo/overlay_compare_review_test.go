@@ -58,7 +58,7 @@ func captureCompareReviewWarnings() (*slog.Logger, func() []string) {
 // is to have a seam that would record it if it had.
 func stubClaudeAsker(d *deps, build func() (claudeAsker, error)) func() int {
 	attempts := 0
-	d.newClaudeAsker = func(*slog.Logger, time.Duration) (claudeAsker, error) {
+	d.newClaudeAsker = func(*slog.Logger, time.Duration, llm.KyomeiConfig) (claudeAsker, error) {
 		attempts++
 		return build()
 	}
@@ -329,7 +329,7 @@ func TestNewDivergenceReviewer(t *testing.T) {
 		// so childEnv SCRUBS any inherited ANTHROPIC_API_KEY from the spawned
 		// process. Asserted on the config this file builds rather than on the
 		// spawned environment, because that is where the decision is made.
-		cfg := reviewLLMConfig()
+		cfg := reviewLLMConfig(llm.KyomeiConfig{})
 		if cfg.APIKeyEnv != "" {
 			t.Errorf("the review config names api_key_env %q; the review runs on the CLI's own subscription and must put no key on that path", cfg.APIKeyEnv)
 		}
@@ -711,5 +711,28 @@ func TestCompareNoReviewFlag(t *testing.T) {
 	}
 	if flag.DefValue != "false" {
 		t.Errorf("--no-review defaults to %q, want false: the review runs unless it is asked not to", flag.DefValue)
+	}
+}
+
+// TestCompareReviews_CarryTheKyomeiAccount: both compare reviews are built
+// with the kyomei block the command read, so they run on the same account as
+// autoupdate's agents, and the review config keeps its no-key shape with it.
+func TestCompareReviews_CarryTheKyomeiAccount(t *testing.T) {
+	want := llm.KyomeiConfig{Enabled: true, Account: "work", ConfigDir: "/k"}
+	d := defaultDeps()
+	d.claudeAccount = want
+	var seen []llm.KyomeiConfig
+	d.newClaudeAsker = func(_ *slog.Logger, _ time.Duration, account llm.KyomeiConfig) (claudeAsker, error) {
+		seen = append(seen, account)
+		return nil, llm.ErrClaudeCodeUnavailable
+	}
+	_ = compareDivergenceReviewer(discardLog(), false, cmdReviewBudget, d)
+	_ = compareRealignReviewer(discardLog(), false, cmdReviewBudget, d)
+	if len(seen) != 2 || seen[0] != want || seen[1] != want {
+		t.Fatalf("accounts handed to the seam = %+v, want %+v twice", seen, want)
+	}
+	cfg := reviewLLMConfig(want)
+	if cfg.Kyomei != want || cfg.APIKeyEnv != "" || cfg.Bare != "false" {
+		t.Fatalf("reviewLLMConfig = %+v: the kyomei block must ride on the no-key shape", cfg)
 	}
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/fixer"
+	"github.com/obentoo/bentoolkit/internal/autoupdate/llm"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/registry"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/validate"
 	"github.com/obentoo/bentoolkit/internal/common/config"
@@ -115,8 +116,10 @@ type deps struct {
 	// newClaudeAsker builds the `claude` client both compare reviews ask
 	// through, so tests can script the CLI without one being installed and
 	// prove `--no-review` reaches it ZERO times. The
-	// budget enters here and nowhere else (see newClaudeCodeAsker).
-	newClaudeAsker func(log *slog.Logger, budget time.Duration) (claudeAsker, error)
+	// budget enters here and nowhere else (see newClaudeCodeAsker), and so
+	// does claudeAccount, the kyomei block the compare command read.
+	newClaudeAsker func(log *slog.Logger, budget time.Duration, account llm.KyomeiConfig) (claudeAsker, error)
+	claudeAccount  llm.KyomeiConfig
 
 	// prunePlanner, pruneExecutor and confirmPrune drive `overlay prune`, on
 	// the sweep's shape: a test has to be able to prove the executor was NOT

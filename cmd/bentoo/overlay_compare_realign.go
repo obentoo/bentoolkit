@@ -327,7 +327,7 @@ func compareRealignReviewer(log *slog.Logger, noReview bool, budget time.Duratio
 // this review and the divergence review as the same number, carried through here
 // and read from nothing local.
 func newRealignReviewer(log *slog.Logger, budget time.Duration, d *deps) (overlay.RealignReviewer, error) {
-	asker, err := d.newClaudeAsker(log, budget)
+	asker, err := d.newClaudeAsker(log, budget, d.claudeAccount)
 	if err != nil {
 		if errors.Is(err, llm.ErrClaudeCodeUnavailable) {
 			return nil, nil

@@ -23,13 +23,15 @@ const claudeAuthReasonMax = 200
 // claudeAuthPrefixes are the lowercase openings of the CLI's authentication
 // failures, as observed in its result text (2026-12-03: "Failed to authenticate:
 // OAuth session expired and could not be refreshed"; earlier builds print
-// "Not logged in · Please run /login" or "Invalid API key · Please run /login").
+// "Not logged in · Please run /login" or "Invalid API key · Please run /login";
+// 2026-12-12: "Login expired · Please run /login").
 // The match is anchored at the start of the text on purpose: the result of a
 // failed agent run can be the model's own prose, which may mention a login page
 // while repairing a package, and that must not read as an expired login.
 func claudeAuthPrefixes() []string {
 	return []string{
 		"failed to authenticate",
+		"login expired",
 		"not logged in",
 		"invalid api key",
 		"oauth token has expired",
