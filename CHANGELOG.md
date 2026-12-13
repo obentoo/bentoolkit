@@ -24,6 +24,29 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   with no archive extension now loses to one that has one, and a single
   plain `<pn>-<version>.<ext>` wins over names with a suffix after the
   version. Two plain names, or two suffixed ones, are still declined by name.
+- **A python-any-r1 `PYTHON_COMPAT` gap is the ebuild's, not a missing host
+  package.** media-plugins/gst-plugins-qt6-1.28.10 (`PYTHON_COMPAT=(
+  python3_{11..13} )`) was reported as "install dev-lang/python-3.13.18_p1" on
+  a python3_15-only host. When a missing interpreter lies outside the
+  implementations `.autoupdate/targets.toml` requires and the ebuild's
+  `PYTHON_COMPAT` offers none of them, the reason now names the
+  `PYTHON_COMPAT` and the edit ("widen PYTHON_COMPAT in the ebuild to include
+  python3_15"). It waits like a REQUIRED_USE gap the published versions share,
+  and fails the `required-use` gate when a published version offers a required
+  implementation.
+- **`overlay validate` reads a REQUIRED_USE refusal through the target
+  policy.** app-arch/rpm-6.1.1's `python? ( exactly-one-of ( ... ) )` refusal
+  was reported as "could not be determined"; it now names the gap and the
+  edit, as `overlay autoupdate` does, and so does the python-any-r1 case above.
+  The REQUIRED_USE reasons of both commands now end with the ebuild edit
+  (`add python3_15 to PYTHON_COMPAT in the ebuild`).
+- **A kept mirror whose header and tags already acknowledge it stops being
+  told to update them.** dev-qt/qtwebengine:6 says "python3_15 is no longer a
+  reason for it" and tags its ICU 79 patch, yet every `autoupdate --check`
+  asked for a header and tag update. When a comment carries that phrase and
+  every reported divergence sits under a `BENTOO-DIVERGENCE` tag beyond the
+  python target, the mirror is logged at INFO instead, and `overlay compare`'s
+  `mirror-kept` detail asks for no edit.
 
 ## [0.56.2] - 2026-12-13
 

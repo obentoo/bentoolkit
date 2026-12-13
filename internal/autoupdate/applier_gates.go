@@ -1207,6 +1207,9 @@ func (a *Applier) hostDependencyGates(ctx context.Context, cand candidatePaths, 
 				"package", pkg, "version", version, "missing_partners", partners.cpvs, "relation", "cooldown_with")
 			return nil, false, partners
 		}
+		if gates, ok := a.anyCompatGapGates(cand, pkg, version, depth, missing); ok {
+			return gates, true, nil
+		}
 		// Determined and unsatisfied. The atoms are named because
 		// they are the operator's next action, and the promotion report says the
 		// depth this bump therefore did not reach.

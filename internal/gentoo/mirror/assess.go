@@ -86,6 +86,10 @@ type Assessment struct {
 	// exist and declare nothing beyond the python target. With
 	// StateUnattributed it makes the mirror a retire candidate.
 	PythonOnlyTags bool
+	// Acknowledged is, for StateKept, whether the ebuild's header and tags
+	// already say python3_15 is no longer its reason (Acknowledges): the
+	// notice then informs and asks for no edit.
+	Acknowledged bool
 }
 
 // Detail is the assessment in one English sentence, for logs and reports.
@@ -98,6 +102,10 @@ func (a Assessment) Detail() string {
 		return fmt.Sprintf("redundant: ::gentoo's %s-%s (SLOT %s) already lists %s at or above our mirror %s, so the mirror can be retired",
 			a.Package, a.Gentoo, a.Slot, Target, a.Ours)
 	case StateKept:
+		if a.Acknowledged {
+			return fmt.Sprintf("kept: %s now in ::gentoo (%s-%s, SLOT %s, at or above our %s); the mirror is kept for: %s; its header and BENTOO-DIVERGENCE tags already say so",
+				Target, a.Package, a.Gentoo, a.Slot, a.Ours, a.Kept)
+		}
 		return fmt.Sprintf("kept: %s now in ::gentoo (%s-%s, SLOT %s, at or above our %s); the mirror is kept for: %s; update its header and BENTOO-DIVERGENCE tags",
 			Target, a.Package, a.Gentoo, a.Slot, a.Ours, a.Kept)
 	case StateUnattributed:
@@ -227,32 +235,41 @@ func Assess(overlay, gentoo, category, pn, patched string) ([]Assessment, error)
 		case cmp > 0 && !a.GentooLists:
 			a.State = StateOvertaken
 		case cmp >= 0 && a.GentooLists && a.Declared:
-			differs, hasBase, err := kept(overlay, gentoo, category, pn, top, theirs)
+			k, err := kept(overlay, gentoo, category, pn, top, theirs)
 			if err != nil {
 				return nil, err
 			}
-			// Kept needs the difference to be ours: ::gentoo still carries
-			// our version to compare with, or a BENTOO-DIVERGENCE tag
-			// declares more than the python target. With the base gone and no
-			// such tag it is unattributed: sys-auth/polkit-128 was a pure
-			// mirror whose old lines ::gentoo's 128-r1 rewrote, and calling
-			// them our divergence kept a mirror that had none.
-			declared, pythonOnly := declaredBeyondTarget(top.body)
-			switch {
-			case differs == "":
-				a.State = StateRedundant
-			case hasBase:
-				a.State, a.Kept = StateKept, differs
-			case declared != "":
-				a.State = StateKept
-				a.Kept = fmt.Sprintf("the ebuild declares a divergence beyond PYTHON_COMPAT (%q); %s", declared, differs)
-			default:
-				a.State, a.Unattributed, a.PythonOnlyTags = StateUnattributed, differs, pythonOnly
-			}
+			classifyCaughtUp(&a, top, pn, k)
 		}
 		out = append(out, a)
 	}
 	return out, nil
+}
+
+// classifyCaughtUp sets the state of a declared mirror ::gentoo caught up
+// with, from what our top version still carries (k).
+//
+// Kept needs the difference to be ours: ::gentoo still carries our version to
+// compare with, or a BENTOO-DIVERGENCE tag declares more than the python
+// target. With the base gone and no such tag it is unattributed:
+// sys-auth/polkit-128 was a pure mirror whose old lines ::gentoo's 128-r1
+// rewrote, and calling them our divergence kept a mirror that had none.
+func classifyCaughtUp(a *Assessment, top version, pn string, k keptDivergence) {
+	declared, pythonOnly := declaredBeyondTarget(top.body)
+	switch {
+	case k.differs == "":
+		a.State = StateRedundant
+	case k.hasBase:
+		a.State, a.Kept = StateKept, k.differs
+	case declared != "":
+		a.State = StateKept
+		a.Kept = fmt.Sprintf("the ebuild declares a divergence beyond PYTHON_COMPAT (%q); %s", declared, k.differs)
+	default:
+		a.State, a.Unattributed, a.PythonOnlyTags = StateUnattributed, k.differs, pythonOnly
+	}
+	if a.State == StateKept {
+		a.Acknowledged = Acknowledges(top.body, pn, top.pvr, k.line, k.files)
+	}
 }
 
 // declaredBeyondTarget reads the ebuild's BENTOO-DIVERGENCE tags: beyond is
@@ -268,12 +285,22 @@ func declaredBeyondTarget(body string) (beyond string, pythonOnly bool) {
 	return "", len(tags) > 0
 }
 
-// kept is what our top version carries that ::gentoo's ebuilds and files/ do
-// not, "" when nothing: the divergence line, then each files/ entry. hasBase
-// reports whether ::gentoo still carries our exact version: only then is the
-// difference known to be ours and not ::gentoo's edit of a later version.
-func kept(overlay, gentoo, category, pn string, top version, theirs []version) (differs string, hasBase bool, err error) {
+// keptDivergence is what our top version carries that ::gentoo's ebuilds and
+// files/ do not. differs phrases it, "" when nothing: the divergence line, then
+// each files/ entry. line and files are the same divergence unphrased, for
+// Acknowledges. hasBase reports whether ::gentoo still carries our exact
+// version: only then is the difference known to be ours and not ::gentoo's
+// edit of a later version.
+type keptDivergence struct {
+	differs, line string
+	files         []string
+	hasBase       bool
+}
+
+// kept measures top's keptDivergence.
+func kept(overlay, gentoo, category, pn string, top version, theirs []version) (keptDivergence, error) {
 	var parts []string
+	var k keptDivergence
 	var base []byte
 	for _, v := range theirs {
 		if v.pvr == top.pvr {
@@ -282,9 +309,10 @@ func kept(overlay, gentoo, category, pn string, top version, theirs []version) (
 	}
 	others, err := EbuildBodies(filepath.Join(gentoo, category, pn))
 	if err != nil {
-		return "", false, err
+		return k, err
 	}
 	if line := Divergence([]byte(top.body), base, others); line != "" {
+		k.line = line
 		if base != nil {
 			parts = append(parts, fmt.Sprintf("the ebuild differs from ::gentoo's %s at %q", top.pvr, line))
 		} else {
@@ -294,12 +322,15 @@ func kept(overlay, gentoo, category, pn string, top version, theirs []version) (
 	files, err := FilesDiverging([]byte(top.body), pn, top.pvr,
 		filepath.Join(overlay, category, pn, "files"), filepath.Join(gentoo, category, pn, "files"))
 	if err != nil {
-		return "", false, err
+		return k, err
 	}
 	for _, f := range files {
 		parts = append(parts, "files/"+f)
+		rel, _, _ := strings.Cut(f, " (")
+		k.files = append(k.files, rel)
 	}
-	return strings.Join(parts, "; "), base != nil, nil
+	k.differs, k.hasBase = strings.Join(parts, "; "), base != nil
+	return k, nil
 }
 
 // SlotOf returns the main SLOT of tree/category/pn/pn-pvr.ebuild.

@@ -88,28 +88,37 @@ func (a *Applier) requiredUseGate(cand candidatePaths, pkg, version string) (val
 	}, true
 }
 
-// publishedOffers reads what every published ebuild of atom offers, skipping
-// the one being replaced in place and any whose text cannot be read: an
-// unreadable sibling only narrows what counts as a regression.
+// publishedOffers reads what every published ebuild of atom offers (see
+// publishedEbuilds); a sibling whose offer cannot be read is skipped.
 func (a *Applier) publishedOffers(atom, candidatePath string) []targets.Offered {
-	paths, err := filepath.Glob(filepath.Join(a.overlayPath, atom, "*.ebuild"))
-	if err != nil {
-		return nil
-	}
 	var offers []targets.Offered
-	for _, path := range paths {
-		if filepath.Base(path) == filepath.Base(candidatePath) {
-			continue
-		}
-		content, err := os.ReadFile(path) //nolint:gosec // G304: an ebuild of the overlay this applier was constructed for
-		if err != nil {
-			continue
-		}
+	for _, content := range a.publishedEbuilds(atom, candidatePath) {
 		if o, err := targets.FromEbuild(content); err == nil {
 			offers = append(offers, o)
 		}
 	}
 	return offers
+}
+
+// publishedEbuilds reads the text of every published ebuild of atom, skipping
+// the one being replaced in place and any that cannot be read: an unreadable
+// sibling only narrows what counts as a regression.
+func (a *Applier) publishedEbuilds(atom, candidatePath string) [][]byte {
+	paths, err := filepath.Glob(filepath.Join(a.overlayPath, atom, "*.ebuild"))
+	if err != nil {
+		return nil
+	}
+	var contents [][]byte
+	for _, path := range paths {
+		if filepath.Base(path) == filepath.Base(candidatePath) {
+			continue
+		}
+		content, err := os.ReadFile(path) //nolint:gosec // G304: an ebuild of the overlay this applier was constructed for
+		if err == nil {
+			contents = append(contents, content)
+		}
+	}
+	return contents
 }
 
 // lostImpls returns the missing implementations of g that some published
@@ -165,15 +174,15 @@ func (a *Applier) requiredUseResolveFailure(cand candidatePaths, pkg, version st
 	}
 
 	if tolerated := a.toleratedGaps(policy, cand, PackageAtom(pkg)); explainsAll(tolerated, findings) {
-		described := make([]string, len(tolerated))
+		described, remedies := make([]string, len(tolerated)), make([]string, len(tolerated))
 		for i, g := range tolerated {
-			described[i] = g.String()
+			described[i], remedies[i] = g.String(), g.Remedy()
 		}
 		return hostDeclinedGates(depth, fmt.Sprintf(
 			"no build phase was run for %s-%s: the pretend resolve refused its REQUIRED_USE on implementations %s requires "+
 				"and no published version offers either (%s); it is no less installable than the published versions, "+
-				"and upstream must widen its *_COMPAT before this host can build it (see the %s gate)",
-			pkg, version, targets.PolicyFile, strings.Join(described, "; "), validate.GateRequiredUse)), true
+				"and upstream must widen its *_COMPAT before this host can build it: then %s (see the %s gate)",
+			pkg, version, targets.PolicyFile, strings.Join(described, "; "), strings.Join(remedies, "; "), validate.GateRequiredUse)), true
 	}
 
 	return append(hostDeclinedGates(depth, fmt.Sprintf(
@@ -223,4 +232,44 @@ func explainsAll(tolerated []targets.Gap, refused []validate.Finding) bool {
 		}
 	}
 	return true
+}
+
+// anyCompatGapGates answers a resolve whose missing build dependencies are
+// explained by the candidate's PYTHON_COMPAT lacking every Python
+// implementation the policy requires (targets.AnyCompatGap: python-any-r1,
+// which REQUIRED_USE never catches). ok is false when the gap does not explain
+// them, and the missing list keeps its "install these" reading.
+//
+// The two readings are requiredUseResolveFailure's, for the same reasons: a gap
+// the published versions share is declined as the host's (the bump is no less
+// installable than what is published), one a published version does not have
+// fails the candidate. Either way the reason names the ebuild edit, never the
+// old interpreter, which no host of this distribution is meant to install.
+func (a *Applier) anyCompatGapGates(cand candidatePaths, pkg, version string, depth validate.Depth, missing []string) ([]validate.GateResult, bool) {
+	policy, err := targets.LoadPolicy(a.overlayPath)
+	if err != nil {
+		return nil, false
+	}
+	content, err := os.ReadFile(cand.ebuildPath)
+	if err != nil {
+		return nil, false
+	}
+	atom := PackageAtom(pkg)
+	gap, ok := policy.AnyCompatGapOf(atom, content, missing)
+	if !ok {
+		return nil, false
+	}
+	if !slices.ContainsFunc(a.publishedEbuilds(atom, cand.ebuildPath), gap.OfferedBy) {
+		return hostDeclinedGates(depth, targets.AnyCompatGapReason(pkg, version, gap)), true
+	}
+	return append(hostDeclinedGates(depth, fmt.Sprintf(
+		"no build phase was run for %s-%s: its PYTHON_COMPAT offers no implementation %s requires (see the %s gate)",
+		pkg, version, targets.PolicyFile, validate.GateRequiredUse)), validate.GateResult{
+		Gate:    validate.GateRequiredUse,
+		Outcome: validate.OutcomeFailed,
+		Reason: fmt.Sprintf("%s-%s drops every Python implementation %s requires while a published version offers one; %s before publishing",
+			pkg, version, targets.PolicyFile, gap.Remedy()),
+		Findings: []validate.Finding{{Gate: validate.GateRequiredUse, Severity: validate.SeverityError, Detail: gap.String()}},
+		Declined: validate.DeclineCandidate,
+	}), true
 }

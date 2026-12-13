@@ -804,7 +804,7 @@ func runPreparedBuildGates(ctx context.Context, req preparedBuild) PreparedBuild
 	// It runs AFTER the Manifest is in place: the probe resolves the candidate
 	// through Portage, which refuses an ebuild whose Manifest does not describe
 	// its archive.
-	if reason := unbuildableHereReason(ctx, stagedRoot, req.target, req.deps); reason != "" {
+	if reason := unbuildableHereReason(ctx, stagedRoot, req.target, policyExplainer(req.overlay, req.target, body), req.deps); reason != "" {
 		// For both entry points at once: the reason is reported and no
 		// verdict is recorded against the ebuild, because the missing thing is
 		// on this machine rather than in the candidate.
@@ -1059,8 +1059,13 @@ func RunPreparedBuild(ctx context.Context, req PreparedBuildRequest) PreparedBui
 // caller passes, so that both branches below stay reachable from a hermetic
 // test on a host that does have Portage — the same reasoning BuildDeps.LookPath
 // is separate from ExecCommand for.
-func unbuildableHereReason(ctx context.Context, stagedRoot string, target ebuildTarget, deps BuildDeps) string {
+func unbuildableHereReason(ctx context.Context, stagedRoot string, target ebuildTarget, explain dependencyExplainer, deps BuildDeps) string {
 	satisfied, missing, err := DependenciesSatisfied(ctx, stagedRoot, target.atom, target.version, deps)
+	if explain != nil && (err != nil || !satisfied) {
+		if reason, ok := explain(missing, err); ok {
+			return reason
+		}
+	}
 	switch {
 	case err != nil:
 		return fmt.Sprintf(

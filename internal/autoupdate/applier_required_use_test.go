@@ -158,6 +158,9 @@ func TestRequiredUseResolveFailureToleratedGapWaits(t *testing.T) {
 		if !strings.Contains(g.Reason, "python_single_target: missing python3_15") {
 			t.Fatalf("reason = %q, want it to name the tolerated gap", g.Reason)
 		}
+		if !strings.Contains(g.Reason, "add python3_15 to PYTHON_COMPAT in the ebuild") {
+			t.Fatalf("reason = %q, want it to name the ebuild edit", g.Reason)
+		}
 	}
 	if stage, _ := checkFailure(gates, false); stage != "check" {
 		t.Fatalf("checkFailure stage = %q, want no gate a repair session could act on", stage)

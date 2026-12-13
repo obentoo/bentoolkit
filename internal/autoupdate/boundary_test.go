@@ -77,9 +77,13 @@ var packageGraphRules = []graphRule{
 		"internal/autoupdate/jsonpath",
 		"internal/autoupdate/llm", "internal/autoupdate/registry", "internal/autoupdate/ebuilds",
 		"internal/autoupdate/fetch", "internal/autoupdate/statefile",
-		"internal/autoupdate/validate", "internal/common/...", "internal/gentoo/repo",
+		"internal/autoupdate/validate", "internal/autoupdate/targets", "internal/common/...", "internal/gentoo/repo",
 	}},
-	{pkg: "internal/autoupdate/validate", allow: []string{"internal/gentoo/repo", "internal/common/..."}},
+	// targets is the interpreter-target policy (.autoupdate/targets.toml); it
+	// reaches only internal/common/ebuild, so validate may read it to word a
+	// dependency answer the way the core does, and fixer reaches it through
+	// validate.
+	{pkg: "internal/autoupdate/validate", allow: []string{"internal/autoupdate/targets", "internal/gentoo/repo", "internal/common/..."}},
 	{pkg: "internal/gentoo/repo", allow: []string{"internal/common/ebuild"}},
 	{pkg: "internal/autoupdate", allow: []string{"..."}, deny: []string{"cmd/..."}},
 }
