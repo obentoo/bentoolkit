@@ -89,6 +89,11 @@ type PendingUpdate struct {
 	// ebuild with our PYTHON_COMPAT and comments re-applied, never our copy
 	// carried forward.
 	Remirror bool `json:"remirror,omitempty"`
+	// FromGentoo marks, for the run that set it, a candidate rebuilt from
+	// ::gentoo's ebuild of the same version instead of our copy carried
+	// forward (candidateBody). Never persisted: it is decided again on every
+	// staging, against the ::gentoo tree of that moment.
+	FromGentoo bool `json:"-"`
 	// Status is the current status of this update
 	Status UpdateStatus `json:"status"`
 	// DetectedAt is when this update was first detected

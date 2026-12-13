@@ -75,12 +75,12 @@ func staleMirrorApplier(t *testing.T, ours string, cfgs map[string]registry.Pack
 	return applier, filepath.Join(dir, "thunderbird-161.0.ebuild")
 }
 
-// TestValidate_AMirrorBumpedFromOurOldCopyIsRefusedWhenGentooShipsIt: the
-// bump copied our 160.0 to 161.0 while ::gentoo shipped 161.0, so the staged
-// file carried firefox-160's patchset and 160's floors. It must not be proven
-// (and therefore never published), and the reason must point at ::gentoo's
-// copy to start from.
-func TestValidate_AMirrorBumpedFromOurOldCopyIsRefusedWhenGentooShipsIt(t *testing.T) {
+// TestValidate_AMirrorBumpToAVersionGentooShipsIsRebuiltFromIt: on
+// 2026-11-28 the bump copied our 160.0 to 161.0 while ::gentoo shipped 161.0,
+// so the staged file carried firefox-160's patchset and 160's floors. A copy
+// whose only divergence is python3_15 is now rebuilt from ::gentoo's 161.0
+// (candidateBody), so the candidate is right and nothing refuses it.
+func TestValidate_AMirrorBumpToAVersionGentooShipsIsRebuiltFromIt(t *testing.T) {
 	for name, tc := range map[string]struct {
 		ours string
 		cfgs map[string]registry.PackageConfig
@@ -96,19 +96,43 @@ func TestValidate_AMirrorBumpedFromOurOldCopyIsRefusedWhenGentooShipsIt(t *testi
 
 			res := applier.Validate(t.Context(), staleMirrorPkg, validate.DepthCompile)
 
-			if res.WorstOutcome() == validate.OutcomePass {
-				t.Fatalf("a stale mirror was proven: %+v", res.Gates)
-			}
-			var declined bool
 			for _, g := range res.Gates {
-				if g.Declined == validate.DeclineCandidate && strings.Contains(g.Reason, theirs) && strings.Contains(g.Reason, "same-version mirror") {
-					declined = true
+				if strings.Contains(g.Reason, "same-version mirror") {
+					t.Fatalf("a candidate rebuilt from ::gentoo was refused as stale: %+v", g)
 				}
 			}
-			if !declined {
-				t.Errorf("no gate declined over the candidate naming %s: %+v", theirs, res.Gates)
+			// staleMirrorApplier stages under <tmp>/staging; theirs is <tmp>/gentoo/<cat>/<pn>/<file>.
+			stagingRoot := filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(theirs)))), "staging")
+			staged := stagedFile(t, stagingRoot, "thunderbird-161.0.ebuild")
+			for _, want := range []string{"firefox-161-patches", `RUST_MIN_VER="1.89.0"`, "nss-3.117", "python3_{11..15}"} {
+				if !strings.Contains(string(staged), want) {
+					t.Errorf("the staged candidate lacks %q, so it is not ::gentoo's 161.0 with our python3_15:\n%s", want, staged)
+				}
 			}
 		})
+	}
+}
+
+// TestValidate_AMirrorWithItsOwnDivergenceIsStillRefused: a copy carrying
+// more than python3_15 cannot be rebuilt from ::gentoo, so it is carried
+// forward, and carrying 160.0's floors into 161.0 must still not be proven.
+func TestValidate_AMirrorWithItsOwnDivergenceIsStillRefused(t *testing.T) {
+	ours := thunderbirdMirror + "src_prepare() {\n\tdefault\n}\n"
+	applier, theirs := staleMirrorApplier(t, ours, nil)
+
+	res := applier.Validate(t.Context(), staleMirrorPkg, validate.DepthCompile)
+
+	if res.WorstOutcome() == validate.OutcomePass {
+		t.Fatalf("a stale mirror was proven: %+v", res.Gates)
+	}
+	var declined bool
+	for _, g := range res.Gates {
+		if g.Declined == validate.DeclineCandidate && strings.Contains(g.Reason, theirs) && strings.Contains(g.Reason, "same-version mirror") {
+			declined = true
+		}
+	}
+	if !declined {
+		t.Errorf("no gate declined over the candidate naming %s: %+v", theirs, res.Gates)
 	}
 }
 
@@ -169,4 +193,24 @@ func TestGentooEbuildFor(t *testing.T) {
 	if gentooEbuildFor("", "app-misc", "p", "1.0") != "" {
 		t.Error("no tree must answer no ebuild")
 	}
+}
+
+// stagedFile reads the one file named name under root.
+func stagedFile(t *testing.T, root, name string) []byte {
+	t.Helper()
+	var found []string
+	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && d.Name() == name {
+			found = append(found, path)
+		}
+		return nil
+	})
+	if len(found) != 1 {
+		t.Fatalf("staged %s under %s: found %v", name, root, found)
+	}
+	body, err := os.ReadFile(found[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return body
 }

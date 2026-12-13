@@ -42,6 +42,12 @@ var braceRangeRe = regexp.MustCompile(`^(.*)\{([0-9]+)\.\.([0-9]+)\}(.*)$`)
 // braceListRe is a brace list such as python3_{13,14}.
 var braceListRe = regexp.MustCompile(`^(.*)\{([^{}]*)\}(.*)$`)
 
+// hasPythonCompat reports whether body assigns PYTHON_COMPAT at all, in any
+// form; PythonTargets is what reads a single literal one.
+func hasPythonCompat(body string) bool {
+	return pythonCompatRe.MatchString(body)
+}
+
 // PythonTargets returns the implementations an ebuild's PYTHON_COMPAT names,
 // brace ranges and lists expanded. ok is false when there is no single-line
 // assignment, or more than one: a computed value cannot be read without bash.

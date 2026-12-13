@@ -101,11 +101,9 @@ func (a *Applier) siblingCandidate(update PendingUpdate) (validate.SiblingCandid
 		a.logger().Debug("not staged as a sibling: the current ebuild could not be read", "package", pkg, "path", path, "err", err)
 		return validate.SiblingCandidate{}, false
 	}
-	if update.Remirror {
-		if body, err = a.remirrorBody(pkg, current, version); err != nil {
-			a.logger().Debug("not staged as a sibling: the re-mirror could not be built", "package", pkg, "err", err)
-			return validate.SiblingCandidate{}, false
-		}
+	if body, err = a.candidateBody(pkg, current, version, &update, body); err != nil {
+		a.logger().Debug("not staged as a sibling: the re-mirror could not be built", "package", pkg, "err", err)
+		return validate.SiblingCandidate{}, false
 	}
 	return validate.SiblingCandidate{Key: pkg, Version: version, EbuildBytes: body}, true
 }

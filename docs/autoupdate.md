@@ -934,6 +934,15 @@ package. It is also refused when ::gentoo's ebuild uses a `files/` entry ours
 lacks or holds with other bytes. The new version's md5-cache entry is deleted
 and regenerated, never renamed.
 
+An ordinary bump is built the same way when ::gentoo **already ships the
+target version**: if our copy differs from ::gentoo's in nothing beyond
+`PYTHON_COMPAT`, `KEYWORDS` and comments, the candidate is ::gentoo's ebuild of
+that version (our python targets and comments re-applied, ::gentoo's
+KEYWORDS), not our previous ebuild renamed. A package with no `PYTHON_COMPAT`
+on any side (the gst-plugins-* family) qualifies too. When our copy carries
+more, or ::gentoo needs `files/` we lack, the bump falls back to carrying our
+ebuild forward, as before, and the log says why.
+
 After the check's report, a sweep of the whole overlay lists every overtaken,
 redundant, kept and unattributed mirror, with what the check did about each, and the stale lines
 of the mirror guard block (see [`--lint`](overlay.md)).

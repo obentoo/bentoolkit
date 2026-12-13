@@ -96,8 +96,8 @@ func (a *Applier) stagedInputsFor(pkg, currentVersion string, update *PendingUpd
 	if err != nil {
 		return stagedInputs{}, fmt.Errorf("reading the source ebuild %s of %s to digest what would be staged: %w", srcPath, pkg, err)
 	}
-	if update != nil && update.Remirror {
-		if body, err = a.remirrorBody(pkg, currentVersion, update.NewVersion); err != nil {
+	if update != nil {
+		if body, err = a.candidateBody(pkg, currentVersion, update.NewVersion, update, body); err != nil {
 			return stagedInputs{}, err
 		}
 	}
