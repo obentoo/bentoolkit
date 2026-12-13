@@ -2157,6 +2157,18 @@ msgstr ""
 msgid "Nothing is deleted here: act on the recommendation to remove with 'bentoo overlay prune', which decides on content — every version the two trees share, plus the whole files/ tree — and never on the verdict alone."
 msgstr ""
 
+#: cmd/bentoo/overlay_compare_shared.go
+msgid "ahead of ::gentoo but still shaped as a mirror: KEYWORDS is not the plain ~amd64 a version ::gentoo does not carry gets, and the ebuild keeps the \"Mirrored from ::gentoo\" header"
+msgstr ""
+
+#: cmd/bentoo/overlay_compare_shared.go
+msgid "ahead of ::gentoo but still shaped as a mirror: KEYWORDS is not the plain ~amd64 a version ::gentoo does not carry gets"
+msgstr ""
+
+#: cmd/bentoo/overlay_compare_shared.go
+msgid "ahead of ::gentoo but still shaped as a mirror: the ebuild keeps the \"Mirrored from ::gentoo\" header, which no longer describes it"
+msgstr ""
+
 #: cmd/bentoo/overlay_cooldown.go
 msgid "Inspect and drive the autoupdate cooldown"
 msgstr ""
@@ -4093,16 +4105,6 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: internal/common/report/compare_run.go
-msgid "%d comparison(s) was never read: a review nobody requested, a review that was attempted and failed, or a version pair the content check refused. A row whose review failed is marked %s — the difference is real, the explanation is missing, and no row below was quietly downgraded to hide it."
-msgid_plural "%d comparison(s) were never read: a review nobody requested, a review that was attempted and failed, or a version pair the content check refused. A row whose review failed is marked %s — the difference is real, the explanation is missing, and no row below was quietly downgraded to hide it."
-msgstr[0] ""
-msgstr[1] ""
-
-#: internal/common/report/compare_run.go
-msgid "The failed reviews, by cause: %s."
-msgstr ""
-
-#: internal/common/report/compare_run.go
 msgid "Redundant — %s ships the version, and nothing cleared the content check"
 msgstr ""
 
@@ -4309,6 +4311,52 @@ msgstr ""
 #: internal/common/report/compare_run.go
 msgid "the compared repository"
 msgstr ""
+
+#: internal/common/report/compare_run_shared.go
+msgid "Findings Shared by Many Versions"
+msgstr ""
+
+#: internal/common/report/compare_run_shared.go
+msgid "Each finding below holds for every version listed with it, so it is stated once here instead of on every row."
+msgstr ""
+
+#: internal/common/report/compare_run_shared.go
+msgid "%s — %d version(s): %s"
+msgid_plural "%s — %d version(s): %s"
+msgstr[0] ""
+msgstr[1] ""
+
+#: internal/common/report/compare_run_unread.go
+msgid "%d comparison was never read: %d not requested, %d with differing versions, %d the content check could not read, %d whose review failed."
+msgid_plural "%d comparisons were never read: %d not requested, %d with differing versions, %d the content check could not read, %d whose review failed."
+msgstr[0] ""
+msgstr[1] ""
+
+#: internal/common/report/compare_run_unread.go
+msgid "A row whose review failed is marked %s — the difference is real, the explanation is missing, and no row below was quietly downgraded to hide it."
+msgstr ""
+
+#: internal/common/report/compare_run_unread.go
+msgid "The failed reviews, by cause: %s."
+msgstr ""
+
+#: internal/common/report/compare_run_unread.go
+msgid "Content review not requested for %d comparison(s): it reads only undeclared differences, and runs unless --no-review is passed or the claude CLI is missing from PATH."
+msgid_plural "Content review not requested for %d comparison(s): it reads only undeclared differences, and runs unless --no-review is passed or the claude CLI is missing from PATH."
+msgstr[0] ""
+msgstr[1] ""
+
+#: internal/common/report/compare_run_unread.go
+msgid "%d comparison(s) have differing versions, which the content check never compares."
+msgid_plural "%d comparison(s) have differing versions, which the content check never compares."
+msgstr[0] ""
+msgstr[1] ""
+
+#: internal/common/report/compare_run_unread.go
+msgid "%d comparison(s) was never read: a review nobody requested, a review that was attempted and failed, or a version pair the content check refused. A row whose review failed is marked %s — the difference is real, the explanation is missing, and no row below was quietly downgraded to hide it."
+msgid_plural "%d comparison(s) were never read: a review nobody requested, a review that was attempted and failed, or a version pair the content check refused. A row whose review failed is marked %s — the difference is real, the explanation is missing, and no row below was quietly downgraded to hide it."
+msgstr[0] ""
+msgstr[1] ""
 
 #: internal/common/report/manifest_run.go
 msgid "Manifest Regeneration"

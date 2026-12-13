@@ -2332,6 +2332,18 @@ msgstr "内容检查无法读取两个 ebuild"
 msgid "Nothing is deleted here: act on the recommendation to remove with 'bentoo overlay prune', which decides on content — every version the two trees share, plus the whole files/ tree — and never on the verdict alone."
 msgstr "此处不会删除任何内容：请用 'bentoo overlay prune' 执行删除建议，它依据内容判断——两棵树共有的每个版本，加上整个 files/ 树——而绝不只依据判定结论。"
 
+#: cmd/bentoo/overlay_compare_shared.go
+msgid "ahead of ::gentoo but still shaped as a mirror: KEYWORDS is not the plain ~amd64 a version ::gentoo does not carry gets, and the ebuild keeps the \"Mirrored from ::gentoo\" header"
+msgstr "领先于 ::gentoo，但仍保持镜像的形态：KEYWORDS 不是 ::gentoo 未收录的版本应有的单一 ~amd64，且 ebuild 仍保留 \"Mirrored from ::gentoo\" 头注释"
+
+#: cmd/bentoo/overlay_compare_shared.go
+msgid "ahead of ::gentoo but still shaped as a mirror: KEYWORDS is not the plain ~amd64 a version ::gentoo does not carry gets"
+msgstr "领先于 ::gentoo，但仍保持镜像的形态：KEYWORDS 不是 ::gentoo 未收录的版本应有的单一 ~amd64"
+
+#: cmd/bentoo/overlay_compare_shared.go
+msgid "ahead of ::gentoo but still shaped as a mirror: the ebuild keeps the \"Mirrored from ::gentoo\" header, which no longer describes it"
+msgstr "领先于 ::gentoo，但仍保持镜像的形态：ebuild 仍保留 \"Mirrored from ::gentoo\" 头注释，而它已不再描述该 ebuild"
+
 #: cmd/bentoo/overlay_cooldown.go
 msgid "Inspect and drive the autoupdate cooldown"
 msgstr "检查并驱动自动更新冷却期"
@@ -4532,15 +4544,6 @@ msgid_plural "%d package(s) scanned in the Bentoo overlay."
 msgstr[0] "在 Bentoo overlay 中扫描了 %d 个软件包。"
 
 #: internal/common/report/compare_run.go
-msgid "%d comparison(s) was never read: a review nobody requested, a review that was attempted and failed, or a version pair the content check refused. A row whose review failed is marked %s — the difference is real, the explanation is missing, and no row below was quietly downgraded to hide it."
-msgid_plural "%d comparison(s) were never read: a review nobody requested, a review that was attempted and failed, or a version pair the content check refused. A row whose review failed is marked %s — the difference is real, the explanation is missing, and no row below was quietly downgraded to hide it."
-msgstr[0] "有 %d 次比较从未被读取：没有人请求的审核、尝试过但失败的审核，或者内容检查拒绝的版本对。审核失败的行标记为 %s — 差异是真实的，缺少解释，且下方没有任何行被悄然降级以隐藏它。"
-
-#: internal/common/report/compare_run.go
-msgid "The failed reviews, by cause: %s."
-msgstr "失败的审核，按原因列出：%s。"
-
-#: internal/common/report/compare_run.go
 msgid "Redundant — %s ships the version, and nothing cleared the content check"
 msgstr "冗余 — %s 随附了版本，但没有任何内容通过内容检查"
 
@@ -4731,6 +4734,47 @@ msgstr "[读取失败：%s]"
 #: internal/common/report/compare_run.go
 msgid "the compared repository"
 msgstr "所比较的仓库"
+
+#: internal/common/report/compare_run_shared.go
+msgid "Findings Shared by Many Versions"
+msgstr "多个版本共有的发现"
+
+#: internal/common/report/compare_run_shared.go
+msgid "Each finding below holds for every version listed with it, so it is stated once here instead of on every row."
+msgstr "以下每项发现都适用于随附列出的所有版本，因此只在此处说明一次，而不是在每一行重复。"
+
+#: internal/common/report/compare_run_shared.go
+msgid "%s — %d version(s): %s"
+msgid_plural "%s — %d version(s): %s"
+msgstr[0] "%s — %d 个版本：%s"
+
+#: internal/common/report/compare_run_unread.go
+msgid "%d comparison was never read: %d not requested, %d with differing versions, %d the content check could not read, %d whose review failed."
+msgid_plural "%d comparisons were never read: %d not requested, %d with differing versions, %d the content check could not read, %d whose review failed."
+msgstr[0] "有 %d 次比较从未被读取：%d 次未请求，%d 次版本不同，%d 次内容检查无法读取，%d 次审核失败。"
+
+#: internal/common/report/compare_run_unread.go
+msgid "A row whose review failed is marked %s — the difference is real, the explanation is missing, and no row below was quietly downgraded to hide it."
+msgstr "审核失败的行标记为 %s — 差异是真实的，缺少解释，且下方没有任何行被悄然降级以隐藏它。"
+
+#: internal/common/report/compare_run_unread.go
+msgid "The failed reviews, by cause: %s."
+msgstr "失败的审核，按原因列出：%s。"
+
+#: internal/common/report/compare_run_unread.go
+msgid "Content review not requested for %d comparison(s): it reads only undeclared differences, and runs unless --no-review is passed or the claude CLI is missing from PATH."
+msgid_plural "Content review not requested for %d comparison(s): it reads only undeclared differences, and runs unless --no-review is passed or the claude CLI is missing from PATH."
+msgstr[0] "未对 %d 次比较请求内容审核：它只读取未声明的差异，除非传入 --no-review 或 PATH 中没有 claude CLI，否则都会运行。"
+
+#: internal/common/report/compare_run_unread.go
+msgid "%d comparison(s) have differing versions, which the content check never compares."
+msgid_plural "%d comparison(s) have differing versions, which the content check never compares."
+msgstr[0] "%d 次比较的版本不同，内容检查从不比较这类版本。"
+
+#: internal/common/report/compare_run_unread.go
+msgid "%d comparison(s) was never read: a review nobody requested, a review that was attempted and failed, or a version pair the content check refused. A row whose review failed is marked %s — the difference is real, the explanation is missing, and no row below was quietly downgraded to hide it."
+msgid_plural "%d comparison(s) were never read: a review nobody requested, a review that was attempted and failed, or a version pair the content check refused. A row whose review failed is marked %s — the difference is real, the explanation is missing, and no row below was quietly downgraded to hide it."
+msgstr[0] "有 %d 次比较从未被读取：没有人请求的审核、尝试过但失败的审核，或者内容检查拒绝的版本对。审核失败的行标记为 %s — 差异是真实的，缺少解释，且下方没有任何行被悄然降级以隐藏它。"
 
 #: internal/common/report/manifest_run.go
 msgid "Manifest Regeneration"

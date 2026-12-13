@@ -109,6 +109,9 @@ func compareSeededRun(r report.CompareRun) report.CompareRun {
 	if r.NotCompared == nil {
 		r.NotCompared = []report.CompareUnanswered{}
 	}
+	if r.SharedFindings == nil {
+		r.SharedFindings = []report.SharedFinding{}
+	}
 	return r
 }
 
@@ -160,6 +163,18 @@ func comparePopulatedRun() report.Run {
 			InBoth:    15,
 			OnlyLocal: 5,
 			Unread:    12,
+			// Split by cause: two failed reviews, one pair refused because its
+			// versions differ, and nine nobody requested.
+			UnreadBy: report.UnreadCauses{NotRequested: 9, VersionsDiffer: 1, Failed: 2},
+			// One mirror-ahead reason shared by a whole stack, stated once.
+			SharedFindings: []report.SharedFinding{{
+				Reason: "ahead of ::gentoo but still shaped as a mirror: KEYWORDS is not the plain ~amd64 a version ::gentoo does not carry gets",
+				Members: []report.SharedMember{
+					{Atom: "media-libs/gst-libav", Version: "1.29.2"},
+					{Atom: "media-plugins/gst-plugins-base", Version: "1.29.2"},
+					{Atom: "media-plugins/gst-plugins-good", Version: "1.29.2"},
+				},
+			}},
 			// The two failed readings below, by cause (S057-R4.5). The
 			// compareUnreadRun fixture keeps a failed row with NO cause, so the
 			// bare marker stays pinned too.
