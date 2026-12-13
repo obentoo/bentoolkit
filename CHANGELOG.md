@@ -9,6 +9,8 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+## [0.56.2] - 2026-12-13
+
 ### Fixed
 
 - **A bump to a version ::gentoo already ships starts from ::gentoo's
@@ -3185,7 +3187,8 @@ below for why that is a measurement rather than a hope.
   existing fixer messages are byte for byte what they were, because a review
   told "claude fixer aborted" would be told about an operation it never ran.
 
-[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.56.1...HEAD
+[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.56.2...HEAD
+[0.56.2]: https://github.com/obentoo/bentoolkit/compare/v0.56.1...v0.56.2
 [0.56.1]: https://github.com/obentoo/bentoolkit/compare/v0.56.0...v0.56.1
 [0.56.0]: https://github.com/obentoo/bentoolkit/compare/v0.55.0...v0.56.0
 [0.55.0]: https://github.com/obentoo/bentoolkit/compare/v0.54.0...v0.55.0
