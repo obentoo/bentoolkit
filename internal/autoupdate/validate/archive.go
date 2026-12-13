@@ -60,6 +60,9 @@ var ErrArchiveTooLarge = errors.New("archive output exceeds the read cap")
 func listArchiveMembers(ctx context.Context, archive string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, archiveTimeout)
 	defer cancel()
+	if isZipArchive(archive) {
+		return listZipMembers(ctx, archive)
+	}
 
 	cmd := execCommand(ctx, "tar", "-tf", archive)
 	var stderr bytes.Buffer
@@ -155,7 +158,19 @@ func extractArchiveMember(ctx context.Context, archive, member string) ([]byte, 
 	// "--" terminates option parsing, so even a name that slipped past the check
 	// above could not become a flag. The check is still the contract — it fails
 	// loudly and before exec, where this only fails safely.
-	return runTar(ctx, archive, "extracting "+member, "-xOf", archive, "--", member)
+	return extractArchiveMembers(ctx, archive, "extracting "+member, []string{member})
+}
+
+// extractArchiveMembers returns the members' bytes concatenated, from tar or,
+// for a zip, from archive/zip: the one place that chooses the reader, so every
+// gate that extracts reads both formats.
+func extractArchiveMembers(ctx context.Context, archive, what string, members []string) ([]byte, error) {
+	if isZipArchive(archive) {
+		ctx, cancel := context.WithTimeout(ctx, archiveTimeout)
+		defer cancel()
+		return readZipMembers(ctx, archive, what, members)
+	}
+	return runTar(ctx, archive, what, append([]string{"-xOf", archive, "--"}, members...)...)
 }
 
 // validMemberName rejects the two shapes that could turn a member name, which

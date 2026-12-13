@@ -9,6 +9,22 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Fixed
+
+- **The option gate and the bump review read `.zip` distfiles.** Both handed
+  every archive to `tar`, so dev-util/lua-language-server-3.19.4's
+  `-submodules.zip` was SKIPPED with "This does not look like a tar archive"
+  (2026-12-13). A zip, by extension or by its `PK` header, is now listed and
+  read with the standard library under the same 30 s timeout and 4 MiB cap;
+  a member name that is absolute or climbs out with `..` is never read.
+- **The option gate picks the release archive among several that carry the
+  version.** media-video/wireplumber-0.5.21 (`-docs.tar.xz` beside the
+  release) and app-mobilephone/scrcpy-5.1 (a prebuilt `scrcpy-server-v5.1`
+  beside it) were SKIPPED with "cannot tell which of 2 distfiles". A name
+  with no archive extension now loses to one that has one, and a single
+  plain `<pn>-<version>.<ext>` wins over names with a suffix after the
+  version. Two plain names, or two suffixed ones, are still declined by name.
+
 ## [0.56.2] - 2026-12-13
 
 ### Fixed
