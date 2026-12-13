@@ -57,6 +57,9 @@ type CompareResult struct {
 	// beneath the section (formatVerificationFindings' third case), capped at
 	// patchedReasonCap — unlike PatchedBy, which is printed whole.
 	PatchedReason string
+	// PatchedOtherLine: Patched holds for the atom, but the line claiming
+	// LocalVersion declares nothing (see applyLineClaim).
+	PatchedOtherLine bool
 	// Verified is the outcome of comparing the two ebuilds' bytes. It stays
 	// NotVerified unless a content check ran.
 	Verified Verification
@@ -247,6 +250,9 @@ type Divergence struct {
 	// Entry names the registry key that declared it, so a package with several
 	// entries says which one is speaking.
 	Entry string
+	// LineClaims maps an overlay version to the registry line that claims it;
+	// applyLineClaim reads it so a sibling line's text never lands on this row.
+	LineClaims map[string]LineClaim
 }
 
 // Verdict is the recommendation for one overlay package: not what its versions
@@ -956,12 +962,7 @@ func comparePackageWithProvider(ctx context.Context, pkg repo.PackageInfo, prov 
 	// which is the whole of the degraded mode.
 	div, known := opts.Divergence[pkg.Category+"/"+pkg.Package]
 	result.Patched = div.Patched
-	if div.Patched {
-		// Only a declared patch has a declaring entry to name; copying these
-		// unconditionally would attribute a patch to a package that has none.
-		result.PatchedBy = div.Entry
-		result.PatchedReason = div.Reason
-	}
+	applyLineClaim(&result, div)
 	result.Verdict = deriveVerdict(result.Status, div, known)
 	// An overtaken mirror is broken for users whatever the version columns or
 	// the registry say: ::gentoo's newer ebuild, without python3_15, is what
@@ -1274,7 +1275,7 @@ const patchedReasonCap = 72
 // It reads neither DiffAdded nor DiffRemoved, and must not: the size of a
 // difference decides nothing (compare_diff_counts_fence_test.go).
 func isUndeclaredDivergence(r CompareResult) bool {
-	return r.Verified == VerifiedDiffers && !r.Patched
+	return r.Verified == VerifiedDiffers && !r.ShownVersionDeclared()
 }
 
 // ProvedOurs reports whether r is an undeclared divergence that the overlay's
@@ -1317,7 +1318,7 @@ func compareFindings(results []CompareResult) []Finding {
 		})
 
 		switch {
-		case r.Verified == VerifiedIdentical && r.Patched:
+		case r.Verified == VerifiedIdentical && r.ShownVersionDeclared():
 			// The entry describes a divergence that no longer exists, so it
 			// is suppressing a removal recommendation for nothing. Naming the
 			// entry is the point of the finding: that is what has to be edited.
@@ -1368,7 +1369,7 @@ func compareFindings(results []CompareResult) []Finding {
 			findings = append(findings, undeclaredFinding(r, atom, r.DiffAdded, r.DiffRemoved, fmt.Sprintf(
 				"undeclared divergence (+%d/-%d) — our %s ebuild differs from ::gentoo's, and no entry declares why",
 				r.DiffAdded, r.DiffRemoved, r.LocalVersion)))
-		case r.Patched:
+		case r.ShownVersionDeclared():
 			// The declaration, stated wherever it has not already been
 			// contradicted above. This is the common case in practice — every
 			// API-only run reaches it — so it carries the whole weight of naming

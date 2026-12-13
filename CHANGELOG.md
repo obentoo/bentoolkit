@@ -73,6 +73,27 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   them as Held. They now have a group of their own ("kept on purpose
   (hold = true), never swept by --clean"); the pt_BR and es headings, which
   read "ebuilds without an entry are kept", are corrected too.
+- **`overlay compare` no longer prints one registry line's `patched` text on
+  another line's version.** With `dev-cpp/gtkmm@3.24` patched and
+  `dev-cpp/gtkmm@4` silent, the 4.24.0 row said "patched — declared by
+  dev-cpp/gtkmm@3.24"; media-gfx/inkscape 1.5_alpha (`@testing`) showed
+  `@stable`'s text. A declaration now lands only on a version its own line's
+  `:slot`/`series` selects. The package still counts as patched for the
+  verdict and for `overlay prune`, and a difference on the silent line's
+  version is reported (and reviewed) as undeclared.
+- **The mirror-ahead finding is stated once, not on ~200 rows.** "Ahead of
+  ::gentoo but still shaped as a mirror" is grouped by reason in a new block,
+  "Findings Shared by Many Versions", with the count and every version
+  (`shared_findings` in the JSON), so rows and the notes under each table no
+  longer repeat it and the keep groups collapse again. `KEYWORDS="-* ~amd64"`
+  (prebuilt binaries) no longer counts as off the `~amd64` baseline.
+- **The unread-comparisons note says why.** It used to open every run with
+  "409 comparisons were never read: … a review that was attempted and failed"
+  when no review was requested. The count is now split (`unread_by`: not
+  requested, versions differ, refused, failed); the warning is printed only
+  when a review failed or the content check could not read an equal pair, and
+  otherwise one neutral line says the review was not requested and how it runs
+  (`--no-review`, `claude` CLI on PATH).
 
 ## [0.56.2] - 2026-12-13
 

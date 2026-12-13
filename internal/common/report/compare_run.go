@@ -204,6 +204,11 @@ type CompareRun struct {
 	// are not in Unanswered and the envelope's NotEvaluated does not count
 	// them. No omitempty: [] is a run with no such pair.
 	NotCompared []CompareUnanswered `json:"not_compared"`
+	// UnreadBy splits Unread by cause; see UnreadCauses.
+	UnreadBy UnreadCauses `json:"unread_by"`
+	// SharedFindings states once a finding many versions share; see
+	// SharedFinding. No omitempty: [] is a run with none.
+	SharedFindings []SharedFinding `json:"shared_findings"`
 }
 
 // CompareUnanswered is one package the run reached and could not answer: the
@@ -871,6 +876,7 @@ func (r CompareRun) Sections(opts SectionOptions) []Section {
 		compareNeedsRebaseSection(r, opts),
 		compareKeepSection(r, opts),
 		compareUnknownSection(r, opts),
+		compareSharedSection(r, opts),
 		compareSummarySection(r, opts),
 	}
 	out := blocks[:0]
@@ -933,11 +939,7 @@ func compareNotComparedSection(r CompareRun, opts SectionOptions) Section {
 // would repeat the sentence above it.
 //
 // The unread sentence is a NOTE, prose that wraps, because an operator must
-// read all of it before trusting any list below. It appears only when Unread is
-// above zero, and it names all three of Unread's causes: the payload carries a
-// single total, so naming one would answer a question the run did not. Which
-// cause applies to a listed package is answered by the redundant block from
-// each row's Reading.
+// read all of it before trusting any list below; compareUnreadNotes writes it.
 func compareScopeSection(r CompareRun) Section {
 	return compareScopeSectionIn(r, SectionOptions{})
 }
@@ -967,18 +969,7 @@ func compareScopeSectionIn(r CompareRun, opts SectionOptions) Section {
 			fmt.Sprintf(compared, r.InBoth, compareRepository(r, opts), r.OnlyLocal),
 	}
 
-	if r.Unread > 0 {
-		s.Notes = []string{fmt.Sprintf(
-			opts.agree(r.Unread,
-				i18n.NPlural("%d comparison(s) was never read: a review nobody requested, a review that was attempted and failed, or a version pair the content check refused. A row whose review failed is marked %s — the difference is real, the explanation is missing, and no row below was quietly downgraded to hide it.",
-					"%d comparison(s) were never read: a review nobody requested, a review that was attempted and failed, or a version pair the content check refused. A row whose review failed is marked %s — the difference is real, the explanation is missing, and no row below was quietly downgraded to hide it."),
-				"%d comparison(s) were never read: a review nobody requested, a review that was attempted and failed, or a version pair the content check refused. A row whose review failed is marked %s — the difference is real, the explanation is missing, and no row below was quietly downgraded to hide it."),
-			r.Unread, compareReadingFailedMark(opts))}
-		if counts := compareFailureCounts(r.ReadingFailures, opts); counts != "" {
-			s.Notes[0] += " " + fmt.Sprintf(opts.t(i18n.N("The failed reviews, by cause: %s.")), counts)
-		}
-	}
-
+	s.Notes = compareUnreadNotes(r, opts)
 	return s
 }
 

@@ -295,14 +295,30 @@ reached.
 **Copies ahead of ::gentoo still shaped as mirrors.** With a local ::gentoo
 tree (`provider: local` or `--clone`), compare reads every overlay version
 ::gentoo does not carry, of a package ::gentoo does carry, and adds a
-`mirror-ahead` finding to its row when its `KEYWORDS` is not exactly `~amd64`
-or it still carries the "Mirrored from ::gentoo" header. The finding names
-the version and the condition, in the terminal and in the `--export` JSON. It
-is a finding only: the verdict, the schema and the exit status are unchanged.
-An API provider has no content to read and never produces it. The row carries
-the finding for the version it shows; a finding about an older version goes
-under the table and says so ("older version 9.19.0 (newest: 9.20.0) is
-ahead…").
+`mirror-ahead` finding when its `KEYWORDS` promises more than `~amd64` (a
+`-* ~amd64` binary counts as `~amd64`; ::gentoo's multi-arch `~` keywords do
+not) or it still carries the "Mirrored from ::gentoo" header. A bump usually
+moves a whole stack at once, so the finding is not repeated on each row: the
+block "Findings Shared by Many Versions" states each reason once, with the
+count and every `category/package-version` it holds for (`shared_findings` in
+the `--export` JSON). It is a finding only: the verdict, the schema and the
+exit status are unchanged. An API provider has no content to read and never
+produces it.
+
+**Which registry line speaks for a row.** An atom can carry several registry
+lines (`dev-cpp/gtkmm@3.24`, `dev-cpp/gtkmm@4`), each selecting its versions by
+`:slot` and `series`. A `patched` declaration is printed only on a row whose
+version its own line selects: the gtkmm 4.24.0 row, selected by the silent
+`@4` line, prints no declaration, although `@3.24` still keeps the package out
+of the removal lists. A difference from ::gentoo on such a row is reported as
+undeclared.
+
+**What nobody read.** The first block says how many comparisons went unread
+and why (`unread_by` in the JSON: not requested, versions differ, refused,
+failed). The warning wording appears only when a review failed or the content
+check could not read an equal pair; otherwise one neutral line says the content
+review was not requested — it reads only undeclared differences and runs unless
+`--no-review` is passed or the `claude` CLI is missing.
 
 **The summary's verdict line.** Every scanned package gets a verdict, and a
 package ::gentoo does not carry is always `keep`: nothing upstream could

@@ -25,8 +25,8 @@ var mirrorRevisionRe = regexp.MustCompile(`-r[0-9]+$`)
 // ::gentoo that kept ::gentoo's keywords or its mirror header.
 type MirrorAhead struct {
 	Version string
-	// Keywords is true when KEYWORDS holds anything other than exactly
-	// ~amd64, the overlay baseline; a multi-line value counts.
+	// Keywords is true when KEYWORDS promises anything beyond ~amd64, the
+	// overlay baseline (keywords.IsAmd64TestingOnly); a multi-line value counts.
 	Keywords bool
 	// Header is true when the ebuild text carries the mirror header.
 	Header bool
@@ -62,7 +62,7 @@ func mirrorAheadVersions(pkg repo.PackageInfo, prov provider.Provider, overlayPa
 		value, singleLine, present := keywords.Read(body)
 		m := MirrorAhead{
 			Version:  v,
-			Keywords: present && (!singleLine || value != "~amd64"),
+			Keywords: present && (!singleLine || !keywords.IsAmd64TestingOnly(value)),
 			Header:   bytes.Contains(body, []byte(mirrorHeaderMarker)),
 		}
 		if m.Keywords || m.Header {

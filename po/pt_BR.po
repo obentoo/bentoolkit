@@ -2411,6 +2411,18 @@ msgstr "a verificação de conteúdo não conseguiu ler os dois ebuilds"
 msgid "Nothing is deleted here: act on the recommendation to remove with 'bentoo overlay prune', which decides on content — every version the two trees share, plus the whole files/ tree — and never on the verdict alone."
 msgstr "Nada é removido aqui: aja sobre a recomendação de remoção com 'bentoo overlay prune', que decide pelo conteúdo — todas as versões que as duas árvores compartilham, mais toda a árvore files/ — e nunca apenas pelo veredicto."
 
+#: cmd/bentoo/overlay_compare_shared.go
+msgid "ahead of ::gentoo but still shaped as a mirror: KEYWORDS is not the plain ~amd64 a version ::gentoo does not carry gets, and the ebuild keeps the \"Mirrored from ::gentoo\" header"
+msgstr "à frente do ::gentoo, mas ainda com forma de espelho: KEYWORDS não é o ~amd64 puro que recebe uma versão que o ::gentoo não tem, e o ebuild mantém o cabeçalho \"Mirrored from ::gentoo\""
+
+#: cmd/bentoo/overlay_compare_shared.go
+msgid "ahead of ::gentoo but still shaped as a mirror: KEYWORDS is not the plain ~amd64 a version ::gentoo does not carry gets"
+msgstr "à frente do ::gentoo, mas ainda com forma de espelho: KEYWORDS não é o ~amd64 puro que recebe uma versão que o ::gentoo não tem"
+
+#: cmd/bentoo/overlay_compare_shared.go
+msgid "ahead of ::gentoo but still shaped as a mirror: the ebuild keeps the \"Mirrored from ::gentoo\" header, which no longer describes it"
+msgstr "à frente do ::gentoo, mas ainda com forma de espelho: o ebuild mantém o cabeçalho \"Mirrored from ::gentoo\", que já não o descreve"
+
 #: cmd/bentoo/overlay_cooldown.go
 msgid "Inspect and drive the autoupdate cooldown"
 msgstr "Inspecionar e controlar o cooldown do autoupdate"
@@ -4672,16 +4684,6 @@ msgstr[0] "%d pacote verificado no overlay do Bentoo."
 msgstr[1] "%d pacotes verificados no overlay do Bentoo."
 
 #: internal/common/report/compare_run.go
-msgid "%d comparison(s) was never read: a review nobody requested, a review that was attempted and failed, or a version pair the content check refused. A row whose review failed is marked %s — the difference is real, the explanation is missing, and no row below was quietly downgraded to hide it."
-msgid_plural "%d comparison(s) were never read: a review nobody requested, a review that was attempted and failed, or a version pair the content check refused. A row whose review failed is marked %s — the difference is real, the explanation is missing, and no row below was quietly downgraded to hide it."
-msgstr[0] "%d comparação nunca foi lida: uma revisão que ninguém solicitou, uma revisão que foi tentada e falhou, ou um par de versões que a verificação de conteúdo recusou. Uma linha cuja revisão falhou está marcada como %s — a diferença é real, a explicação está faltando e nenhuma linha abaixo foi silenciosamente rebaixada para ocultá-la."
-msgstr[1] "%d comparações nunca foram lidas: uma revisão que ninguém solicitou, uma revisão que foi tentada e falhou ou um par de versões que a verificação de conteúdo recusou. Uma linha cuja revisão falhou está marcada como %s — a diferença é real, a explicação está faltando e nenhuma linha abaixo foi silenciosamente rebaixada para ocultá-la."
-
-#: internal/common/report/compare_run.go
-msgid "The failed reviews, by cause: %s."
-msgstr "As revisões com falha, por causa: %s."
-
-#: internal/common/report/compare_run.go
 msgid "Redundant — %s ships the version, and nothing cleared the content check"
 msgstr "Redundante — %s envia a versão, e nada passou na verificação de conteúdo"
 
@@ -4888,6 +4890,52 @@ msgstr "[falha na leitura: %s]"
 #: internal/common/report/compare_run.go
 msgid "the compared repository"
 msgstr "o repositório comparado"
+
+#: internal/common/report/compare_run_shared.go
+msgid "Findings Shared by Many Versions"
+msgstr "Constatações compartilhadas por muitas versões"
+
+#: internal/common/report/compare_run_shared.go
+msgid "Each finding below holds for every version listed with it, so it is stated once here instead of on every row."
+msgstr "Cada constatação abaixo vale para todas as versões listadas com ela, por isso é declarada aqui uma única vez em vez de em cada linha."
+
+#: internal/common/report/compare_run_shared.go
+msgid "%s — %d version(s): %s"
+msgid_plural "%s — %d version(s): %s"
+msgstr[0] "%s — %d versão: %s"
+msgstr[1] "%s — %d versões: %s"
+
+#: internal/common/report/compare_run_unread.go
+msgid "%d comparison was never read: %d not requested, %d with differing versions, %d the content check could not read, %d whose review failed."
+msgid_plural "%d comparisons were never read: %d not requested, %d with differing versions, %d the content check could not read, %d whose review failed."
+msgstr[0] "%d comparação nunca foi lida: %d não solicitadas, %d com versões diferentes, %d que a verificação de conteúdo não conseguiu ler, %d cuja revisão falhou."
+msgstr[1] "%d comparações nunca foram lidas: %d não solicitadas, %d com versões diferentes, %d que a verificação de conteúdo não conseguiu ler, %d cuja revisão falhou."
+
+#: internal/common/report/compare_run_unread.go
+msgid "A row whose review failed is marked %s — the difference is real, the explanation is missing, and no row below was quietly downgraded to hide it."
+msgstr "Uma linha cuja revisão falhou está marcada como %s — a diferença é real, a explicação está faltando e nenhuma linha abaixo foi silenciosamente rebaixada para ocultá-la."
+
+#: internal/common/report/compare_run_unread.go
+msgid "The failed reviews, by cause: %s."
+msgstr "As revisões com falha, por causa: %s."
+
+#: internal/common/report/compare_run_unread.go
+msgid "Content review not requested for %d comparison(s): it reads only undeclared differences, and runs unless --no-review is passed or the claude CLI is missing from PATH."
+msgid_plural "Content review not requested for %d comparison(s): it reads only undeclared differences, and runs unless --no-review is passed or the claude CLI is missing from PATH."
+msgstr[0] "Revisão de conteúdo não solicitada para %d comparação: ela lê apenas diferenças não declaradas e roda a menos que --no-review seja passado ou a CLI claude não esteja no PATH."
+msgstr[1] "Revisão de conteúdo não solicitada para %d comparações: ela lê apenas diferenças não declaradas e roda a menos que --no-review seja passado ou a CLI claude não esteja no PATH."
+
+#: internal/common/report/compare_run_unread.go
+msgid "%d comparison(s) have differing versions, which the content check never compares."
+msgid_plural "%d comparison(s) have differing versions, which the content check never compares."
+msgstr[0] "%d comparação tem versões diferentes, que a verificação de conteúdo nunca compara."
+msgstr[1] "%d comparações têm versões diferentes, que a verificação de conteúdo nunca compara."
+
+#: internal/common/report/compare_run_unread.go
+msgid "%d comparison(s) was never read: a review nobody requested, a review that was attempted and failed, or a version pair the content check refused. A row whose review failed is marked %s — the difference is real, the explanation is missing, and no row below was quietly downgraded to hide it."
+msgid_plural "%d comparison(s) were never read: a review nobody requested, a review that was attempted and failed, or a version pair the content check refused. A row whose review failed is marked %s — the difference is real, the explanation is missing, and no row below was quietly downgraded to hide it."
+msgstr[0] "%d comparação nunca foi lida: uma revisão que ninguém solicitou, uma revisão que foi tentada e falhou, ou um par de versões que a verificação de conteúdo recusou. Uma linha cuja revisão falhou está marcada como %s — a diferença é real, a explicação está faltando e nenhuma linha abaixo foi silenciosamente rebaixada para ocultá-la."
+msgstr[1] "%d comparações nunca foram lidas: uma revisão que ninguém solicitou, uma revisão que foi tentada e falhou ou um par de versões que a verificação de conteúdo recusou. Uma linha cuja revisão falhou está marcada como %s — a diferença é real, a explicação está faltando e nenhuma linha abaixo foi silenciosamente rebaixada para ocultá-la."
 
 #: internal/common/report/manifest_run.go
 msgid "Manifest Regeneration"

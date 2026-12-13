@@ -12,6 +12,8 @@ package keywords
 
 import (
 	"regexp"
+	"slices"
+	"strings"
 )
 
 // assignStartRe finds an uncommented KEYWORDS assignment at the start of a
@@ -31,6 +33,16 @@ func Read(ebuild []byte) (value string, singleLine, present bool) {
 		return "", false, present
 	}
 	return string(ebuild[loc.valueStart:loc.valueEnd]), true, true
+}
+
+// IsAmd64TestingOnly reports whether a KEYWORDS value promises ~amd64 and
+// nothing else, the overlay's platform baseline. Whitespace is not significant
+// to Portage, and "-*" only withdraws every other arch, so the "-* ~amd64" of a
+// prebuilt binary makes the same promise: 93 overlay ebuilds carried it on
+// 2026-12-13, and an exact string match read each one as a mirror.
+func IsAmd64TestingOnly(value string) bool {
+	tokens := slices.DeleteFunc(strings.Fields(value), func(tok string) bool { return tok == "-*" })
+	return len(tokens) == 1 && tokens[0] == "~amd64"
 }
 
 // Rewrite replaces the value of a single-line KEYWORDS assignment with value,

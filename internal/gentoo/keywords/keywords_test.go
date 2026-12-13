@@ -32,6 +32,26 @@ func TestRead(t *testing.T) {
 	}
 }
 
+func TestIsAmd64TestingOnly(t *testing.T) {
+	for value, want := range map[string]bool{
+		"~amd64":                     true,
+		" ~amd64 ":                   true,
+		"-* ~amd64":                  true, // a prebuilt binary: still only ~amd64
+		"~amd64 -*":                  true,
+		"amd64":                      false, // stable is a promise the overlay never makes
+		"~amd64 ~arm64":              false,
+		"~amd64 ~arm64 ~ppc64 ~x86":  false, // ::gentoo-style multi-arch ~ keywords
+		"-*":                         false,
+		"":                           false,
+		"~amd64 ~amd64-linux":        false,
+		"~alpha amd64 ~arm ~arm64 x": false,
+	} {
+		if got := IsAmd64TestingOnly(value); got != want {
+			t.Errorf("IsAmd64TestingOnly(%q) = %v, want %v", value, got, want)
+		}
+	}
+}
+
 func TestRewrite(t *testing.T) {
 	for name, tc := range map[string]struct {
 		src, want string
