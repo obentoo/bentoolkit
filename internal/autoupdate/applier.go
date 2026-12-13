@@ -2141,6 +2141,11 @@ func (a *Applier) prepareInOverlay(pkg, currentVersion, newVersion string, updat
 		if err := a.publishRemirror(pkg, currentVersion, newVersion); err != nil {
 			return candidatePaths{}, nil, err
 		}
+	} else if body, ok := a.sameVersionGentooBody(pkg, currentVersion, newVersion); ok {
+		update.FromGentoo = true
+		if err := a.publishCandidateBody(pkg, currentVersion, newVersion, body); err != nil {
+			return candidatePaths{}, nil, err
+		}
 	} else {
 		if err := a.copyEbuild(pkg, currentVersion, newVersion); err != nil {
 			return candidatePaths{}, nil, fmt.Errorf("failed to copy ebuild: %w", err)
@@ -2200,10 +2205,8 @@ func (a *Applier) prepareInStagingTree(pkg, currentVersion, newVersion string, u
 	case err != nil:
 		return candidatePaths{}, fmt.Errorf("failed to read source ebuild %s: %w", srcPath, err)
 	}
-	if update.Remirror {
-		if body, err = a.remirrorBody(pkg, currentVersion, newVersion); err != nil {
-			return candidatePaths{}, err
-		}
+	if body, err = a.candidateBody(pkg, currentVersion, newVersion, update, body); err != nil {
+		return candidatePaths{}, err
 	}
 
 	// The refusal copyEbuild makes, taken here so that a bump which can never be
@@ -2242,7 +2245,7 @@ func (a *Applier) prepareInStagingTree(pkg, currentVersion, newVersion string, u
 	// actually take once a staging root is configured; wired into the overlay
 	// path alone it never reached a real bump. A re-mirror starts from
 	// ::gentoo's copy, so it has nothing to warn about.
-	if !update.Remirror {
+	if !update.Remirror && !update.FromGentoo {
 		a.warnIfGentooDiverges(pkg, currentVersion)
 		a.warnIfFilesNameOldVersion(pkg, currentVersion, newVersion)
 	}
@@ -2272,10 +2275,10 @@ func (a *Applier) applySubstitutions(ebuildPath, pkg string, update *PendingUpda
 	if err := checkUpstreamValues(pkg, update); err != nil {
 		return err
 	}
-	// A re-mirror is ::gentoo's ebuild already rebuilt by remirrorBody: no
-	// upstream value was captured for it, and nothing of our old copy's pins
-	// applies to ::gentoo's.
-	if update.Remirror {
+	// A re-mirror, or a candidate rebuilt from ::gentoo's ebuild of the same
+	// version, is ::gentoo's ebuild already: the values captured for our old
+	// copy's pins do not apply to it.
+	if update.Remirror || update.FromGentoo {
 		return nil
 	}
 	// Snapshot packages tracked by commit (track="commit"): point SRC_URI's

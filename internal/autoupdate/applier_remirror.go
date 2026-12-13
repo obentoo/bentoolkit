@@ -86,6 +86,12 @@ func (a *Applier) publishRemirror(pkg, currentVersion, newVersion string) error 
 	if err != nil {
 		return err
 	}
+	return a.publishCandidateBody(pkg, currentVersion, newVersion, body)
+}
+
+// publishCandidateBody writes a rebuilt candidate into the published overlay,
+// never over an existing file, with our current ebuild's mode.
+func (a *Applier) publishCandidateBody(pkg, currentVersion, newVersion string, body []byte) error {
 	src := a.EbuildPath(pkg, currentVersion)
 	info, err := os.Stat(src)
 	if err != nil {

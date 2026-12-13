@@ -62,13 +62,24 @@ func Remirror(in Input) ([]byte, error) {
 		return nil, refuse(in, "::gentoo no longer carries our version, and %s has a line no ::gentoo ebuild of the package has (%q)", in.OursPath, line)
 	}
 
-	added, err := addedTargets(in, ours, ref, theirs)
-	if err != nil {
-		return nil, err
-	}
-	widened, ok := widenPythonCompat(theirs, added)
-	if !ok {
-		return nil, refuse(in, "::gentoo's PYTHON_COMPAT is not a single literal line")
+	widened := theirs
+	// A package with no PYTHON_COMPAT on any side (media-plugins/gst-plugins-*)
+	// has no target to re-apply: the rebuild is ::gentoo's ebuild plus our
+	// comments. Only when all three lack the line, so a copy that dropped it or
+	// a ::gentoo release that gained it still refuses below.
+	if !hasPythonCompat(ours) || !hasPythonCompat(ref) || !hasPythonCompat(theirs) {
+		if hasPythonCompat(ours) || hasPythonCompat(ref) || hasPythonCompat(theirs) {
+			return nil, refuse(in, "PYTHON_COMPAT is present in only some of %s, ::gentoo's base and ::gentoo's new ebuild", in.OursPath)
+		}
+	} else {
+		added, err := addedTargets(in, ours, ref, theirs)
+		if err != nil {
+			return nil, err
+		}
+		var ok bool
+		if widened, ok = widenPythonCompat(theirs, added); !ok {
+			return nil, refuse(in, "::gentoo's PYTHON_COMPAT is not a single literal line")
+		}
 	}
 	out, err := carryComments(in, ours, ref, widened)
 	if err != nil {

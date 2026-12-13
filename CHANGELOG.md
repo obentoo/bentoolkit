@@ -9,6 +9,18 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Fixed
+
+- **A bump to a version ::gentoo already ships starts from ::gentoo's
+  ebuild.** The gst-plugins-* 1.28.10 bumps of 2026-12-12 were our 1.28.9
+  renamed: stable KEYWORDS carried forward, and gst-plugins-good missed the
+  test fix and orc floor ::gentoo had put into its own 1.28.10. When ::gentoo
+  carries the target version and our copy differs from it only in
+  `PYTHON_COMPAT`, `KEYWORDS` and comments, the candidate is now ::gentoo's
+  ebuild rebuilt the way a re-mirror is; otherwise our ebuild is carried
+  forward as before. The re-mirror rebuild also accepts a package with no
+  `PYTHON_COMPAT` on any side.
+
 ## [0.56.1] - 2026-12-13
 
 ### Security
