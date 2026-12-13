@@ -181,7 +181,9 @@ func (s *sweeper) publishedFetchables(category, pkgName, version string) []publi
 // ErrManifestEnvironment and ErrUpstreamUnpublished when the failed manifest
 // step met a file upstream has not published yet (see
 // findUnpublishedDistfile), and nil otherwise, which leaves the failure to the
-// LLM fixer as before. Only a staged candidate is classified: its expanded
+// LLM fixer as before. When the record's GitHub release carries the file,
+// ErrPublishedElsewhere replaces ErrUpstreamUnpublished (see
+// publishedElsewhereError). Only a staged candidate is classified: its expanded
 // SRC_URI is read with egencache, and its private distdir says which files
 // the run could not fetch.
 func (a *Applier) refuseFixOnUnpublishedUpstream(ctx context.Context, sw *sweeper, cand candidatePaths,
@@ -223,6 +225,9 @@ func (a *Applier) refuseFixOnUnpublishedUpstream(ctx context.Context, sw *sweepe
 		return nil
 	}
 
+	if elsewhere := a.publishedElsewhereError(ctx, sw, pkg, version, found, firstErr); elsewhere != nil {
+		return elsewhere
+	}
 	err = fmt.Errorf("%s-%s: upstream has not published %s yet: %s answers HTTP 404, while %s of the published %s still answers; retry later, or edit SRC_URI by hand if upstream renamed the file "+
 		"(%w; %w; the LLM fixer was not invoked: no ebuild edit creates a file upstream has not published): %w",
 		pkg, version, found.Name, found.URI, found.PublishedURI, found.PublishedVersion,

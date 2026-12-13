@@ -257,11 +257,12 @@ func TestS089ArchiveNeverPicksDecoyVersion(t *testing.T) {
 	})
 }
 
-// R2.2: a directory where the choice is ambiguous is passed over.
+// R2.2: a directory where the choice is ambiguous is passed over. Two plain
+// <pn>-<version> names are ambiguous; a -docs suffix loses to the plain name.
 func TestS089ArchiveAmbiguousDirPassedOver(t *testing.T) {
-	f := s089aNew(t, []string{"m-1.0.tar.gz", "m-1.0-docs.tar.gz"}, []string{"m-2.0.tar.gz"}, false)
+	f := s089aNew(t, []string{"m-1.0.tar.gz", "m-data-1.0.tar.gz"}, []string{"m-2.0.tar.gz"}, false)
 	s089aPut(t, f.distdir, "m-1.0.tar.gz", "old")
-	s089aPut(t, f.distdir, "m-1.0-docs.tar.gz", "docs")
+	s089aPut(t, f.distdir, "m-data-1.0.tar.gz", "docs")
 	want := s089aPut(t, f.cache, "m-1.0.tar.gz", "old")
 	s089aPut(t, f.fetched, "m-2.0.tar.gz", "new")
 	f.review(t, f.fetched)

@@ -295,14 +295,30 @@ reached.
 **Copies ahead of ::gentoo still shaped as mirrors.** With a local ::gentoo
 tree (`provider: local` or `--clone`), compare reads every overlay version
 ::gentoo does not carry, of a package ::gentoo does carry, and adds a
-`mirror-ahead` finding to its row when its `KEYWORDS` is not exactly `~amd64`
-or it still carries the "Mirrored from ::gentoo" header. The finding names
-the version and the condition, in the terminal and in the `--export` JSON. It
-is a finding only: the verdict, the schema and the exit status are unchanged.
-An API provider has no content to read and never produces it. The row carries
-the finding for the version it shows; a finding about an older version goes
-under the table and says so ("older version 9.19.0 (newest: 9.20.0) is
-ahead…").
+`mirror-ahead` finding when its `KEYWORDS` promises more than `~amd64` (a
+`-* ~amd64` binary counts as `~amd64`; ::gentoo's multi-arch `~` keywords do
+not) or it still carries the "Mirrored from ::gentoo" header. A bump usually
+moves a whole stack at once, so the finding is not repeated on each row: the
+block "Findings Shared by Many Versions" states each reason once, with the
+count and every `category/package-version` it holds for (`shared_findings` in
+the `--export` JSON). It is a finding only: the verdict, the schema and the
+exit status are unchanged. An API provider has no content to read and never
+produces it.
+
+**Which registry line speaks for a row.** An atom can carry several registry
+lines (`dev-cpp/gtkmm@3.24`, `dev-cpp/gtkmm@4`), each selecting its versions by
+`:slot` and `series`. A `patched` declaration is printed only on a row whose
+version its own line selects: the gtkmm 4.24.0 row, selected by the silent
+`@4` line, prints no declaration, although `@3.24` still keeps the package out
+of the removal lists. A difference from ::gentoo on such a row is reported as
+undeclared.
+
+**What nobody read.** The first block says how many comparisons went unread
+and why (`unread_by` in the JSON: not requested, versions differ, refused,
+failed). The warning wording appears only when a review failed or the content
+check could not read an equal pair; otherwise one neutral line says the content
+review was not requested — it reads only undeclared differences and runs unless
+`--no-review` is passed or the `claude` CLI is missing.
 
 **The summary's verdict line.** Every scanned package gets a verdict, and a
 package ::gentoo does not carry is always `keep`: nothing upstream could
@@ -344,7 +360,13 @@ beyond `PYTHON_COMPAT`, `KEYWORDS` and comments, no `files/` entry that is not
 finding is `mirror-kept` ("python3_15 now in ::gentoo; the mirror is kept
 for: ..."): update the header and tags, never remove it. That needs the
 difference to be ours beyond doubt — ::gentoo still carries our version, or a
-`BENTOO-DIVERGENCE` tag declares it. When ::gentoo dropped the version we
+`BENTOO-DIVERGENCE` tag declares it. A kept mirror that already did both
+asks for nothing: when a comment line carries "python3_15 is no longer a
+reason" and every reported divergence (the differing line, each `files/`
+entry) sits in the span of a `BENTOO-DIVERGENCE` tag that declares more than
+the python target — from the tag to the next blank line or tag — the detail
+says the header and tags already say so, and `autoupdate --check` only logs
+it at INFO. When ::gentoo dropped the version we
 copied and lists `python3_15` in a higher one, a line of ours missing from
 its ebuilds may be ::gentoo's own later edit: the finding is
 `mirror-unattributed`, a retire candidate (or "cannot tell" for an ebuild
@@ -644,7 +666,20 @@ The exception is a refusal caused only by gaps the published versions share:
 the bump is no worse than what is published, so it is not failed but waits
 (`WAIT`, no build ran on this host), with the gap named in the reason. Upstream
 must widen its `*_COMPAT` before a host enabling the required targets can build
-it.
+it; the reason names the ebuild edit (`add python3_15 to PYTHON_COMPAT in the
+ebuild`). The conditional form python-single-r1 prints behind a USE flag
+(`python? ( exactly-one-of ( ... ) )`) reads the same way.
+
+python-any-r1 generates no USE flag, so its gap never reaches REQUIRED_USE:
+emerge picks the newest interpreter `PYTHON_COMPAT` allows and lists it as a
+missing build dependency. When a missing `dev-lang/python` is outside the
+required implementations and the candidate's `PYTHON_COMPAT` offers none of
+them, the reason says so and names the edit (`widen PYTHON_COMPAT in the ebuild
+to include python3_15`) instead of "install dev-lang/python-3.13…". The outcome
+follows the same two readings: `WAIT` when the published versions share the
+gap, a failed `required-use` gate when one of them offers a required
+implementation. `overlay validate` words both cases the same way and keeps
+them declined as the host's.
 
 
 Use an LLM to analyze a package's upstream source and generate an autoupdate schema:

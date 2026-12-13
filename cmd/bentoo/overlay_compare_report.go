@@ -92,8 +92,9 @@ func buildCompareReport(rep *overlay.CompareReport, repository string, unfiltere
 		// `func JSON` in internal/common/report/render/json.go marshals what it
 		// is given and normalises nothing, and null and [] say different
 		// things in the document a consumer holds.
-		Notes:      append([]string{}, notes...),
-		Unanswered: []report.CompareUnanswered{},
+		Notes:          append([]string{}, notes...),
+		Unanswered:     []report.CompareUnanswered{},
+		SharedFindings: []report.SharedFinding{},
 	}
 	if rep == nil {
 		// No run to ask, so no gap to state: the empty report of a run that
@@ -135,6 +136,7 @@ func buildCompareReport(rep *overlay.CompareReport, repository string, unfiltere
 	// the opposite of what the counts do: a sentence about a package is read
 	// beside that package's row, and a row `--only-redundant` removed has none.
 	reasons, extra := comparePackageFindings(rep.Findings)
+	payload.SharedFindings = compareSharedFindings(rep.Results)
 	lookupReasons := compareLookupReasons(rep.Findings, rep.Results)
 	for _, result := range rep.Results {
 		pkg := comparePkgFacts(result, reasons, extra)
@@ -182,6 +184,7 @@ func buildCompareReport(rep *overlay.CompareReport, repository string, unfiltere
 		if result.Reading != overlay.ReadingDone {
 			payload.Unread++
 		}
+		compareCountUnread(&payload.UnreadBy, result)
 		if result.Reading == overlay.ReadingFailed {
 			failures[compareCauseWord(result)]++
 		}
@@ -516,7 +519,8 @@ func comparePackageFindings(findings []overlay.Finding) (map[string]string, map[
 	reasons := make(map[string]string, len(findings))
 	extra := make(map[string][]string)
 	for _, finding := range findings {
-		if finding.Kind == overlay.FindingCompared || finding.Atom == "" {
+		// FindingMirrorAhead is stated once per reason by compareSharedFindings.
+		if finding.Kind == overlay.FindingCompared || finding.Kind == overlay.FindingMirrorAhead || finding.Atom == "" {
 			continue
 		}
 		// The declared reason travels as a TAIL on the producer's own sentence,

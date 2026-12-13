@@ -217,7 +217,7 @@ func realignIsCandidate(r overlay.CompareResult) bool {
 	if r.Baseline.Unexamined != "" || r.Baseline.Path == "" {
 		return false
 	}
-	return r.Verified == overlay.VerifiedDiffers && !r.Patched
+	return r.Verified == overlay.VerifiedDiffers && !r.ShownVersionDeclared()
 }
 
 // realignCandidates collects what this run would prove, and returns beside it

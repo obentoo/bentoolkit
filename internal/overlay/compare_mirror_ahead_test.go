@@ -45,6 +45,21 @@ func TestMirrorAheadMultiLineKeywordsIsNotBaseline(t *testing.T) {
 	}
 }
 
+// TestMirrorAheadBinaryKeywordsAreBaseline pins that "-* ~amd64" is the
+// overlay baseline, while ::gentoo's multi-arch ~ keywords are not.
+func TestMirrorAheadBinaryKeywordsAreBaseline(t *testing.T) {
+	overlay, gentoo := t.TempDir(), t.TempDir()
+	writeMirrorAheadEbuild(t, gentoo, "dev-libs", "p", "1.0", "KEYWORDS=\"amd64\"\n")
+	writeMirrorAheadEbuild(t, overlay, "dev-libs", "p", "1.1", "KEYWORDS=\"-* ~amd64\"\n")
+	writeMirrorAheadEbuild(t, overlay, "dev-libs", "p", "1.2", "KEYWORDS=\"~amd64 ~arm64 ~x86\"\n")
+	pkg := repo.PackageInfo{Category: "dev-libs", Package: "p", Versions: []string{"1.1", "1.2"}}
+
+	got := mirrorAheadVersions(pkg, &localRootedFakeProvider{root: gentoo}, overlay)
+	if len(got) != 1 || got[0].Version != "1.2" || !got[0].Keywords {
+		t.Errorf("want only 1.2 (multi-arch ~ keywords) flagged, got %+v", got)
+	}
+}
+
 // TestMirrorAheadFindingForShownVersionLeads pins the order the report relies
 // on: its first finding becomes the row's reason, so the sentence beside a row
 // showing 9.20.0 must be about 9.20.0, not the older 9.19.0 the scan met first.

@@ -7,10 +7,8 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strings"
-	"unicode"
 
 	"github.com/obentoo/bentoolkit/internal/gentoo/repo"
 
@@ -806,7 +804,7 @@ func runPreparedBuildGates(ctx context.Context, req preparedBuild) PreparedBuild
 	// It runs AFTER the Manifest is in place: the probe resolves the candidate
 	// through Portage, which refuses an ebuild whose Manifest does not describe
 	// its archive.
-	if reason := unbuildableHereReason(ctx, stagedRoot, req.target, req.deps); reason != "" {
+	if reason := unbuildableHereReason(ctx, stagedRoot, req.target, policyExplainer(req.overlay, req.target, body), req.deps); reason != "" {
 		// For both entry points at once: the reason is reported and no
 		// verdict is recorded against the ebuild, because the missing thing is
 		// on this machine rather than in the candidate.
@@ -1061,8 +1059,13 @@ func RunPreparedBuild(ctx context.Context, req PreparedBuildRequest) PreparedBui
 // caller passes, so that both branches below stay reachable from a hermetic
 // test on a host that does have Portage — the same reasoning BuildDeps.LookPath
 // is separate from ExecCommand for.
-func unbuildableHereReason(ctx context.Context, stagedRoot string, target ebuildTarget, deps BuildDeps) string {
+func unbuildableHereReason(ctx context.Context, stagedRoot string, target ebuildTarget, explain dependencyExplainer, deps BuildDeps) string {
 	satisfied, missing, err := DependenciesSatisfied(ctx, stagedRoot, target.atom, target.version, deps)
+	if explain != nil && (err != nil || !satisfied) {
+		if reason, ok := explain(missing, err); ok {
+			return reason
+		}
+	}
 	switch {
 	case err != nil:
 		return fmt.Sprintf(
@@ -1590,11 +1593,15 @@ func selectDistfile(names []string, source distNameSource, distdir, version stri
 	// The full version first: with several archives present a revision suffix
 	// can be the ONLY thing telling two names apart. Only when no name carries
 	// it does the revision-stripped version decide.
+	// matched is kept because mainArchive needs the version exactly as the
+	// matching names write it to tell <pn>-<version>.<ext> from its siblings.
+	matched := version
 	matching := namesMatchingVersion(present, version)
 	for _, spelling := range versionSpellings(revisionSuffix.ReplaceAllString(version, "")) {
 		if len(matching) > 0 {
 			break
 		}
+		matched = spelling
 		matching = namesMatchingVersion(present, spelling)
 	}
 	if len(matching) == 1 {
@@ -1604,251 +1611,11 @@ func selectDistfile(names []string, source distNameSource, distdir, version stri
 		return "", fmt.Errorf("none of the %d distfiles present in %s carries version %s, so this release's own archive is not on disk: %s%s",
 			len(present), distdir, version, strings.Join(present, ", "), source.attributed)
 	}
-	if main, ok := mainArchive(matching, runtime.GOARCH); ok {
+	if main, ok := mainArchive(matching, matched, runtime.GOARCH); ok {
 		return filepath.Join(distdir, main), nil
 	}
 	return "", fmt.Errorf("cannot tell which of %d distfiles in %s belongs to version %s: %s%s",
 		len(present), distdir, version, strings.Join(present, ", "), source.attributed)
-}
-
-// mainArchive picks the release's own archive among several that carry its
-// version: the bundles a package ships beside it (vendored modules, crates,
-// dependency tarballs) are set aside, and of per-architecture builds the one
-// for goarch is kept. ok is false when that still leaves more than one, or
-// none: the caller then declines by name rather than guess.
-func mainArchive(names []string, goarch string) (string, bool) {
-	var primary []string
-	for _, name := range names {
-		if !isBundledDistfile(name) {
-			primary = append(primary, name)
-		}
-	}
-	if len(primary) == 1 {
-		return primary[0], true
-	}
-	var forHost []string
-	for _, name := range primary {
-		if arch, found := archOfDistfile(name); found && arch == goarch {
-			forHost = append(forHost, name)
-		}
-	}
-	if len(forHost) == 1 {
-		return forHost[0], true
-	}
-	return "", false
-}
-
-// bundledDistfileMarkers are the name parts of archives that travel beside a
-// release rather than being it. A marker counts when the name goes on with
-// its extension (`-vendor.tar.xz`) or with a version of the bundle's own
-// (`-node_modules-5.1.0.tar.xz`): sci-ml/localai names its UI tree after the
-// release that last changed the lockfile, and reading that tree as a second
-// release archive made the options gate decline on 2026-11-30.
-var bundledDistfileMarkers = []string{"-vendor", "-crates", "-deps", "-node_modules", "-go-mod"}
-
-// signatureSuffixes are the extensions of detached signatures, checksums and
-// attestations published beside a release archive: PyPI's PEP 740
-// `.provenance` (amd_debug_tools-0.3.1.tar.gz.provenance, 2026-11-29),
-// Sigstore bundles and in-toto statements. Checksum lists published as text
-// count by their full suffix, not by `.txt`: net-analyzer/wireshark-5.0.0's
-// clear-signed wireshark-5.0.0-signatures.txt made the pick "cannot tell
-// which of 2 distfiles" on 2026-12-03, yet a bare `.txt` can be the release
-// itself (a word list, a data file), and dropping it would hide the only
-// distfile present.
-var signatureSuffixes = []string{
-	".sig", ".asc", ".sign", ".minisig", ".sha256", ".sha512", ".sha256sum", ".sha512sum",
-	".provenance", ".sigstore", ".sigstore.json", ".intoto.jsonl",
-	"-signatures.txt", "-checksums.txt", "SHA256SUMS", "SHA512SUMS",
-}
-
-// certificateSuffixes are the extensions of a signing certificate (cosign's
-// `<archive>.pem`). Unlike a signature, a certificate can be a release of its
-// own (a CA bundle's cacert.pem), so it counts only when it follows another
-// extension that is not a version part: m-1.0.tar.gz.pem is set aside,
-// cacert.pem and cacert-2026.11.01.pem are not.
-var certificateSuffixes = []string{".pem", ".crt"}
-
-func isSignatureDistfile(name string) bool {
-	for _, suffix := range signatureSuffixes {
-		if strings.HasSuffix(name, suffix) {
-			return true
-		}
-	}
-	for _, suffix := range certificateSuffixes {
-		base, found := strings.CutSuffix(name, suffix)
-		if ext := filepath.Ext(base); found && len(ext) > 1 && unicode.IsLetter(rune(ext[1])) {
-			return true
-		}
-	}
-	return false
-}
-
-func withoutSignatures(names []string) []string {
-	kept := names[:0:0]
-	for _, name := range names {
-		if !isSignatureDistfile(name) {
-			kept = append(kept, name)
-		}
-	}
-	return kept
-}
-
-func isBundledDistfile(name string) bool {
-	if strings.HasSuffix(name, ".crate") {
-		return true
-	}
-	for _, marker := range bundledDistfileMarkers {
-		for rest := name; ; {
-			i := strings.Index(rest, marker)
-			if i < 0 {
-				break
-			}
-			rest = rest[i+len(marker):]
-			if strings.HasPrefix(rest, ".") || (len(rest) > 1 && rest[0] == '-' && unicode.IsDigit(rune(rest[1]))) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// distfileArchTokens maps the architecture spellings found in release names to
-// Go's GOARCH.
-var distfileArchTokens = map[string]string{
-	"amd64": "amd64", "x86_64": "amd64", "x64": "amd64",
-	"arm64": "arm64", "aarch64": "arm64",
-	"i386": "386", "i686": "386", "x86": "386",
-	"armv7": "arm", "armhf": "arm",
-	"riscv64": "riscv64", "ppc64le": "ppc64le", "s390x": "s390x", "loong64": "loong64",
-}
-
-// archOfDistfile reads the architecture a release name was built for, as a
-// whole token between separators.
-func archOfDistfile(name string) (string, bool) {
-	for _, token := range strings.FieldsFunc(name, func(r rune) bool { return r == '-' || r == '_' || r == '.' }) {
-		if arch, ok := distfileArchTokens[strings.ToLower(token)]; ok {
-			return arch, true
-		}
-	}
-	return "", false
-}
-
-var (
-	// revisionSuffix is Gentoo's -rN package revision.
-	revisionSuffix = regexp.MustCompile(`-r[0-9]+$`)
-
-	// versionInDistfileName matches a version-looking token in a distfile name:
-	// a numeric run, optionally dotted and optionally v-prefixed, bounded by a
-	// separator or the name's edge on BOTH sides.
-	//
-	// Both boundaries earn their place, and a commit-hash snapshot shows why.
-	// Without the left one, `deadbeefcafe1234.tar.gz` reads as versioned because
-	// the hash ends in digits followed by a dot. Without the right one,
-	// `pkg-1a2b3c4d.tar.gz` reads as versioned or not depending on whether the
-	// hash happens to start with a digit — an answer no operator could predict.
-	versionInDistfileName = regexp.MustCompile(`(^|[-_])v?[0-9]+(\.[0-9]+)*([._-]|$)`)
-)
-
-// carriesVersion reports whether a distfile's name carries this ebuild's
-// version.
-//
-// The revision is stripped first. `-rN` counts Gentoo-side rebuilds of the SAME
-// upstream tarball, so it never appears in the distfile's name; requiring it
-// would make every revbumped ebuild in the overlay decline to validate. That is
-// a false SKIP, and a gate that skips silently is as useless as one that lies.
-func carriesVersion(name, version string) bool {
-	for _, spelling := range versionSpellings(revisionSuffix.ReplaceAllString(version, "")) {
-		if matchesVersionToken(name, spelling) {
-			return true
-		}
-	}
-	return false
-}
-
-// versionSpellings is version as Gentoo writes it, then as upstreams write a
-// Gentoo suffix in a release name: 27.0.0_pre20261112 is published as
-// mesa-27.0.0-pre20261112.tar.gz, 1.0_rc1 as 1.0.rc1 or 1.0rc1. Last, every
-// dot as an underscore: dev-libs/boost 1.93.0 is published as
-// boost_1_93_0.tar.bz2, and without this spelling its repair's options gate
-// declined its own archive on 2026-12-12.
-func versionSpellings(version string) []string {
-	spellings := []string{version}
-	if strings.Contains(version, "_") {
-		for _, sep := range []string{"-", ".", ""} {
-			spellings = append(spellings, strings.ReplaceAll(version, "_", sep))
-		}
-	}
-	if strings.Contains(version, ".") {
-		spellings = append(spellings, strings.ReplaceAll(version, ".", "_"))
-	}
-	return spellings
-}
-
-// namesMatchingVersion returns the names carrying version as a whole token.
-func namesMatchingVersion(names []string, version string) []string {
-	var matching []string
-	for _, name := range names {
-		if matchesVersionToken(name, version) {
-			matching = append(matching, name)
-		}
-	}
-	return matching
-}
-
-// matchesVersionToken reports whether name carries version as a whole version
-// token rather than inside a longer one: `m-1.0.1.tar.gz`, `m-11.0.tar.gz` and
-// `m-2.1.0.tar.gz` all contain "1.0", and none of them is version 1.0's
-// archive. The occurrence must not be preceded by a digit or a dot, nor
-// followed by a digit or by a dot or underscore that starts another number.
-func matchesVersionToken(name, version string) bool {
-	if version == "" {
-		return false
-	}
-	for from := 0; ; {
-		i := strings.Index(name[from:], version)
-		if i < 0 {
-			return false
-		}
-		start := from + i
-		end := start + len(version)
-		if versionTokenBoundary(name, start, end) {
-			return true
-		}
-		from = start + 1
-	}
-}
-
-func versionTokenBoundary(name string, start, end int) bool {
-	if start > 0 {
-		if c := name[start-1]; isDigit(c) || c == '.' {
-			return false
-		}
-	}
-	if end < len(name) {
-		c := name[end]
-		if isDigit(c) {
-			return false
-		}
-		if (c == '.' || c == '_') && end+1 < len(name) && isDigit(name[end+1]) {
-			return false
-		}
-	}
-	return true
-}
-
-func isDigit(c byte) bool { return c >= '0' && c <= '9' }
-
-// anyNameCarriesAVersion reports whether the candidate names distinguish
-// releases at all — whoever supplied them. When they do not, one present
-// distfile is the only candidate there could be and the shortcut is safe; when
-// they do, taking a name that is not this ebuild's is a guess.
-func anyNameCarriesAVersion(names []string) bool {
-	for _, name := range names {
-		if versionInDistfileName.MatchString(name) {
-			return true
-		}
-	}
-	return false
 }
 
 // attachQA adds the package's pkgcheck findings to a result.

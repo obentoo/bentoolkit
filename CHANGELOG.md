@@ -9,6 +9,92 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Fixed
+
+- **The option gate and the bump review read `.zip` distfiles.** Both handed
+  every archive to `tar`, so dev-util/lua-language-server-3.19.4's
+  `-submodules.zip` was SKIPPED with "This does not look like a tar archive"
+  (2026-12-13). A zip, by extension or by its `PK` header, is now listed and
+  read with the standard library under the same 30 s timeout and 4 MiB cap;
+  a member name that is absolute or climbs out with `..` is never read.
+- **The option gate picks the release archive among several that carry the
+  version.** media-video/wireplumber-0.5.21 (`-docs.tar.xz` beside the
+  release) and app-mobilephone/scrcpy-5.1 (a prebuilt `scrcpy-server-v5.1`
+  beside it) were SKIPPED with "cannot tell which of 2 distfiles". A name
+  with no archive extension now loses to one that has one, and a single
+  plain `<pn>-<version>.<ext>` wins over names with a suffix after the
+  version. Two plain names, or two suffixed ones, are still declined by name.
+- **A python-any-r1 `PYTHON_COMPAT` gap is the ebuild's, not a missing host
+  package.** media-plugins/gst-plugins-qt6-1.28.10 (`PYTHON_COMPAT=(
+  python3_{11..13} )`) was reported as "install dev-lang/python-3.13.18_p1" on
+  a python3_15-only host. When a missing interpreter lies outside the
+  implementations `.autoupdate/targets.toml` requires and the ebuild's
+  `PYTHON_COMPAT` offers none of them, the reason now names the
+  `PYTHON_COMPAT` and the edit ("widen PYTHON_COMPAT in the ebuild to include
+  python3_15"). It waits like a REQUIRED_USE gap the published versions share,
+  and fails the `required-use` gate when a published version offers a required
+  implementation.
+- **`overlay validate` reads a REQUIRED_USE refusal through the target
+  policy.** app-arch/rpm-6.1.1's `python? ( exactly-one-of ( ... ) )` refusal
+  was reported as "could not be determined"; it now names the gap and the
+  edit, as `overlay autoupdate` does, and so does the python-any-r1 case above.
+  The REQUIRED_USE reasons of both commands now end with the ebuild edit
+  (`add python3_15 to PYTHON_COMPAT in the ebuild`).
+- **A kept mirror whose header and tags already acknowledge it stops being
+  told to update them.** dev-qt/qtwebengine:6 says "python3_15 is no longer a
+  reason for it" and tags its ICU 79 patch, yet every `autoupdate --check`
+  asked for a header and tag update. When a comment carries that phrase and
+  every reported divergence sits under a `BENTOO-DIVERGENCE` tag beyond the
+  python target, the mirror is logged at INFO instead, and `overlay compare`'s
+  `mirror-kept` detail asks for no edit.
+- **"Not published" no longer hides a file the GitHub release carries.**
+  app-arch/rpm 6.1.1 was reported as "upstream has not published
+  rpm-6.1.1.tar.bz2 yet, retry later" because its mirror answered 404, while
+  the GitHub release its registry record probes listed that very file. When
+  the record's `url` is a GitHub releases API endpoint, the check now reads
+  the release, and when an asset carries the missing file's name the reason
+  says the file is published, names its URL and asks for SRC_URI to point
+  there. The bump still waits; nothing rewrites SRC_URI and the LLM fixer is
+  not called.
+- **A candidate rebuilt from ::gentoo is derived and logged once per run.**
+  One `--check` logged "candidate rebuilt from ::gentoo's ebuild of the same
+  version" (or "carried forward from our ebuild") two to four times per
+  package, because the proof digest, the staged tree and each sibling build
+  re-ran the rebuild. The result is now kept for the run.
+- **`--apply all` groups the unproven bumps.** Instead of one full "Apply
+  Result" block per bump that only waited for a proof, each repeating the same
+  reason, they are listed in one "Not proven" section, grouped by reason, with
+  the next step (`bentoo overlay autoupdate --check --llm <package>`) said
+  once. Applied, failed, held and waiting bumps keep their block.
+- **The registry reconciliation words held packages as --clean does.** The
+  older ebuilds of held packages (app-office/libreoffice, dev-lang/rust,
+  sys-kernel/bentoo-kernel …) were listed as ebuilds no entry claims, next to
+  "Remove them with --clean", although their records exist and --clean keeps
+  them as Held. They now have a group of their own ("kept on purpose
+  (hold = true), never swept by --clean"); the pt_BR and es headings, which
+  read "ebuilds without an entry are kept", are corrected too.
+- **`overlay compare` no longer prints one registry line's `patched` text on
+  another line's version.** With `dev-cpp/gtkmm@3.24` patched and
+  `dev-cpp/gtkmm@4` silent, the 4.24.0 row said "patched — declared by
+  dev-cpp/gtkmm@3.24"; media-gfx/inkscape 1.5_alpha (`@testing`) showed
+  `@stable`'s text. A declaration now lands only on a version its own line's
+  `:slot`/`series` selects. The package still counts as patched for the
+  verdict and for `overlay prune`, and a difference on the silent line's
+  version is reported (and reviewed) as undeclared.
+- **The mirror-ahead finding is stated once, not on ~200 rows.** "Ahead of
+  ::gentoo but still shaped as a mirror" is grouped by reason in a new block,
+  "Findings Shared by Many Versions", with the count and every version
+  (`shared_findings` in the JSON), so rows and the notes under each table no
+  longer repeat it and the keep groups collapse again. `KEYWORDS="-* ~amd64"`
+  (prebuilt binaries) no longer counts as off the `~amd64` baseline.
+- **The unread-comparisons note says why.** It used to open every run with
+  "409 comparisons were never read: … a review that was attempted and failed"
+  when no review was requested. The count is now split (`unread_by`: not
+  requested, versions differ, refused, failed); the warning is printed only
+  when a review failed or the content check could not read an equal pair, and
+  otherwise one neutral line says the review was not requested and how it runs
+  (`--no-review`, `claude` CLI on PATH).
+
 ## [0.56.2] - 2026-12-13
 
 ### Fixed

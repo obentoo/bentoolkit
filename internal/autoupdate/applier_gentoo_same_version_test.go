@@ -112,3 +112,41 @@ func TestCandidateBody_FromGentooSkipsOurSubstitutions(t *testing.T) {
 		t.Errorf("::gentoo's ebuild was edited with values captured for our copy:\n%s", after)
 	}
 }
+
+// One --check derives a candidate's body for the proof digest, the staged
+// tree and every batch member that stages it as a sibling; the derivation ran
+// and logged each time (2026-12-12: the INFO line 2–4 times per package). It
+// now runs once per run, and every caller still gets its own bytes.
+func TestCandidateBody_SameVersionDerivedOncePerRun(t *testing.T) {
+	w := newRemirrorWorld(t, "1.28.10")
+	ours := gstEbuild("amd64 x86", "0.4.33")
+	w.write(t, w.overlay, gstPkg, "1.28.9", ours)
+	w.write(t, w.gentoo, gstPkg, "1.28.9", gstEbuild("~amd64 ~x86", "0.4.33"))
+	theirs := gstEbuild("~amd64 ~x86", "0.4.41")
+	w.write(t, w.gentoo, gstPkg, "1.28.10", theirs)
+	pending, err := NewPendingList(w.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := w.applier(t, pending, gstPkg, registry.PackageConfig{})
+	sink := &s090Sink{}
+	a.log = sink.logger()
+
+	for i := range 3 {
+		update := &PendingUpdate{Package: gstPkg, CurrentVersion: "1.28.9", NewVersion: "1.28.10"}
+		body, err := a.candidateBody(gstPkg, "1.28.9", "1.28.10", update, []byte(ours))
+		if err != nil || string(body) != theirs || !update.FromGentoo {
+			t.Fatalf("call %d: body %q, FromGentoo %v, err %v", i, body, update.FromGentoo, err)
+		}
+		body[0] = 'X' // a caller editing its copy must not reach the next one
+	}
+	n := 0
+	for _, r := range sink.recs {
+		if strings.Contains(r.text, "candidate rebuilt from ::gentoo's ebuild") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("the rebuild was logged %d times, want 1", n)
+	}
+}

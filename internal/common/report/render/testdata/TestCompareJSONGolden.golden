@@ -292,6 +292,31 @@
         "remote_version": "1.20",
         "reason": "versions differ; content check needs equal ones"
       }
+    ],
+    "unread_by": {
+      "not_requested": 9,
+      "versions_differ": 1,
+      "refused": 0,
+      "failed": 2
+    },
+    "shared_findings": [
+      {
+        "reason": "ahead of ::gentoo but still shaped as a mirror: KEYWORDS is not the plain ~amd64 a version ::gentoo does not carry gets",
+        "members": [
+          {
+            "atom": "media-libs/gst-libav",
+            "version": "1.29.2"
+          },
+          {
+            "atom": "media-plugins/gst-plugins-base",
+            "version": "1.29.2"
+          },
+          {
+            "atom": "media-plugins/gst-plugins-good",
+            "version": "1.29.2"
+          }
+        ]
+      }
     ]
   }
 }

@@ -41,14 +41,14 @@ func TestFindDistfile_TheReleaseArchiveWinsOverItsBundles(t *testing.T) {
 func TestMainArchive_TheHostArchitectureWins(t *testing.T) {
 	names := []string{"dart-3.13.3-amd64.zip", "dart-3.13.3-arm64.zip"}
 	for goarch, want := range map[string]string{"amd64": "dart-3.13.3-amd64.zip", "arm64": "dart-3.13.3-arm64.zip"} {
-		if got, ok := mainArchive(names, goarch); !ok || got != want {
+		if got, ok := mainArchive(names, "3.13.3", goarch); !ok || got != want {
 			t.Errorf("mainArchive(%s) = %q, %v; want %q", goarch, got, ok, want)
 		}
 	}
-	if got, ok := mainArchive(names, "riscv64"); ok {
+	if got, ok := mainArchive(names, "3.13.3", "riscv64"); ok {
 		t.Errorf("no build for riscv64, yet %q was picked", got)
 	}
-	if got, ok := mainArchive([]string{"m-1.0.tar.gz", "m-1.0-docs.tar.gz"}, "amd64"); ok {
+	if got, ok := mainArchive([]string{"m-1.0-docs.tar.gz", "m-1.0-extras.tar.gz"}, "1.0", "amd64"); ok {
 		t.Errorf("two primary archives and no architecture to tell them apart, yet %q was picked", got)
 	}
 }

@@ -1031,7 +1031,9 @@ Manifest must also record the same digests for the archives the candidate
 uses; pruning another version (`--clean`) does not invalidate a proof, a
 re-digested archive of the candidate does. Anything else is
 reported as **Unproven** and left in the pending list; `--apply` runs no gate,
-fetches nothing and regenerates no Manifest for it. `--repair` proves the
+fetches nothing and regenerates no Manifest for it. `--apply all` lists the
+unproven bumps in one "Not proven" section, grouped by reason, with the next
+step (`--check --llm <package>`) said once. `--repair` proves the
 tree it adopts the same way and publishes nothing either. `--revive` proves the revived bump first, the way the check does, and then
 publishes it.
 
@@ -1432,6 +1434,17 @@ answer, or a run with no published md5-cache entry to compare with. At most
 16 URLs are probed per failure. The probe cannot tell a late upload from an
 asset upstream renamed for good: both read as WAIT, and a WAIT that repeats
 over several days for the same URL means the SRC_URI needs a hand edit.
+
+When the package's registry `url` is a GitHub releases API endpoint
+(`https://api.github.com/repos/<owner>/<repo>/releases…`), the check also
+reads that release and looks for an asset named exactly like the missing
+distfile. When it finds one, the reason says the file **is** published and
+where, and that SRC_URI should point there; the bump is still WAIT, nothing
+rewrites SRC_URI, and the fixer is not called:
+
+```text
+app-arch/rpm-6.1.1: upstream HAS published rpm-6.1.1.tar.bz2, at https://github.com/rpm-software-management/rpm/releases/download/rpm-6.1.1-release/rpm-6.1.1.tar.bz2 (an asset of the release https://api.github.com/repos/rpm-software-management/rpm/releases/latest lists), but SRC_URI fetches https://ftp.osuosl.org/pub/rpm/releases/rpm-6.1.x/rpm-6.1.1.tar.bz2, which answers HTTP 404; point the ebuild's SRC_URI at the release asset by hand …
+```
 
 Portage downloads one package's distfiles one after another, so a staged
 manifest first downloads the missing ones itself, in parallel:

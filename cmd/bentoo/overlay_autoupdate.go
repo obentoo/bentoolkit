@@ -1393,11 +1393,11 @@ func displayDivergences(divs []autoupdate.Divergence, writable int) {
 	// the divergences rather than finished lines, measures, and hands each `line`
 	// its key already padded. Per group rather than across all three, because
 	// each group is a table under its own heading.
-	printGroup := func(kind autoupdate.DivergenceKind, heading string, line func(d autoupdate.Divergence, key string) string) int {
+	printGroup := func(match func(d autoupdate.Divergence) bool, heading string, line func(d autoupdate.Divergence, key string) string) int {
 		var members []autoupdate.Divergence
 		var keys []string
 		for _, d := range divs {
-			if d.Kind == kind {
+			if match(d) {
 				members = append(members, d)
 				keys = append(keys, d.Key)
 			}
@@ -1420,13 +1420,13 @@ func displayDivergences(divs []autoupdate.Divergence, writable int) {
 		return len(members)
 	}
 
-	_ = printGroup(autoupdate.StalePin, i18n.T("Pins to write"), func(d autoupdate.Divergence, key string) string {
+	_ = printGroup(divergenceOf(autoupdate.StalePin, false), i18n.T("Pins to write"), func(d autoupdate.Divergence, key string) string {
 		if d.Pin == "" {
 			return fmt.Sprintf(i18n.T("%s (no pin) → %s"), key, d.Disk)
 		}
 		return fmt.Sprintf("%s %s → %s", key, d.Pin, d.Disk)
 	})
-	unclaimed := printGroup(autoupdate.UnclaimedEbuild, i18n.T("Ebuilds no entry keeps — NOT written"), func(d autoupdate.Divergence, key string) string {
+	unclaimed := printGroup(divergenceOf(autoupdate.UnclaimedEbuild, false), i18n.T("Ebuilds no entry claims — NOT written"), func(d autoupdate.Divergence, key string) string {
 		return fmt.Sprintf("%s %s", key, d.Disk)
 	})
 	if unclaimed > 0 {
@@ -1436,7 +1436,14 @@ func displayDivergences(divs []autoupdate.Divergence, writable int) {
 		output.Info.Println("  " + i18n.T("Remove them with: bentoo overlay autoupdate --clean"))
 		fmt.Println()
 	}
-	_ = printGroup(autoupdate.NoEbuild, i18n.T("Entries whose directory holds no ebuild — NOT written"), func(d autoupdate.Divergence, key string) string {
+	// Held directories apart, worded as --clean words them: on 2026-12-12 the
+	// unclaimed list above carried 41 held packages (libreoffice, rust,
+	// bentoo-kernel) whose records exist, and the next --clean called them
+	// Held and swept none of them.
+	_ = printGroup(divergenceOf(autoupdate.UnclaimedEbuild, true), i18n.T("Held: older ebuilds kept on purpose (hold = true), never swept by --clean — NOT written"), func(d autoupdate.Divergence, key string) string {
+		return fmt.Sprintf("%s %s", key, d.Disk)
+	})
+	_ = printGroup(divergenceOf(autoupdate.NoEbuild, false), i18n.T("Entries whose directory holds no ebuild — NOT written"), func(d autoupdate.Divergence, key string) string {
 		if d.Pin == "" {
 			return fmt.Sprintf(i18n.T("%s (no pin)"), key)
 		}
@@ -2141,8 +2148,13 @@ func (ar *autoupdateRun) runApplyAll(ctx context.Context, overlayPath, configDir
 // followed by an aggregate summary line.
 func (ar *autoupdateRun) displayApplyAllResults(results []*autoupdate.ApplyResult, failures int) {
 	for _, result := range results {
+		if isGroupedUnproven(result) {
+			ar.noteUnknownGentooTree(result)
+			continue
+		}
 		ar.displayApplyResult(result)
 	}
+	displayUnprovenGroups(groupUnproven(results))
 
 	applied, obsolete, held, waiting, unproven, uploads := 0, 0, 0, 0, 0, 0
 	for _, r := range results {

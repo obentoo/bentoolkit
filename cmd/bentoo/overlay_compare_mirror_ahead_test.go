@@ -117,7 +117,8 @@ func s103CompareWorld(t *testing.T) *testCLI {
 // s103Row is what the JSON payload says about one package.
 type s103Row struct {
 	lists    map[string]bool // the payload lists the row appears in (its verdict)
-	findings []string        // reason + further_findings
+	findings []string        // reason + further_findings + shared findings naming it
+	terminal []string        // what the terminal must print for its shared findings
 }
 
 // s103Rows decodes the export and collects, per package, the lists it sits in
@@ -161,7 +162,30 @@ func s103Rows(t *testing.T, data []byte) (schema float64, rows map[string]*s103R
 			}
 		}
 	}
-	walk("", doc["payload"])
+	payload, _ := doc["payload"].(map[string]any)
+	shared := payload["shared_findings"]
+	delete(payload, "shared_findings") // members are not rows; read them below
+	walk("", payload)
+	// A shared finding is stated once for many versions; each member's row
+	// gets "version V: <reason>", the sentence the row would have carried.
+	groups, _ := shared.([]any)
+	for _, g := range groups {
+		group, _ := g.(map[string]any)
+		reason, _ := group["reason"].(string)
+		members, _ := group["members"].([]any)
+		for _, m := range members {
+			member, _ := m.(map[string]any)
+			atom, _ := member["atom"].(string)
+			version, _ := member["version"].(string)
+			r := rows[atom]
+			if r == nil {
+				r = &s103Row{lists: map[string]bool{}}
+				rows[atom] = r
+			}
+			r.findings = append(r.findings, "version "+version+": "+reason)
+			r.terminal = append(r.terminal, reason, atom+"-"+version)
+		}
+	}
 	return schema, rows
 }
 
@@ -279,8 +303,12 @@ func TestCompareFlagsCopiesAheadOfGentooStillShapedAsMirrors(t *testing.T) {
 		if !w.header && strings.Contains(hit, "Mirrored from ::gentoo") {
 			t.Errorf("%s: the finding names the header condition, but the ebuild carries no such header (R2.1): %q", w.atom, hit)
 		}
-		if !strings.Contains(terminal, s103Flatten(hit)) {
-			t.Errorf("%s: the finding is in the JSON payload but not in the terminal report (R2.1): %q\nstdout:\n%s", w.atom, hit, stdout)
+		// Compared with every space removed: the renderer may wrap a member at
+		// its hyphen ("dev-\nlibs/kwahead-1.1").
+		for _, part := range rows[w.atom].terminal {
+			if !strings.Contains(strings.ReplaceAll(terminal, " ", ""), strings.ReplaceAll(s103Flatten(part), " ", "")) {
+				t.Errorf("%s: the finding is in the JSON payload but %q is not in the terminal report (R2.1)\nstdout:\n%s", w.atom, part, stdout)
+			}
 		}
 	}
 
