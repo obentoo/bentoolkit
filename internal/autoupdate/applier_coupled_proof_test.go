@@ -24,22 +24,42 @@ const (
 func TestMissingCoupledPartners(t *testing.T) {
 	partners := []string{"dev-util/mesa_clc"}
 	for name, tc := range map[string]struct {
-		partners, missing []string
-		want              []string
+		partners, missing, siblings []string
+		want                        []string
 	}{
-		"the coupled sibling alone":       {partners, []string{siblingEntry}, []string{clcCPV}},
-		"listed twice":                    {partners, []string{siblingEntry, siblingEntry}, []string{clcCPV}},
-		"beside a package to install":     {partners, []string{siblingEntry, "dev-libs/libfoo-1.0"}, nil},
-		"published, only not installed":   {partners, []string{clcCPV}, nil},
-		"a sibling that is not coupled":   {partners, []string{"dev-python/openai-3.66.0 (a candidate of this run)"}, nil},
-		"a partner's name as a prefix":    {partners, []string{"dev-util/mesa_clc-tools-1.0 (a candidate of this run)"}, nil},
-		"no cooldown_with on the record":  {nil, []string{siblingEntry}, nil},
-		"nothing missing":                 {partners, nil, nil},
-		"a blocker among them":            {partners, []string{siblingEntry, "sys-libs/old-1 (blocks the candidate)"}, nil},
-		"held by the cooldown among them": {partners, []string{siblingEntry, "dev-libs/x-1 (held by the cooldown)"}, nil},
+		"the coupled sibling alone":       {partners, []string{siblingEntry}, nil, []string{clcCPV}},
+		"listed twice":                    {partners, []string{siblingEntry, siblingEntry}, nil, []string{clcCPV}},
+		"beside a package to install":     {partners, []string{siblingEntry, "dev-libs/libfoo-1.0"}, nil, nil},
+		"published, only not installed":   {partners, []string{clcCPV}, nil, nil},
+		"a sibling that is not coupled":   {partners, []string{"dev-python/openai-3.66.0 (a candidate of this run)"}, nil, nil},
+		"a partner's name as a prefix":    {partners, []string{"dev-util/mesa_clc-tools-1.0 (a candidate of this run)"}, nil, nil},
+		"no cooldown_with on the record":  {nil, []string{siblingEntry}, nil, nil},
+		"nothing missing":                 {partners, nil, nil, nil},
+		"a blocker among them":            {partners, []string{siblingEntry, "sys-libs/old-1 (blocks the candidate)"}, nil, nil},
+		"held by the cooldown among them": {partners, []string{siblingEntry, "dev-libs/x-1 (held by the cooldown)"}, nil, nil},
+		// gst-plugins-va 1.28.10 on 2026-12-12: the host held ::gentoo's
+		// gst-plugins-bad 1.28.10, which blocks the split va package, while
+		// the overlay's bad 1.28.10 (no such blocker) was the coupled
+		// candidate of the same run. Publishing that candidate is what lifts
+		// the block, so it is a coupled partner not yet published.
+		"an installed partner blocks, its candidate is in the run": {
+			partners, []string{"dev-util/mesa_clc (blocks the candidate)"}, []string{"dev-libs/a-1", clcCPV}, []string{clcCPV},
+		},
+		"a blocking partner beside its own candidate": {
+			partners, []string{siblingEntry, "dev-util/mesa_clc (blocks the candidate)"}, []string{clcCPV}, []string{clcCPV},
+		},
+		"an installed partner blocks, no candidate of it in the run": {
+			partners, []string{"dev-util/mesa_clc (blocks the candidate)"}, []string{"dev-libs/a-1"}, nil,
+		},
+		"a blocker named by a versioned atom": {
+			partners, []string{">=dev-util/mesa_clc-28 (blocks the candidate)"}, []string{clcCPV}, nil,
+		},
+		"a partner's name as a prefix of the blocker's candidate": {
+			partners, []string{"dev-util/mesa_clc (blocks the candidate)"}, []string{"dev-util/mesa_clc-tools-1.0"}, nil,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := missingCoupledPartners(tc.partners, tc.missing)
+			got := missingCoupledPartners(tc.partners, tc.missing, tc.siblings)
 			if tc.want == nil {
 				if got != nil {
 					t.Fatalf("got %v, want the build kept declined", got.cpvs)

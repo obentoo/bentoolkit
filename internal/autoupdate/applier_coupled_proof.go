@@ -33,23 +33,49 @@ type coupledPartnersMissing struct {
 // every one of them is a candidate of this run of a package in partners (the
 // cooldown_with of the package being built), and nil otherwise: a single
 // dependency of any other kind keeps the build declined, as before.
-func missingCoupledPartners(partners, missing []string) *coupledPartnersMissing {
+//
+// An installed package that blocks the candidate counts too when it is a
+// partner with a candidate among siblings (the run's candidates, as
+// category/package-version): publishing that candidate is what replaces the
+// blocking copy. gst-plugins-va 1.28.10 waited on 2026-12-12 for the host to
+// drop ::gentoo's gst-plugins-bad, which blocks the split va package, while the
+// overlay's bad 1.28.10 was its coupled candidate in the same run and itself
+// waited on va: neither could ever be proved.
+func missingCoupledPartners(partners, missing, siblings []string) *coupledPartnersMissing {
 	if len(partners) == 0 || len(missing) == 0 {
 		return nil
 	}
 	cpvs := make([]string, 0, len(missing))
 	for _, entry := range missing {
-		cpv, sibling := validate.SiblingOfRun(entry)
-		if !sibling {
-			return nil
-		}
-		if _, _, ok := splitPartnerCPV(partners, cpv); !ok {
+		cpv, ok := coupledPartnerOf(partners, siblings, entry)
+		if !ok {
 			return nil
 		}
 		cpvs = append(cpvs, cpv)
 	}
 	slices.Sort(cpvs)
 	return &coupledPartnersMissing{cpvs: slices.Compact(cpvs)}
+}
+
+// coupledPartnerOf returns the run's candidate of a coupled partner an
+// unsatisfied entry stands for: the entry itself when it is such a candidate,
+// or the partner's candidate among siblings when the entry is that partner,
+// installed, blocking.
+func coupledPartnerOf(partners, siblings []string, entry string) (string, bool) {
+	if cpv, sibling := validate.SiblingOfRun(entry); sibling {
+		_, _, ok := splitPartnerCPV(partners, cpv)
+		return cpv, ok
+	}
+	blocker, ok := validate.BlockerOfCandidate(entry)
+	if !ok || !slices.Contains(partners, blocker) {
+		return "", false
+	}
+	for _, cpv := range siblings {
+		if atom, _, ok := splitPartnerCPV(partners, cpv); ok && atom == blocker {
+			return cpv, true
+		}
+	}
+	return "", false
 }
 
 // splitPartnerCPV splits cpv into the partner atom it belongs to and its

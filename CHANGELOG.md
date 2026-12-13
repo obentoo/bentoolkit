@@ -17,6 +17,29 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   at 0.63.0 until 0.64.0 clears the 7-day cooldown (2026-12-15); govulncheck
   finds its two advisories unreachable from this code.
 
+### Fixed
+
+- **An archive named with underscores belongs to its version.** dev-libs/boost
+  1.93.0 ships `boost_1_93_0.tar.bz2`; the options gate of its repair declined
+  that file as "not belonging to version 1.93.0", because no spelling of a
+  version replaced its dots with underscores. That spelling is now tried, with
+  the same whole-token boundaries (`1_93_01` and `11_93_0` stay other releases).
+- **A coupled pair blocked by the installed copy of its partner can be
+  proved.** gst-plugins-va 1.28.10 waited for the host to remove
+  `::gentoo`'s gst-plugins-bad, which blocks the split va package, while the
+  overlay's bad 1.28.10 was its `cooldown_with` partner in the same run and
+  itself waited on va, so neither could ever publish. An installed package
+  that blocks the candidate now counts as a coupled partner not yet published
+  when it is a `cooldown_with` partner with a candidate in the run: the phases
+  up to patches run, and the bump is published only together with it.
+- **A check no longer loses a host's packages to a passing outage.** Once a
+  host's circuit breaker opened, every later package of that host failed fast
+  for the rest of the pass (dev-cpp/eigen, both inkscape lines and
+  sane-backends on gitlab.com on 2026-12-12, which answered again seconds
+  later). `--check` now waits for the breakers to go half-open and re-checks
+  those packages once, one at a time; a package that still fails keeps the
+  re-check's error.
+
 ## [0.56.0] - 2026-12-12
 
 ### Added

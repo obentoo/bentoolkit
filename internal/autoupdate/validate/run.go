@@ -1767,13 +1767,19 @@ func carriesVersion(name, version string) bool {
 
 // versionSpellings is version as Gentoo writes it, then as upstreams write a
 // Gentoo suffix in a release name: 27.0.0_pre20261112 is published as
-// mesa-27.0.0-pre20261112.tar.gz, 1.0_rc1 as 1.0.rc1 or 1.0rc1.
+// mesa-27.0.0-pre20261112.tar.gz, 1.0_rc1 as 1.0.rc1 or 1.0rc1. Last, every
+// dot as an underscore: dev-libs/boost 1.93.0 is published as
+// boost_1_93_0.tar.bz2, and without this spelling its repair's options gate
+// declined its own archive on 2026-12-12.
 func versionSpellings(version string) []string {
 	spellings := []string{version}
 	if strings.Contains(version, "_") {
 		for _, sep := range []string{"-", ".", ""} {
 			spellings = append(spellings, strings.ReplaceAll(version, "_", sep))
 		}
+	}
+	if strings.Contains(version, ".") {
+		spellings = append(spellings, strings.ReplaceAll(version, ".", "_"))
 	}
 	return spellings
 }

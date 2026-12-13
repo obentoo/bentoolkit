@@ -1179,7 +1179,8 @@ func skippedBuildReasons(gates []validate.GateResult) []string {
 // lacks is a coupled candidate of this same run (missingCoupledPartners): the
 // caller then runs the phases that do not need it installed.
 func (a *Applier) hostDependencyGates(ctx context.Context, cand candidatePaths, pkg, version string, depth validate.Depth, deps validate.BuildDeps) ([]validate.GateResult, bool, *coupledPartnersMissing) {
-	satisfied, missing, err := validate.DependenciesSatisfiedIn(ctx, cand.repoRoot, pkg, version, a.resolveScope(), deps)
+	scope := a.resolveScope()
+	satisfied, missing, err := validate.DependenciesSatisfiedIn(ctx, cand.repoRoot, pkg, version, scope, deps)
 	switch {
 	case err != nil:
 		if gates, ok := a.requiredUseResolveFailure(cand, pkg, version, depth, err); ok {
@@ -1201,7 +1202,7 @@ func (a *Applier) hostDependencyGates(ctx context.Context, cand candidatePaths, 
 			"whether this host holds the build dependencies of %s-%s could not be determined, so no build phase was run: %v",
 			pkg, version, err)), true, nil
 	case !satisfied:
-		if partners := missingCoupledPartners(a.coupledPartners(pkg), missing); partners != nil {
+		if partners := missingCoupledPartners(a.coupledPartners(pkg), missing, scope.Siblings.CPVs); partners != nil {
 			a.logger().Info("build gates: only coupled candidates of this run are missing; running the phases up to patches without them",
 				"package", pkg, "version", version, "missing_partners", partners.cpvs, "relation", "cooldown_with")
 			return nil, false, partners
