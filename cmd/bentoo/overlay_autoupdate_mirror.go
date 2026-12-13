@@ -92,6 +92,14 @@ func (ar *autoupdateRun) reportMirrors(overlayPath string, checked []autoupdate.
 		}
 	}
 	for _, f := range sweep.Kept {
+		// An acknowledged mirror already carries the header and tags the
+		// notice asks for (mirror.Acknowledges), so it is logged, not printed:
+		// dev-qt/qtwebengine:6 was told to update them on every run.
+		if keep(f) && f.Acknowledged {
+			ar.log().Info("mirror: ::gentoo lists python3_15, mirror kept for its divergence, header and tags already acknowledge it",
+				"package", f.Package, "slot", f.Slot, "ours", f.Ours, "gentoo", f.Gentoo, "kept_for", f.Kept)
+			continue
+		}
 		if keep(f) {
 			kept = append(kept, f)
 			ar.log().Info("mirror: ::gentoo lists python3_15, mirror kept for its divergence", "package", f.Package, "slot", f.Slot,

@@ -1186,7 +1186,7 @@ func TestUnbuildableHereReason_SeparatesTheHostFromTheEbuild(t *testing.T) {
 	target := ebuildTarget{atom: "media-plugins/gst-plugins-qt6", version: "1.29.2"}
 
 	t.Run("satisfied lets the gates run", func(t *testing.T) {
-		reason := unbuildableHereReason(context.Background(), t.TempDir(), target,
+		reason := unbuildableHereReason(context.Background(), t.TempDir(), target, nil,
 			newDepsSeam(&depsSeam{}, emergeOnlyTheBump, false))
 		if reason != "" {
 			t.Errorf("a host that holds every dependency stopped the build gates: %q", reason)
@@ -1194,7 +1194,7 @@ func TestUnbuildableHereReason_SeparatesTheHostFromTheEbuild(t *testing.T) {
 	})
 
 	t.Run("unsatisfied names the atoms to install", func(t *testing.T) {
-		reason := unbuildableHereReason(context.Background(), t.TempDir(), target,
+		reason := unbuildableHereReason(context.Background(), t.TempDir(), target, nil,
 			newDepsSeam(&depsSeam{}, emergeWithMissingDeps, false))
 		if reason == "" {
 			t.Fatal("a host missing two dependencies let the build gates run; the phase would die and the " +
@@ -1208,7 +1208,7 @@ func TestUnbuildableHereReason_SeparatesTheHostFromTheEbuild(t *testing.T) {
 	})
 
 	t.Run("undetermined names no atom", func(t *testing.T) {
-		reason := unbuildableHereReason(context.Background(), t.TempDir(), target,
+		reason := unbuildableHereReason(context.Background(), t.TempDir(), target, nil,
 			newDepsSeam(&depsSeam{}, "", true))
 		if reason == "" {
 			t.Fatal("a probe that could not answer let the build gates run")

@@ -344,7 +344,13 @@ beyond `PYTHON_COMPAT`, `KEYWORDS` and comments, no `files/` entry that is not
 finding is `mirror-kept` ("python3_15 now in ::gentoo; the mirror is kept
 for: ..."): update the header and tags, never remove it. That needs the
 difference to be ours beyond doubt — ::gentoo still carries our version, or a
-`BENTOO-DIVERGENCE` tag declares it. When ::gentoo dropped the version we
+`BENTOO-DIVERGENCE` tag declares it. A kept mirror that already did both
+asks for nothing: when a comment line carries "python3_15 is no longer a
+reason" and every reported divergence (the differing line, each `files/`
+entry) sits in the span of a `BENTOO-DIVERGENCE` tag that declares more than
+the python target — from the tag to the next blank line or tag — the detail
+says the header and tags already say so, and `autoupdate --check` only logs
+it at INFO. When ::gentoo dropped the version we
 copied and lists `python3_15` in a higher one, a line of ours missing from
 its ebuilds may be ::gentoo's own later edit: the finding is
 `mirror-unattributed`, a retire candidate (or "cannot tell" for an ebuild
@@ -644,7 +650,20 @@ The exception is a refusal caused only by gaps the published versions share:
 the bump is no worse than what is published, so it is not failed but waits
 (`WAIT`, no build ran on this host), with the gap named in the reason. Upstream
 must widen its `*_COMPAT` before a host enabling the required targets can build
-it.
+it; the reason names the ebuild edit (`add python3_15 to PYTHON_COMPAT in the
+ebuild`). The conditional form python-single-r1 prints behind a USE flag
+(`python? ( exactly-one-of ( ... ) )`) reads the same way.
+
+python-any-r1 generates no USE flag, so its gap never reaches REQUIRED_USE:
+emerge picks the newest interpreter `PYTHON_COMPAT` allows and lists it as a
+missing build dependency. When a missing `dev-lang/python` is outside the
+required implementations and the candidate's `PYTHON_COMPAT` offers none of
+them, the reason says so and names the edit (`widen PYTHON_COMPAT in the ebuild
+to include python3_15`) instead of "install dev-lang/python-3.13…". The outcome
+follows the same two readings: `WAIT` when the published versions share the
+gap, a failed `required-use` gate when one of them offers a required
+implementation. `overlay validate` words both cases the same way and keeps
+them declined as the host's.
 
 
 Use an LLM to analyze a package's upstream source and generate an autoupdate schema:
