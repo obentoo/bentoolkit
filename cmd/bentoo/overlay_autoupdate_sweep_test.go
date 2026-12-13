@@ -494,6 +494,21 @@ func TestDivergenceReportPointsAtTheSweep(t *testing.T) {
 		}
 	})
 
+	// A held directory is never swept, so its ebuilds get a group of their
+	// own that says so, and the --clean pointer is not offered for them.
+	t.Run("held ebuilds are listed apart, without the pointer", func(t *testing.T) {
+		divs := []autoupdate.Divergence{
+			{Key: "dev-lang/rust", Kind: autoupdate.UnclaimedEbuild, Disk: "1.99.0", Held: true},
+		}
+		out := captureStdout(t, func() { displayDivergences(divs, 0) })
+		if !strings.Contains(out, "hold = true") || !strings.Contains(out, "dev-lang/rust 1.99.0") {
+			t.Errorf("the held group is missing or unworded:\n%s", out)
+		}
+		if strings.Contains(out, "no entry claims") || strings.Contains(out, pointer) {
+			t.Errorf("a held ebuild is reported as entry-less or as --clean's to remove:\n%s", out)
+		}
+	})
+
 	t.Run("absent when no ebuild is unclaimed", func(t *testing.T) {
 		divs := []autoupdate.Divergence{
 			{Key: "cat/pkg", Kind: autoupdate.StalePin, Pin: "1.0.0", Disk: "2.0.0"},

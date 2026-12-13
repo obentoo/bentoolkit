@@ -174,3 +174,25 @@ func TestReconcileLeavesHoldAndEnabledAlone(t *testing.T) {
 		t.Error("the disabled entry was re-enabled by the reconciliation (S026-R2.1)")
 	}
 }
+
+// 2026-12-12: the reconciliation listed held packages' older ebuilds as
+// "no entry keeps them", and the next --clean called the same directories
+// Held. An unclaimed ebuild under a held entry now says it is held, which is
+// the predicate the sweep skips on (atomHasHeldEntry).
+func TestReconcileMarksUnclaimedEbuildsOfHeldDirectories(t *testing.T) {
+	overlay := writeReconcileOverlay(t, map[string][]sweepEbuild{
+		"dev-lang/rust":   {{version: "1.99.0"}, {version: "1.100.1"}},
+		"net-misc/rclone": {{version: "1.70.0"}, {version: "1.71.1"}},
+	})
+	cfgs := map[string]registry.PackageConfig{
+		"dev-lang/rust":   heldEntry("1.100.1", ""),
+		"net-misc/rclone": {Version: "1.71.1"},
+	}
+	want := []Divergence{
+		{Key: "dev-lang/rust", Kind: UnclaimedEbuild, Disk: "1.99.0", Held: true},
+		{Key: "net-misc/rclone", Kind: UnclaimedEbuild, Disk: "1.70.0"},
+	}
+	if got := Reconcile(nil, overlay, cfgs); !reflect.DeepEqual(got, want) {
+		t.Errorf("Reconcile() =\n  %+v\nwant\n  %+v", got, want)
+	}
+}

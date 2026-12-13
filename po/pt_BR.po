@@ -957,12 +957,16 @@ msgid "%s (no pin) → %s"
 msgstr "%s (sem pin) → %s"
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "Ebuilds no entry keeps — NOT written"
-msgstr "Ebuilds sem entrada são mantidos — NÃO gravados"
+msgid "Ebuilds no entry claims — NOT written"
+msgstr "Ebuilds que nenhuma entrada reivindica — NÃO gravados"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Remove them with: bentoo overlay autoupdate --clean"
 msgstr "Remova-os com: bentoo overlay autoupdate --clean"
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Held: older ebuilds kept on purpose (hold = true), never swept by --clean — NOT written"
+msgstr "Retidos: ebuilds antigos mantidos de propósito (hold = true), nunca limpos pelo --clean — NÃO gravados"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Entries whose directory holds no ebuild — NOT written"
@@ -1096,7 +1100,7 @@ msgstr "Aplicar resultado"
 msgid "Status:  Obsolete (pruned from pending)"
 msgstr "Status:  Obsoleto (removido de pendentes)"
 
-#: cmd/bentoo/overlay_autoupdate.go
+#: cmd/bentoo/overlay_autoupdate.go cmd/bentoo/overlay_autoupdate_unproven.go
 msgid "Reason:  %s"
 msgstr "Motivo:  %s"
 
@@ -2006,6 +2010,16 @@ msgid "%d director(ies) failed — nothing else was affected."
 msgid_plural "%d director(ies) failed — nothing else was affected."
 msgstr[0] "%d diretório falhou — nada mais foi afetado."
 msgstr[1] "%d diretórios falharam — nada mais foi afetado."
+
+#: cmd/bentoo/overlay_autoupdate_unproven.go
+msgid "Not proven: %d bump(s), not published and kept in pending"
+msgid_plural "Not proven: %d bump(s), not published and kept in pending"
+msgstr[0] "Não comprovado: %d atualização, não publicada e mantida em pendente"
+msgstr[1] "Não comprovado: %d atualizações, não publicadas e mantidas em pendente"
+
+#: cmd/bentoo/overlay_autoupdate_unproven.go
+msgid "Next:    bentoo overlay autoupdate --check --llm <package>, then --apply again"
+msgstr "Próximo: bentoo overlay autoupdate --check --llm <package>, depois --apply de novo"
 
 #: cmd/bentoo/overlay_commit.go
 msgid "Commit staged changes with auto-generated message"

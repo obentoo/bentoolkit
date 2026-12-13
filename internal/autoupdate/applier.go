@@ -240,9 +240,11 @@ type ApplyResult struct {
 	// from `--check --llm` stood behind it. Like Held it is NOT a failure
 	// (Success false, Error nil) and the pending entry is kept: the check proves
 	// it, then an apply publishes it. UnprovenReason says why the proof did not
-	// hold.
+	// hold; UnprovenCause is that reason without the per-package next step,
+	// so a batch can group the bumps that share it.
 	Unproven       bool
 	UnprovenReason string
+	UnprovenCause  string
 	// PublishedWith lists the coupled candidates of the same run the build
 	// gates ran without (category/package-version). The proof is recorded as
 	// holding only for a publication that carries them too.
@@ -555,6 +557,9 @@ type Applier struct {
 	// applier is copied (withoutAgents, a graduation) and every copy drives the
 	// same environment.
 	envMu *sync.Mutex
+	// sameVersion memoises sameVersionGentooBody per run; a pointer for the
+	// same reason envMu is one.
+	sameVersion *sameVersionMemo
 	// validateUnproven lets an apply with no proof run the validation pipeline
 	// instead of refusing. Only this package's tests set it (through
 	// testsValidateUnproven), to drive the pipeline --repair still runs.
@@ -1063,6 +1068,7 @@ func NewApplier(overlayPath, configDir string, opts ...ApplierOption) (*Applier,
 	applier := &Applier{
 		buildBackend:     validate.HostBackend{},
 		envMu:            &sync.Mutex{},
+		sameVersion:      &sameVersionMemo{},
 		validateUnproven: testsValidateUnproven,
 		spillSweep:       &sync.Once{},
 		siblings:         &siblingsState{},
@@ -1577,6 +1583,7 @@ var testsValidateUnproven bool
 // never repeats a "the gates run in this run" no gate honours.
 func (r *applyRun) refuseUnproven() *ApplyResult {
 	r.result.Unproven = true
+	r.result.UnprovenCause = r.reuseWhy
 	if r.a.graduating {
 		// A graduation target the check that queued it did not prove (a
 		// check without --llm, a failed gate, an older check's proof). Its

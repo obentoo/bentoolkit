@@ -447,6 +447,10 @@ type Divergence struct {
 	// resolves to (StalePin), or the stray ebuild itself (UnclaimedEbuild).
 	// Empty for NoEbuild, where the point is that there is none.
 	Disk string
+	// Held marks an UnclaimedEbuild whose directory a held entry covers
+	// (atomHasHeldEntry): --clean never sweeps it, so a report must not list
+	// it among the files --clean would remove.
+	Held bool
 }
 
 // Reconcile compares every enabled entry's pin against the ebuild it resolves
@@ -548,7 +552,13 @@ func reconcile(log *slog.Logger, overlayPath string, cfgs map[string]registry.Pa
 			continue
 		}
 		scanned[atom] = true
-		divs = append(divs, unclaimedIn(log, overlayPath, cfgs, atom, held[atom])...)
+		found := unclaimedIn(log, overlayPath, cfgs, atom, held[atom])
+		if atomHasHeldEntry(cfgs, atom) {
+			for i := range found {
+				found[i].Held = true
+			}
+		}
+		divs = append(divs, found...)
 	}
 
 	// Sorted by key, then by class, so the order is total and no map iteration

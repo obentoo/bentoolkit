@@ -957,12 +957,16 @@ msgid "%s (no pin) → %s"
 msgstr "%s (sin anclaje) → %s"
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "Ebuilds no entry keeps — NOT written"
-msgstr "Ebuilds sin entrada se mantienen — NO se escriben"
+msgid "Ebuilds no entry claims — NOT written"
+msgstr "Ebuilds que ninguna entrada reclama — NO se escriben"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Remove them with: bentoo overlay autoupdate --clean"
 msgstr "Elimínalas con: bentoo overlay autoupdate --clean"
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Held: older ebuilds kept on purpose (hold = true), never swept by --clean — NOT written"
+msgstr "Retenidos: ebuilds antiguos conservados a propósito (hold = true), --clean nunca los elimina — NO se escriben"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Entries whose directory holds no ebuild — NOT written"
@@ -1096,7 +1100,7 @@ msgstr "Aplicar resultado"
 msgid "Status:  Obsolete (pruned from pending)"
 msgstr "Estado:  Obsoleto (eliminado de «Pendientes»)"
 
-#: cmd/bentoo/overlay_autoupdate.go
+#: cmd/bentoo/overlay_autoupdate.go cmd/bentoo/overlay_autoupdate_unproven.go
 msgid "Reason:  %s"
 msgstr "Motivo:  %s"
 
@@ -2006,6 +2010,16 @@ msgid "%d director(ies) failed — nothing else was affected."
 msgid_plural "%d director(ies) failed — nothing else was affected."
 msgstr[0] "%d directorio ha fallado — no se ha visto afectado nada más."
 msgstr[1] "%d directorios fallaron — no se vio afectado nada más."
+
+#: cmd/bentoo/overlay_autoupdate_unproven.go
+msgid "Not proven: %d bump(s), not published and kept in pending"
+msgid_plural "Not proven: %d bump(s), not published and kept in pending"
+msgstr[0] "Sin probar: %d actualización, no publicada y mantenida en pendientes"
+msgstr[1] "Sin probar: %d actualizaciones, no publicadas y mantenidas en pendientes"
+
+#: cmd/bentoo/overlay_autoupdate_unproven.go
+msgid "Next:    bentoo overlay autoupdate --check --llm <package>, then --apply again"
+msgstr "Siguiente: bentoo overlay autoupdate --check --llm <package>, luego --apply de nuevo"
 
 #: cmd/bentoo/overlay_commit.go
 msgid "Commit staged changes with auto-generated message"
