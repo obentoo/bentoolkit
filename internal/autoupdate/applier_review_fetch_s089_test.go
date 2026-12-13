@@ -544,14 +544,16 @@ func TestS089FetchFailureSkipsTheReviewNamingVersionAndError(t *testing.T) {
 // skips the review — the applier never guesses.
 func TestS089FetchWithNoUsableArchiveSkipsTheReview(t *testing.T) {
 	oldName := "m-" + s089fOldVersion + ".tar.gz"
-	docsName := "m-" + s089fOldVersion + "-docs.tar.gz"
+	// A second plain <pn>-<version> name: a -docs suffix loses to oldName, so it
+	// would not be ambiguous.
+	siblingName := "m-data-" + s089fOldVersion + ".tar.gz"
 	cases := []struct {
 		name  string
 		opts  s089fOptions
 		files []string // what the fake fetch writes into DISTDIR
 	}{
 		{name: "fetch writes nothing", opts: s089fOptions{}, files: nil},
-		{name: "ambiguous pair for the previous version", opts: s089fOptions{extraOldDist: docsName}, files: []string{oldName, docsName}},
+		{name: "ambiguous pair for the previous version", opts: s089fOptions{extraOldDist: siblingName}, files: []string{oldName, siblingName}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

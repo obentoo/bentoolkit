@@ -14,7 +14,7 @@ import (
 // systemCMake is Declared.System for a CMake project.
 const systemCMake = "cmake"
 
-// cmakeChunk is how many CMake files one tar call extracts: one pass over the
+// cmakeChunk is how many CMake files one extraction reads: one pass over the
 // archive per chunk, not per file, and well under maxArchiveBytes for the
 // small text files CMake sources are.
 const cmakeChunk = 100
@@ -64,8 +64,7 @@ func cmakeFromArchive(ctx context.Context, archive string, members []string) (De
 	source := path.Base(archive) + " CMake sources"
 	for start := 0; start < len(files); start += cmakeChunk {
 		chunk := files[start:min(start+cmakeChunk, len(files))]
-		args := append([]string{"-xOf", archive, "--"}, chunk...)
-		out, err := runTar(ctx, archive, fmt.Sprintf("extracting %d CMake file(s)", len(chunk)), args...)
+		out, err := extractArchiveMembers(ctx, archive, fmt.Sprintf("extracting %d CMake file(s)", len(chunk)), chunk)
 		if err != nil {
 			return Declared{}, fmt.Errorf("reading the CMake sources of %s: %w", archive, err)
 		}
