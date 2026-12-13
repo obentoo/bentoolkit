@@ -9,6 +9,14 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Security
+
+- **Toolchain go1.27.5.** go1.27.4's net/http, net/http/internal/http2 and
+  encoding/json carry GO-2026-7038, -7049, -7051 and -7052, which govulncheck
+  reports as reachable, so `make audit` failed on main. golang.org/x/net stays
+  at 0.63.0 until 0.64.0 clears the 7-day cooldown (2026-12-15); govulncheck
+  finds its two advisories unreachable from this code.
+
 ## [0.56.0] - 2026-12-12
 
 ### Added
