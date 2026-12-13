@@ -17,6 +17,13 @@ func SiblingOfRun(entry string) (cpv string, ok bool) {
 	return strings.CutSuffix(entry, siblingNote)
 }
 
+// BlockerOfCandidate returns the package an unsatisfied entry names as
+// standing in the candidate's way (see blockersFrom), and false for an entry
+// of any other kind.
+func BlockerOfCandidate(entry string) (pkg string, ok bool) {
+	return strings.CutSuffix(entry, blockerNote)
+}
+
 // cooldownNote marks an unsatisfied entry that is an overlay version the
 // cooldown masks ON THIS HOST: the resolve was refused over it.
 const cooldownNote = " (held by the cooldown)"

@@ -295,6 +295,10 @@ type Checker struct {
 	// with a value derived from httpReqTimeout that is large enough for every retry
 	// attempt to fit (see deriveOpTimeout).
 	opTimeout time.Duration
+	// breakerCoolOff is how long CheckAll waits before re-checking the packages
+	// a circuit breaker refused (retryBreakerTripped). Zero means the breaker's
+	// own open interval plus a margin; tests set a short one.
+	breakerCoolOff time.Duration
 	// opTimeoutExplicit records that WithOpTimeout set opTimeout directly, so
 	// NewChecker must not overwrite it with the derived budget.
 	opTimeoutExplicit bool
@@ -2661,6 +2665,10 @@ func (c *Checker) CheckAll(ctx context.Context, force bool) BatchResult[CheckRes
 	// Join every worker before touching the shared state so the BatchResult is
 	// fully populated and safe to return.
 	wg.Wait()
+
+	c.retryBreakerTripped(ctx, run, func(ctx context.Context, name string) (*CheckResult, error) {
+		return c.CheckPackage(ctx, name, force)
+	})
 
 	// Auto-disable packages whose ebuild vanished from the overlay. A single
 	// batched write keeps the hand-maintained packages.toml's comments intact;
