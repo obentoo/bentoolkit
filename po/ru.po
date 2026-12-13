@@ -966,12 +966,16 @@ msgid "%s (no pin) → %s"
 msgstr "%s (без привязки) → %s"
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "Ebuilds no entry keeps — NOT written"
-msgstr "Ebuilds no entry keeps — НЕ записано"
+msgid "Ebuilds no entry claims — NOT written"
+msgstr "Ebuild, которые не закреплены ни одной записью — НЕ записано"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Remove them with: bentoo overlay autoupdate --clean"
 msgstr "Удалите их с помощью: bentoo overlay autoupdate --clean"
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Held: older ebuilds kept on purpose (hold = true), never swept by --clean — NOT written"
+msgstr "Удержано: старые ebuild сохранены намеренно (hold = true), --clean их никогда не удаляет — НЕ записано"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Entries whose directory holds no ebuild — NOT written"
@@ -1112,7 +1116,7 @@ msgstr "Применить результат"
 msgid "Status:  Obsolete (pruned from pending)"
 msgstr "Статус:  Устаревший (удалён из списка ожидающих)"
 
-#: cmd/bentoo/overlay_autoupdate.go
+#: cmd/bentoo/overlay_autoupdate.go cmd/bentoo/overlay_autoupdate_unproven.go
 msgid "Reason:  %s"
 msgstr "Причина:  %s"
 
@@ -2067,6 +2071,17 @@ msgid_plural "%d director(ies) failed — nothing else was affected."
 msgstr[0] "%d каталог не прошел проверку — больше ничего не было затронуто."
 msgstr[1] "%d каталога завершили работу с ошибкой — больше ничего не было затронуто."
 msgstr[2] "%d каталогов завершились с ошибкой — больше ни на что это не повлияло."
+
+#: cmd/bentoo/overlay_autoupdate_unproven.go
+msgid "Not proven: %d bump(s), not published and kept in pending"
+msgid_plural "Not proven: %d bump(s), not published and kept in pending"
+msgstr[0] "Не проверено: %d обновление, не опубликовано и оставлено в ожидающих"
+msgstr[1] "Не проверено: %d обновления, не опубликованы и оставлены в ожидающих"
+msgstr[2] "Не проверено: %d обновлений, не опубликованы и оставлены в ожидающих"
+
+#: cmd/bentoo/overlay_autoupdate_unproven.go
+msgid "Next:    bentoo overlay autoupdate --check --llm <package>, then --apply again"
+msgstr "Далее: bentoo overlay autoupdate --check --llm <package>, затем снова --apply"
 
 #: cmd/bentoo/overlay_commit.go
 msgid "Commit staged changes with auto-generated message"

@@ -36,7 +36,13 @@ func TestApply_PublishesNothingWithoutAProof(t *testing.T) {
 			if spawned != 0 {
 				t.Errorf("%d child process(es) ran for a bump with no proof", spawned)
 			}
-			if !strings.Contains(stdout, "Unproven") || !strings.Contains(stdout, "--check --llm dev-test/cdf-foo") {
+			// `--apply all` lists the package under one shared next step
+			// (displayUnprovenGroups) instead of a command per package.
+			next := map[string]string{"all": "--check --llm <package>"}[target]
+			if next == "" {
+				next = "--check --llm dev-test/cdf-foo"
+			}
+			if !strings.Contains(stdout, "Unproven") || !strings.Contains(stdout, next) || !strings.Contains(stdout, "dev-test/cdf-foo") {
 				t.Errorf("the output does not say the bump is unproven and how to prove it:\n%s\n%s", stdout, stderr)
 			}
 			if wantCode := map[string]int{"all": 0}[target]; target != "all" {

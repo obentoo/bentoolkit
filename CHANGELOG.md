@@ -47,6 +47,32 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   every reported divergence sits under a `BENTOO-DIVERGENCE` tag beyond the
   python target, the mirror is logged at INFO instead, and `overlay compare`'s
   `mirror-kept` detail asks for no edit.
+- **"Not published" no longer hides a file the GitHub release carries.**
+  app-arch/rpm 6.1.1 was reported as "upstream has not published
+  rpm-6.1.1.tar.bz2 yet, retry later" because its mirror answered 404, while
+  the GitHub release its registry record probes listed that very file. When
+  the record's `url` is a GitHub releases API endpoint, the check now reads
+  the release, and when an asset carries the missing file's name the reason
+  says the file is published, names its URL and asks for SRC_URI to point
+  there. The bump still waits; nothing rewrites SRC_URI and the LLM fixer is
+  not called.
+- **A candidate rebuilt from ::gentoo is derived and logged once per run.**
+  One `--check` logged "candidate rebuilt from ::gentoo's ebuild of the same
+  version" (or "carried forward from our ebuild") two to four times per
+  package, because the proof digest, the staged tree and each sibling build
+  re-ran the rebuild. The result is now kept for the run.
+- **`--apply all` groups the unproven bumps.** Instead of one full "Apply
+  Result" block per bump that only waited for a proof, each repeating the same
+  reason, they are listed in one "Not proven" section, grouped by reason, with
+  the next step (`bentoo overlay autoupdate --check --llm <package>`) said
+  once. Applied, failed, held and waiting bumps keep their block.
+- **The registry reconciliation words held packages as --clean does.** The
+  older ebuilds of held packages (app-office/libreoffice, dev-lang/rust,
+  sys-kernel/bentoo-kernel …) were listed as ebuilds no entry claims, next to
+  "Remove them with --clean", although their records exist and --clean keeps
+  them as Held. They now have a group of their own ("kept on purpose
+  (hold = true), never swept by --clean"); the pt_BR and es headings, which
+  read "ebuilds without an entry are kept", are corrected too.
 
 ## [0.56.2] - 2026-12-13
 
