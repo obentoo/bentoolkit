@@ -1136,6 +1136,11 @@ through `PORTAGE_REPOSITORIES` next to this host's repositories. Nothing is
 written to `/etc/portage`. Whatever the resolve lists beyond the candidate is a
 dependency this host lacks, and the build gates are declined (WAIT) naming it.
 
+- **A missing account alone does not stop the build phases.** When everything
+  the resolve lists is an `acct-group/*` or `acct-user/*` package, the gates
+  below `install` (patches, configure, compile) still run: an account is only
+  needed once files are installed with its owner. The `install` depth is still
+  declined naming the account, and the log says the build phases ran anyway.
 - **Candidates of the same run see each other.** Before the first candidate is
   validated, `--check --llm` and `--apply` stage every candidate of the run into
   one more repository, `bentoolkit-staging-siblings-<id>-run`, at `priority =

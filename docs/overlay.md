@@ -578,8 +578,11 @@ bentoo overlay autoupdate --lint --fix
 field, every comment left floating outside a record, every record whose fields
 are semantically invalid, and every deviation from the closed field set — an
 unknown or retired key, a redundant `enabled = true`, fields out of the
-canonical order, or an entry tracking commits with no `base_from` (whose base
-version can freeze unnoticed). It exits non-zero, so it doubles as a pre-commit
+canonical order, an entry tracking commits with no `base_from` (whose base
+version can freeze unnoticed), or an enabled entry that probes
+`gitweb.gentoo.org` with no `fallback_url` (it answered 502 for days in
+December 2026, and a gitweb outage then turns the check into an error; the
+`gentoo/<repo>` GitHub mirror carries the same tags). It exits non-zero, so it doubles as a pre-commit
 gate on the registry.
 
 It also reads the mirror guard block of `profiles/package.mask` (`# BEGIN
