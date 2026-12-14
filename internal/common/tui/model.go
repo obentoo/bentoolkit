@@ -386,14 +386,14 @@ func (m *model) View() string {
 	if m.released {
 		// Nothing else prints the routed log lines to the scrollback, so the
 		// released frame keeps every one of them among the rows never dropped.
-		f.trailer = splitRows(append(append([]string(nil), m.logs...), m.closingRows()...)...)
+		f.trailer = append(m.logRows(), splitRows(m.closingRows()...)...)
 		return m.fitRows(append(f.fold(m.height-1), ""))
 	}
 	for _, h := range m.history {
 		f.history = append(f.history, splitRows(historyRow(h, m.width)))
 	}
 	for _, l := range m.logs {
-		f.logs = append(f.logs, splitRows(l))
+		f.logs = append(f.logs, splitRows(wrapWidth(l, m.width)))
 	}
 	f.trailer = splitRows(m.closingRows()...)
 	return m.fitRows(f.fold(m.height - 1))
@@ -628,6 +628,29 @@ func fitWidth(line string, width int) string {
 		return line
 	}
 	return ansi.Truncate(line, limit, ellipsis)
+}
+
+// logRows returns the physical rows of every routed log line, each wrapped to
+// the terminal width.
+func (m *model) logRows() []string {
+	var rows []string
+	for _, l := range m.logs {
+		rows = append(rows, splitRows(wrapWidth(l, m.width))...)
+	}
+	return rows
+}
+
+// wrapWidth breaks line into rows of at most width-1 display cells, at spaces
+// where it can and inside a word, such as a URL, where it must. A routed log
+// line is wrapped instead of cut by fitWidth: it often ends in a URL or a path
+// the reader has to open or copy, and the released frame is the only place the
+// scrollback ever shows it.
+func wrapWidth(line string, width int) string {
+	limit := width - 1
+	if limit < 1 {
+		return line
+	}
+	return ansi.Wrap(line, limit, "")
 }
 
 // formatLog renders a single scrollback line; an empty level degrades to the

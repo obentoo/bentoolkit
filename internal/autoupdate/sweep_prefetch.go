@@ -29,10 +29,47 @@ type prefetchItem struct {
 	URIs []string
 }
 
-// prefetchStats is what one prefetch did.
+// prefetchStats is what one prefetch did. Failures names each file it could
+// not download and why, and Slowest the file whose download took longest, so
+// a slow prefetch can be told apart from a failing one in the log file.
 type prefetchStats struct {
 	Wanted, Present, Fetched, Failed int
 	Bytes                            int64
+	Failures                         []string
+	Slowest                          string
+	SlowestDuration                  time.Duration
+}
+
+// maxPrefetchFailuresLogged bounds the failures the prefetch's summary line
+// names; the count in Failed stays exact.
+const maxPrefetchFailuresLogged = 8
+
+// uriSet is a set of URLs safe for concurrent use. A nil set holds nothing
+// and ignores additions.
+type uriSet struct {
+	mu sync.Mutex
+	m  map[string]struct{}
+}
+
+func newURISet() *uriSet { return &uriSet{m: make(map[string]struct{})} }
+
+func (u *uriSet) add(uri string) {
+	if u == nil {
+		return
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.m[uri] = struct{}{}
+}
+
+func (u *uriSet) has(uri string) bool {
+	if u == nil {
+		return false
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	_, ok := u.m[uri]
+	return ok
 }
 
 // prefetchPlan turns the candidate's SRC_URI members into the files the
@@ -117,10 +154,16 @@ func (s *sweeper) prefetchStagedDistfiles(ctx context.Context, stagedRoot, pkg, 
 			"package", pkg, "version", version, "present", stats.Present)
 		return
 	}
-	s.log.Info("prefetch: downloaded distfiles before manifest",
-		"package", pkg, "version", version, "fetched", stats.Fetched, "bytes", stats.Bytes,
+	attrs := []any{"package", pkg, "version", version, "fetched", stats.Fetched, "bytes", stats.Bytes,
 		"failed", stats.Failed, "present", stats.Present, "jobs", s.manifestLimits.withDefaults().FetchJobs,
-		"duration_ms", time.Since(start).Milliseconds())
+		"duration_ms", time.Since(start).Milliseconds()}
+	if stats.Slowest != "" {
+		attrs = append(attrs, "slowest", stats.Slowest, "slowest_ms", stats.SlowestDuration.Milliseconds())
+	}
+	if len(stats.Failures) > 0 {
+		attrs = append(attrs, "failures", stats.Failures)
+	}
+	s.log.Info("prefetch: downloaded distfiles before manifest", attrs...)
 	if stats.Fetched > 0 {
 		s.reporter.Log("info", fmt.Sprintf(i18n.TCount("prefetched %d distfile(s) in parallel for %s", stats.Fetched),
 			stats.Fetched, pkg))
@@ -146,6 +189,7 @@ func (s *sweeper) prefetchDistfiles(ctx context.Context, pkg, distdir string, it
 	}
 
 	var fetched, failed, total atomic.Int64
+	var mu sync.Mutex // guards stats.Failures and stats.Slowest*
 	work := make(chan prefetchItem)
 	var wg sync.WaitGroup
 	for range min(limits.FetchJobs, len(missing)) {
@@ -153,11 +197,21 @@ func (s *sweeper) prefetchDistfiles(ctx context.Context, pkg, distdir string, it
 		go func() {
 			defer wg.Done()
 			for it := range work {
+				began := time.Now()
 				n, err := s.prefetchOne(ctx, distdir, it, limits.StallTimeout/2)
+				took := time.Since(began)
+				mu.Lock()
+				if took > stats.SlowestDuration {
+					stats.Slowest, stats.SlowestDuration = it.Name, took
+				}
+				if err != nil && len(stats.Failures) < maxPrefetchFailuresLogged {
+					stats.Failures = append(stats.Failures, it.Name+": "+prefetchFailureReason(err))
+				}
+				mu.Unlock()
 				if err != nil {
 					failed.Add(1)
 					s.log.Debug("prefetch: download failed; pkgdev fetches it",
-						"package", pkg, "distfile", it.Name, "error", err)
+						"package", pkg, "distfile", it.Name, "duration_ms", took.Milliseconds(), "error", err)
 					continue
 				}
 				fetched.Add(1)
@@ -184,6 +238,17 @@ func (s *sweeper) prefetchDistfiles(ctx context.Context, pkg, distdir string, it
 	return stats
 }
 
+// prefetchFailureReason is the short cause the prefetch summary gives for a
+// file it could not download: the HTTP status when the server answered one,
+// otherwise the error itself.
+func prefetchFailureReason(err error) string {
+	var se *httpStatusError
+	if errors.As(err, &se) {
+		return fmt.Sprintf("HTTP %d", se.status)
+	}
+	return err.Error()
+}
+
 // prefetchOne downloads one item from the first of its URIs that answers,
 // into a temporary file renamed to the final name on success. A failure
 // removes the temporary file. idle stops a download that receives no byte for
@@ -199,6 +264,11 @@ func (s *sweeper) prefetchOne(ctx context.Context, distdir string, it prefetchIt
 		n, err := s.prefetchFrom(ctx, distdir, it.Name, uri, idle)
 		if err == nil {
 			return n, nil
+		}
+		// A 404 is definite: the download is not retried, and the answer is
+		// kept so the classification that may follow does not ask again.
+		if isNotFound(err) {
+			s.notFound.add(uri)
 		}
 		errs = append(errs, err)
 	}

@@ -216,6 +216,11 @@ func (a *Applier) refuseFixOnUnpublishedUpstream(ctx context.Context, sw *sweepe
 		return err == nil
 	}
 	probe := func(ctx context.Context, uri string) (int, error) {
+		// The prefetch of this apply already got a 404 from uri: that answer
+		// is seconds old and definite, so the server is not asked again.
+		if sw.notFound.has(uri) {
+			return http.StatusNotFound, nil
+		}
 		pctx, cancel := context.WithTimeout(ctx, unpublishedProbeTimeout)
 		defer cancel()
 		return sw.headStatus(pctx, uri)
