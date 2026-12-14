@@ -21,6 +21,17 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   coupled partner adds a declined `dependencies` gate (WAIT, `depends on <cpv>
   (a candidate of this same run, so not published yet) … publish it first`).
   Nothing else the resolve says changes their verdict.
+- **A warning that names a URL prints the whole URL.** The live view cut every
+  routed log line to the terminal width, so the net-im/telegram-desktop-bin
+  7.5.3 warning of 2026-12-13 ended in `…/tdesktop/relea…` and the URL could
+  be neither opened nor copied. Log lines under the live view now wrap; a
+  task's output tail is still cut to one row.
+- **The prefetch says which file was slow and which failed, and why.** Its
+  log line now carries `slowest`, `slowest_ms` and `failures` (each file with
+  its HTTP status or error), so a 560 s prefetch with one 404 shows that the
+  time went to the other file, not to the 404. A URL the prefetch got a 404
+  from is not probed again by the "not published yet" check of the same
+  apply.
 
 ### Changed
 

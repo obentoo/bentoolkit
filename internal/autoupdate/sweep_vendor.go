@@ -323,12 +323,27 @@ func (s *sweeper) getInto(ctx context.Context, uri string, w io.Writer) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("GET %s: HTTP %d", uri, resp.StatusCode)
+		return &httpStatusError{uri: uri, status: resp.StatusCode}
 	}
 	if _, err := io.Copy(w, resp.Body); err != nil {
 		return fmt.Errorf("GET %s: %w", uri, err)
 	}
 	return nil
+}
+
+// httpStatusError is getInto's answer to a status other than 200, kept typed
+// so a caller can tell a definite 404 from a transient failure.
+type httpStatusError struct {
+	uri    string
+	status int
+}
+
+func (e *httpStatusError) Error() string { return fmt.Sprintf("GET %s: HTTP %d", e.uri, e.status) }
+
+// isNotFound reports whether err is getInto's answer to an HTTP 404.
+func isNotFound(err error) bool {
+	var se *httpStatusError
+	return errors.As(err, &se) && se.status == http.StatusNotFound
 }
 
 // warnVendor reports a vendor step that stepped aside, naming the package,

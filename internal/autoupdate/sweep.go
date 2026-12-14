@@ -111,6 +111,10 @@ type sweeper struct {
 	// manifestLimits holds the stall timeout and the ceiling of one run; zero
 	// fields mean the defaults (manifest_limits.go).
 	manifestLimits ManifestLimits
+	// notFound holds the URLs the prefetch got a definite HTTP 404 from, so
+	// the unpublished-distfile classification of the same apply reuses that
+	// answer instead of asking the server again.
+	notFound *uriSet
 }
 
 // sweeperOption configures a sweeper at construction.
@@ -168,7 +172,7 @@ func withSweeperChildLogsDir(dir string) sweeperOption {
 // with an error. A suite that only ever constructs one through a fully-populated
 // helper never sees it.
 func newSweeper(overlayPath string, opts ...sweeperOption) *sweeper {
-	s := &sweeper{overlayPath: overlayPath}
+	s := &sweeper{overlayPath: overlayPath, notFound: newURISet()}
 	for _, opt := range opts {
 		if opt != nil {
 			opt(s)

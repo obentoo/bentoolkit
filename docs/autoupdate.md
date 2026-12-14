@@ -1522,6 +1522,16 @@ for `pkgdev`, which still verifies every digest. It runs under the stall
 timeout and the ceiling, and its bytes count as progress. The published
 `pkgdev manifest` on the host DISTDIR (`overlay sweep`) does not prefetch.
 
+Each file is asked for once: a prefetch download is never retried, so an HTTP
+404 fails at once and a 5xx or a reset is left to `pkgdev`'s own fetch. A URL
+that answered 404 is remembered for the rest of that package's apply, so the
+"not published yet" probe above does not ask for it again. The
+`prefetch: downloaded distfiles before manifest` line in the log file names
+the slowest file (`slowest`, `slowest_ms`) and each file it could not
+download with its cause (`failures`, for example
+`td-setup-linux-x64-7.5.3.tar.xz: HTTP 404`). A long `duration_ms` with a
+404 among the failures is the other files' transfer time, not the 404.
+
 A staged manifest also links the published Manifest's version-free distfiles
 (a Rust package's crates, a data archive every release shares) from the
 distfiles cache or the host DISTDIR, so a bump downloads only what changed.
@@ -1546,7 +1556,10 @@ On a terminal, `--apply` draws a live region;
 off. The region keeps to the terminal:
 
 - Every row is cut to the terminal width minus one column and ends in `…` when
-  cut. The region is redrawn when the terminal is resized, so it never wraps.
+  cut, except a log line bentoo routes into the region (a `warn:` line, for
+  example): it is wrapped onto as many rows as it needs, so a URL or path it
+  names stays whole. The region is redrawn when the terminal is resized, so
+  the terminal itself never wraps a row.
 - When the region would be taller than the terminal minus one row, the oldest
   finished packages fold into one line, `… N earlier package(s) finished`;
   if that is not enough, the running packages' output tails lose their oldest
