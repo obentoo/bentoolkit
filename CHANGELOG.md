@@ -9,6 +9,8 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-12-14
+
 ### Added
 
 - **`autoupdate.qa.concurrency` sets how many pkgcheck scans run at once.**
@@ -3349,7 +3351,8 @@ below for why that is a measurement rather than a hope.
   existing fixer messages are byte for byte what they were, because a review
   told "claude fixer aborted" would be told about an operation it never ran.
 
-[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.56.4...HEAD
+[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.57.0...HEAD
+[0.57.0]: https://github.com/obentoo/bentoolkit/compare/v0.56.4...v0.57.0
 [0.56.4]: https://github.com/obentoo/bentoolkit/compare/v0.56.3...v0.56.4
 [0.56.3]: https://github.com/obentoo/bentoolkit/compare/v0.56.2...v0.56.3
 [0.56.2]: https://github.com/obentoo/bentoolkit/compare/v0.56.1...v0.56.2
