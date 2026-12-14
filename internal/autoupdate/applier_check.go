@@ -237,7 +237,7 @@ func (a *Applier) Validate(ctx context.Context, pkg string, ceiling validate.Dep
 	}
 
 	if fetchOnly {
-		gates = a.fetchGates(ctx, cand, pkg, newVersion)
+		gates = a.withSameRunDependency(ctx, cand, pkg, newVersion, depth.Depth, a.fetchGates(ctx, cand, pkg, newVersion))
 		gatesPassed, _ = validate.PromotionDecision(gates, nil)
 		return checkResult(pkg, newVersion, local, depth, gates)
 	}
@@ -252,6 +252,7 @@ func (a *Applier) Validate(ctx context.Context, pkg string, ceiling validate.Dep
 	a.reporter.TaskStage(pkg, "build gates")
 	buildGates, buildErr := a.runBuildGatesInBuildSlot(ctx, cand, pkg, newVersion, depth.Depth, local)
 	gates = appendBuildGates(gates, buildGates, buildErr, pkg, newVersion, depth.Depth)
+	gates = a.withSameRunDependency(ctx, cand, pkg, newVersion, depth.Depth, gates)
 
 	a.recordDepthReached(local, gates, depth.Depth)
 	gatesPassed, _ = validate.PromotionDecision(gates, nil)

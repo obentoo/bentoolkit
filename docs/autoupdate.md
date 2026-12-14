@@ -1041,6 +1041,16 @@ A bump that requires another bump of the same batch (`requires`) is proved
 only once that one is published: the first check reports it as WAIT, the
 apply publishes what it waited for, and the next check proves it.
 
+The same holds for a bump that merely depends on another candidate of the run
+(sci-ml/amd-gaia on `>=dev-python/openai-3.68.0` with openai 3.68.0 bumped in
+the same run): the resolve sees the candidate's staged ebuild (see the host
+backend's dependency resolve below), but the build needs it installed, so the
+dependent is WAIT until openai is published and installed, and a WAIT bump is
+never published. Its reason also says what the candidate it waits on ended as
+in this run: `[dev-python/openai-3.68.0 is itself WAIT in this run, so --apply
+does not publish it either: <openai's reason>]`, or, when that candidate is
+READY, that `--apply` publishes it and it then has to be installed.
+
 #### What the option gate reads
 
 The `options` gate compares the `-DNAME=` an ebuild passes with what the
@@ -1159,6 +1169,19 @@ dependency this host lacks, and the build gates are declined (WAIT) naming it.
   **Unproven**, naming the partner. A sibling that is not coupled
   (`requires`, or an undeclared dependency) still waits for its dependency to
   be published and installed.
+- **A bump that builds nothing still waits for a same-run dependency.** A
+  binary record (depth `none`) or a source record held at `options` runs no
+  build gate, so the resolve above never ran for it. When the run has
+  siblings it now does: a dependency on another candidate of the run that is
+  not a `cooldown_with` partner adds a declined `dependencies` gate, and the
+  bump is WAIT with `depends on <cpv> (a candidate of this same run, so not
+  published yet); published before it, this bump could not be installed`.
+  `net-vpn/nordvpn-gui-bin` pins `~net-vpn/nordvpn-bin-${PV}`: without this it
+  was READY on its fetch gate and `--apply all` could publish it while
+  nordvpn-bin waited. A coupled partner is left to the barrier below, and
+  everything else the resolve says (a runtime dependency this host lacks, a
+  resolve that cannot answer) changes nothing: a prebuilt package is not
+  built here.
 - **Versions held by the cooldown are named as such.** A dependency the
   overlay's cooldown block masks is an overlay version waiting for time, not a
   broken one. A host that links `.autoupdate/cooldown.unmask` resolves it and

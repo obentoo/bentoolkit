@@ -1324,3 +1324,43 @@ func TestCheckPlan_BinaryRecordIsValidatedByItsFetchGate(t *testing.T) {
 		t.Errorf("DistfilesToFetch = %d, want %d: the binary record's fetch gate downloads its archive", plan.DistfilesToFetch, sources+1)
 	}
 }
+
+// TestCheckRun_ADependentsReasonSaysWhyItsSameRunDependencyWaits: the
+// 2026-12-13 run, through the report. hermes-agent waits on openai, a
+// candidate of the same run, and openai waits on its own build dependencies;
+// hermes-agent's row says both, so nobody expects the apply to publish openai.
+func TestCheckRun_ADependentsReasonSaysWhyItsSameRunDependencyWaits(t *testing.T) {
+	updates := []autoupdate.PendingUpdate{
+		{Package: "dev-python/openai", CurrentVersion: "3.66.0", NewVersion: "3.68.0"},
+		{Package: "app-misc/hermes-agent", CurrentVersion: "1.0.0", NewVersion: "1.0.3"},
+	}
+	plan := buildValidationPlan(updates, checkPlanPolicy())
+	reasons := map[string]string{
+		"dev-python/openai": "this host does not hold the build dependencies of dev-python/openai-3.68.0, so no build phase was run; " +
+			"install dev-python/anyio-4.16.0 to validate it here",
+		"app-misc/hermes-agent": "this host does not hold the build dependencies of app-misc/hermes-agent-1.0.3, so no build phase was run; " +
+			"publish and install dev-python/openai-3.68.0 (a candidate of this same run, so not published yet) first to validate it here",
+	}
+
+	var rows []report.ValidationRow
+	_ = captureStdout(t, func() {
+		rows = checkPayload(discardLog(), runValidationCheck(plan, func(entry validationPlanEntry) validate.EbuildResult {
+			return validate.EbuildResult{
+				Package: entry.Package,
+				Version: entry.Version,
+				Gates: []validate.GateResult{{Gate: validate.GatePatches, Outcome: validate.OutcomeSkipped,
+					Declined: validate.DeclineHost, Reason: reasons[entry.Package]}},
+			}
+		})).Results
+	})
+
+	var hermes string
+	for _, row := range rows {
+		if row.Package == "app-misc/hermes-agent" {
+			hermes = row.Reason
+		}
+	}
+	if !strings.Contains(hermes, "dev-python/openai-3.68.0 is itself WAIT in this run, so --apply does not publish it either: "+reasons["dev-python/openai"]) {
+		t.Errorf("hermes-agent's reason = %q, want it to say why openai waits", hermes)
+	}
+}
