@@ -47,22 +47,38 @@ func (a *Applier) checkManifestCoverage(ctx context.Context, pkgDir, pkg, versio
 		return nil
 	}
 	if _, err := a.lookPath("pkgcheck"); err != nil {
-		a.logger().Warn("manifest coverage not verified: pkgcheck is not on PATH", "package", pkg, "version", version)
+		a.logger().Warn("manifest coverage not verified: pkgcheck is not on PATH", "package", pkg, "version", version, "err", err)
 		return nil
 	}
 
-	scanCtx, cancel := context.WithTimeout(ctx, qaCheckTimeout)
-	defer cancel()
-
-	// --cache=-git for the reason validate.PkgcheckFindings gives: the git addon
-	// crashes on this overlay's history and exits 0 with nothing on stdout.
-	cmd := a.execCommand(scanCtx, "pkgcheck", "scan", "--cache=-git", "-k", "MissingManifest",
-		"-R", "JsonStream", category+"/"+pkgName)
-	cmd.Dir = pkgDir
 	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	runErr := cmd.Run()
+	var runErr error
+	// In a QA slot shared with the option gate's scans, with the timeout
+	// started once the slot is held: concurrent pkgcheck runs each take every
+	// CPU, and a budget spent queueing killed scans that had barely started.
+	_, slotErr := withSlot(ctx, a.slots.qa, func() (struct{}, error) {
+		scanCtx, cancel := context.WithTimeout(ctx, qaCheckTimeout)
+		defer cancel()
+
+		// --cache=-git for the reason validate.PkgcheckFindings gives: the git
+		// addon crashes on this overlay's history and exits 0 with nothing on
+		// stdout.
+		cmd := a.execCommand(scanCtx, "pkgcheck", "scan", "--cache=-git", "-k", "MissingManifest",
+			"-R", "JsonStream", category+"/"+pkgName)
+		cmd.Dir = pkgDir
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stderr
+		runErr = cmd.Run()
+		if runErr != nil && ctx.Err() == nil && errors.Is(scanCtx.Err(), context.DeadlineExceeded) {
+			runErr = fmt.Errorf("pkgcheck timed out after %s: %w", qaCheckTimeout, runErr)
+		}
+		return struct{}{}, nil
+	})
+	if slotErr != nil {
+		a.logger().Warn("manifest coverage not verified: the run ended while waiting for a QA slot",
+			"package", pkg, "version", version, "err", slotErr)
+		return nil
+	}
 
 	missing, decodeErr := missingDistfiles(stdout.Bytes(), version)
 	switch {

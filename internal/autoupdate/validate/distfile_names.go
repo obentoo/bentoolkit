@@ -16,9 +16,13 @@ import (
 // Between those two steps, a name with no archive extension is set aside when
 // another has one (scrcpy-server-v5.1 is a prebuilt binary, 2026-12-13), and
 // one plain <pn>-<version>.<ext> wins over names with a suffix part after the
-// version (wireplumber-0.5.21-docs.tar.xz, -submodules.zip). version is the
-// spelling the names were matched with.
-func mainArchive(names []string, version, goarch string) (string, bool) {
+// version (wireplumber-0.5.21-docs.tar.xz, -submodules.zip). When several
+// plain names remain, the one named after the package itself, pn, wins:
+// app-office/libreoffice 27.2.0.0_beta1 ships libreoffice-27.2.0.0.beta1.tar.xz
+// beside libreoffice-help-27.2.0.0.beta1.tar.xz, and both are plain (2026-12-13).
+// version is the spelling the names were matched with; an empty pn skips that
+// step.
+func mainArchive(names []string, version, pn, goarch string) (string, bool) {
 	var primary []string
 	for _, name := range names {
 		if !isBundledDistfile(name) {
@@ -47,6 +51,9 @@ func mainArchive(names []string, version, goarch string) (string, bool) {
 	}
 	if len(plain) == 1 {
 		return plain[0], true
+	}
+	if own, ok := namedAfterPackage(plain, version, pn); ok {
+		return own, true
 	}
 	var forHost []string
 	for _, name := range primary {
@@ -103,6 +110,32 @@ func isPlainReleaseName(name, version string) bool {
 	}
 	before = strings.TrimSuffix(before, "v")
 	return before == "" || strings.HasSuffix(before, "-") || strings.HasSuffix(before, "_")
+}
+
+// namedAfterPackage returns the one plain release name whose part before the
+// version is the package name pn, compared without case: <pn>-<version>.<ext>,
+// <pn>_<version>.<ext> or <pn>-v<version>.<ext>. ok is false when pn is empty
+// or when not exactly one name qualifies.
+func namedAfterPackage(plain []string, version, pn string) (string, bool) {
+	if pn == "" {
+		return "", false
+	}
+	var own []string
+	for _, name := range plain {
+		before, ok := strings.CutSuffix(strings.TrimSuffix(name, archiveSuffix(name)), version)
+		if !ok {
+			continue
+		}
+		before = strings.TrimSuffix(before, "v")
+		before = strings.TrimRight(before, "-_")
+		if strings.EqualFold(before, pn) {
+			own = append(own, name)
+		}
+	}
+	if len(own) == 1 {
+		return own[0], true
+	}
+	return "", false
 }
 
 // bundledDistfileMarkers are the name parts of archives that travel beside a

@@ -34,6 +34,8 @@ type applySlots struct {
 	// manifest bounds the manifest runs downloading distfiles; the sweepers
 	// an Applier builds share it (manifest_limits.go).
 	manifest chan struct{}
+	// qa bounds the pkgcheck scans (validate.DefaultQAConcurrency).
+	qa chan struct{}
 }
 
 func newApplySlots(build, llm, manifest int) applySlots {
@@ -41,6 +43,7 @@ func newApplySlots(build, llm, manifest int) applySlots {
 		build:    make(chan struct{}, max(build, 1)),
 		llm:      make(chan struct{}, max(llm, 1)),
 		manifest: make(chan struct{}, max(manifest, 1)),
+		qa:       make(chan struct{}, validate.DefaultQAConcurrency),
 	}
 }
 

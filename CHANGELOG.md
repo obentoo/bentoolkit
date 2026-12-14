@@ -9,6 +9,36 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Fixed
+
+- **A pkgcheck scan killed by its timeout says so, and many scans no longer
+  starve each other.** With `--concurrency 10`, about twelve
+  media-plugins/gst-plugins-* QA scans were killed at two minutes and reported
+  as `pkgcheck failed …: signal: killed` (2026-12-13). A batch now runs at most
+  two pkgcheck scans at once, each budget starting once its slot is held; a
+  scan that times out is retried once and then reported as `pkgcheck timed out
+  after 2m0s … this is not a QA finding`. The manifest coverage scan shares the
+  slots.
+- **A bump whose option gate could not choose an archive is no longer READY.**
+  app-office/libreoffice-l10n@testing and app-office/libreoffice@testing
+  27.2.0.0_beta1 were READY and published on a passing `patches` gate while
+  the option gate was SKIPPED with "cannot tell which of 180 (22) distfiles".
+  That skip now keeps the check from READY (HUMAN, the repair bundle names the
+  option gate) and `--apply` refuses to publish it. Among several plain
+  release names the one named after the package now wins, so
+  `libreoffice-27.2.0.0.beta1.tar.xz` is read over
+  `libreoffice-help-27.2.0.0.beta1.tar.xz`.
+- **An ebuild with a no-op `src_configure` skips the option gate as not
+  applicable.** It passes no configure option, so there is nothing to compare;
+  app-office/libreoffice-l10n (language and help packs only) no longer turns
+  HUMAN on every check because no pack is the main archive.
+- **A REQUIRED_USE refusal from this host's USE is reported as such.**
+  media-plugins/gst-plugins-zbar-1.28.10 was SKIPPED because "whether this host
+  holds the build dependencies … could not be determined", while emerge had
+  refused media-gfx/zbar's `introspection? ( gtk )` under this host's USE. The
+  reason now names the refused package and constraint and points at
+  `/etc/portage/package.use`; the bump still waits on the host.
+
 ## [0.56.3] - 2026-12-13
 
 ### Fixed

@@ -48,6 +48,12 @@ type GateFact struct {
 	// gate stands for that depth — depth none, today. Both cases fall through
 	// to Inconclusive rather than guessing a gate.
 	ProvesSelectedDepth bool
+	// Undetermined marks a declined gate whose question still stands: it had
+	// something to measure and could not, and no deeper gate's pass answers it
+	// (the option gate that could not tell which archive is the release's).
+	// Such a gate keeps the selected depth's pass from proving the bump on its
+	// own, so a hole in the evidence is never reported as Proved.
+	Undetermined bool
 }
 
 // Classify decides which of the tally's four columns one planned package lands
@@ -56,7 +62,8 @@ type GateFact struct {
 //	policy said no        →  Skipped        (FIRST: the operator outranks any gate)
 //	any deciding failed   →  Errored
 //	every gate passed     →  Proved
-//	selected depth passed →  Proved         (only after the lines above)
+//	selected depth passed →  Proved         (only after the lines above, and
+//	                                         only with no Undetermined gate)
 //	gates all declined    →  Inconclusive
 //	no cause recorded     →  Inconclusive   (deliberate: do not "fix" it)
 //
@@ -74,9 +81,10 @@ func Classify(policySkipped bool, gates []GateFact) Outcome {
 		return Skipped
 	}
 
-	passing, selectedDepthProved := 0, false
+	passing, selectedDepthProved, undetermined := 0, false, false
 	for _, gate := range gates {
 		if !gate.Deciding {
+			undetermined = undetermined || gate.Undetermined
 			// The gate declined. It said nothing about this bump, so it
 			// contributes no pass — and its Cause is NOT read, deliberately.
 			// An unrecorded cause must not become Skipped.
@@ -113,7 +121,11 @@ func Classify(policySkipped bool, gates []GateFact) Outcome {
 	// selected depth, so nothing here reports a rung the run did not climb. No
 	// package WorstOutcome called errored becomes proved — only one it called
 	// SKIPPED whose selected depth was in fact measured and passed.
-	if selectedDepthProved {
+	//
+	// An Undetermined decline is the exception: its question is not one of the
+	// rungs below the selected depth, so the deeper pass does not imply its
+	// answer, and the package stays Inconclusive with the gate's reason.
+	if selectedDepthProved && !undetermined {
 		return Proved
 	}
 
