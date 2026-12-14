@@ -9,6 +9,29 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Fixed
+
+- **A bump that runs no build gate waits for a same-run candidate it depends
+  on.** A binary record (depth `none`) or a source record held at `options`
+  never ran the dependency resolve, so net-vpn/nordvpn-gui-bin, which pins
+  `~net-vpn/nordvpn-bin-${PV}` without `cooldown_with`, could be READY on its
+  fetch gate and published by `--apply all` while nordvpn-bin stayed WAIT,
+  leaving an ebuild nobody can install. When the run has siblings these bumps
+  now resolve too; a dependency on another candidate of the run that is not a
+  coupled partner adds a declined `dependencies` gate (WAIT, `depends on <cpv>
+  (a candidate of this same run, so not published yet) … publish it first`).
+  Nothing else the resolve says changes their verdict.
+
+### Changed
+
+- **A reason naming a same-run candidate says what that candidate ended as.**
+  On 2026-12-13 sci-ml/amd-gaia and app-misc/hermes-agent said "publish and
+  install dev-python/openai-3.68.0 (a candidate of this same run …) first",
+  while openai itself was WAIT on its own build dependencies. The check report
+  now appends `[dev-python/openai-3.68.0 is itself WAIT in this run, so --apply
+  does not publish it either: <its reason>]`, or, for a READY candidate, that
+  `--apply` publishes it and it then has to be installed.
+
 ## [0.56.4] - 2026-12-14
 
 ### Fixed

@@ -623,6 +623,9 @@ func runValidationCheckLive(plan validationPlan, workers int, run func(validatio
 
 	// results[i] answers plan.Entries[i]: buildReport's contract is positional.
 	results := runValidationPool(entries, workers, run)
+	// Once every entry has answered: a reason naming another candidate of
+	// this run as unpublished also says what that candidate ended as.
+	results = autoupdate.ChainSameRunWaits(results)
 	if release != nil {
 		release()
 	}
