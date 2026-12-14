@@ -2199,6 +2199,12 @@ func (c *Checker) fetchUpstreamVersionRaw(ctx context.Context, cfg *registry.Pac
 
 		version, err = c.fetchAndParse(ctx, cfg.FallbackURL, fallbackConfig(cfg, fallbackPattern))
 		if err == nil {
+			// Degraded but recovered: without this line a primary that died for
+			// good (gitweb.gentoo.org answered 502 for days in December 2026)
+			// stays invisible behind a green check. Headers are never logged:
+			// they are where a record's credentials live.
+			c.logger().Warn("version check: primary url failed, fallback_url answered",
+				"url", cfg.URL, "fallback_url", cfg.FallbackURL, "version", version, "err", primaryErr)
 			return version, nil
 		}
 	}

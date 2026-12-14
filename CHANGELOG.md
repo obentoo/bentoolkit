@@ -22,6 +22,11 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   `gitweb-without-fallback` rule names each such record; it offers no
   `--fix`, because the GitHub mirror's tag names differ per repository and
   the pattern has to be measured.
+- **A check that falls back logs a WARN.** When the primary `url` fails and
+  the `fallback_url` answers, the run logs `version check: primary url
+  failed, fallback_url answered` with both URLs, the version and the
+  primary's error (never a header). The check used to stay silent, so a
+  primary that died for good hid behind a green row.
 
 ### Fixed
 
@@ -54,6 +59,14 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   whose staged tree holds a repair session is refused on purpose; its row now
   says "Repair pending" with the `--repair` command, and the summary gives it
   its own line instead of "Failed" (app-mobilephone/scrcpy 5.1).
+- **A child's cursor movement no longer erases what was printed before the
+  live region.** A build or fetch whose output redraws itself with a cursor-up
+  sequence (`ESC [ n A`, used by multi-line progress bars) moved the cursor up
+  inside the region, and the next redraw started above it: the 2026-12-14
+  `--check --llm` lost the last lines of its validation plan and its
+  confirmation prompt. Text entering the region (tail and live lines, logs,
+  stages, summaries) keeps its colours and loses every other terminal
+  control; a tab becomes one space.
 - **"Re-validating the repair" is translated.** It was the one live-region
   title passed to the reporter without `i18n.T`.
 
