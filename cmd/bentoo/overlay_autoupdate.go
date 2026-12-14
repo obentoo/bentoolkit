@@ -318,6 +318,9 @@ type autoupdateValidatePolicy struct {
 	// BuildConcurrency is autoupdate.build.concurrency: how many packages run
 	// their build gates at once; 0 keeps the Applier's default.
 	BuildConcurrency int
+	// QAConcurrency is autoupdate.qa.concurrency: how many pkgcheck scans run
+	// at once; 0 keeps the Applier's default.
+	QAConcurrency int
 }
 
 // newAutoupdateCmd builds `overlay autoupdate`. d is the tree's dependencies;
@@ -1850,6 +1853,7 @@ func (o *autoupdateOptions) resolveAutoupdateValidatePolicy(cfg *config.Config, 
 	policy.Container = cfg.Autoupdate.Build.Container
 	policy.VM = cfg.Autoupdate.Build.VM
 	policy.BuildConcurrency = cfg.Autoupdate.Build.Concurrency
+	policy.QAConcurrency = cfg.Autoupdate.QA.GetConcurrency()
 
 	// The flag wins, so the key is not even read when the flag is given.
 	var limit time.Duration
@@ -1923,6 +1927,9 @@ func (ar *autoupdateRun) applierValidateOptions(configDir string) []autoupdate.A
 	}
 	if ar.validate.BuildConcurrency > 0 {
 		opts = append(opts, autoupdate.WithApplierBuildConcurrency(ar.validate.BuildConcurrency))
+	}
+	if ar.validate.QAConcurrency > 0 {
+		opts = append(opts, autoupdate.WithApplierQAConcurrency(ar.validate.QAConcurrency))
 	}
 	if ar.validate.Depth != nil {
 		opts = append(opts, autoupdate.WithApplierDepth(*ar.validate.Depth))

@@ -9,6 +9,14 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Added
+
+- **`autoupdate.qa.concurrency` sets how many pkgcheck scans run at once.**
+  0.56.4 fixed the bound at two; a host with more CPUs can now raise it, and
+  a slow one lower it to one. It also bounds the manifest coverage scan. The
+  value must be an integer of at least 1: `0`, a negative number, `1.5` or
+  `"3"` stops the config from loading with an error that names the key.
+
 ### Fixed
 
 - **A bump that runs no build gate waits for a same-run candidate it depends
