@@ -182,6 +182,14 @@ autoupdate:
   #   timeout: 3600         # absolute ceiling of one run, seconds (default 3600)
   #   fetch_jobs: 8         # distfiles of one package downloaded at once (default 8)
 
+  # The QA gate's `pkgcheck scan` runs. pkgcheck already spreads one scan over
+  # every CPU, so however many packages --concurrency runs at once, only
+  # `concurrency` scans run together (the manifest coverage scan included); the
+  # others wait, and each scan's two-minute budget starts once it runs. An
+  # integer of at least 1; any other value stops the config from loading.
+  # qa:
+  #   concurrency: 2        # pkgcheck scans at once (default 2)
+
   # --------------------------------------------------------------------------
   # vendor — the Go vendor-tarball step.
   #

@@ -34,16 +34,17 @@ type applySlots struct {
 	// manifest bounds the manifest runs downloading distfiles; the sweepers
 	// an Applier builds share it (manifest_limits.go).
 	manifest chan struct{}
-	// qa bounds the pkgcheck scans (validate.DefaultQAConcurrency).
+	// qa bounds the pkgcheck scans (validate.DefaultQAConcurrency, or
+	// autoupdate.qa.concurrency).
 	qa chan struct{}
 }
 
-func newApplySlots(build, llm, manifest int) applySlots {
+func newApplySlots(build, llm, manifest, qa int) applySlots {
 	return applySlots{
 		build:    make(chan struct{}, max(build, 1)),
 		llm:      make(chan struct{}, max(llm, 1)),
 		manifest: make(chan struct{}, max(manifest, 1)),
-		qa:       make(chan struct{}, validate.DefaultQAConcurrency),
+		qa:       make(chan struct{}, max(qa, 1)),
 	}
 }
 
@@ -58,6 +59,16 @@ func WithApplierBuildConcurrency(n int) ApplierOption {
 func WithApplierLLMConcurrency(n int) ApplierOption {
 	return func(a *Applier) { a.llmLimit = n }
 }
+
+// WithApplierQAConcurrency sets how many pkgcheck scans may run at once
+// (default validate.DefaultQAConcurrency; values below 1 mean 1).
+func WithApplierQAConcurrency(n int) ApplierOption {
+	return func(a *Applier) { a.qaLimit = n }
+}
+
+// QAConcurrency reports how many pkgcheck scans this Applier runs at once. The
+// command reads it to prove autoupdate.qa.concurrency reached the Applier.
+func (a *Applier) QAConcurrency() int { return cap(a.slots.qa) }
 
 // withSlot runs fn while holding one slot of slots. A free slot is taken at
 // once, even on a done ctx, so an uncontended stage behaves exactly as it did

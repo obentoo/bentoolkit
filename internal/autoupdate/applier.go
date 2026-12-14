@@ -570,9 +570,10 @@ type Applier struct {
 	// with the policy floor and can only raise. Set via WithApplierBumpReviewer;
 	// nil skips the review entirely.
 	reviewer fixer.BumpReviewer
-	// buildLimit and llmLimit size slots; set by WithApplierBuildConcurrency
-	// and WithApplierLLMConcurrency, defaulted in NewApplier.
-	buildLimit, llmLimit int
+	// buildLimit, llmLimit and qaLimit size slots; set by
+	// WithApplierBuildConcurrency, WithApplierLLMConcurrency and
+	// WithApplierQAConcurrency, defaulted in NewApplier.
+	buildLimit, llmLimit, qaLimit int
 	// manifestLimits bounds the manifest runs: how many download at once
 	// (slots.manifest) and when one is stopped. Set by WithApplierManifestLimits.
 	manifestLimits ManifestLimits
@@ -1091,6 +1092,7 @@ func NewApplier(overlayPath, configDir string, opts ...ApplierOption) (*Applier,
 		reenabled:   &reenabledSet{},
 		buildLimit:  DefaultApplyBuildConcurrency,
 		llmLimit:    DefaultApplyLLMConcurrency,
+		qaLimit:     validate.DefaultQAConcurrency,
 	}
 
 	// Apply options first
@@ -1098,7 +1100,7 @@ func NewApplier(overlayPath, configDir string, opts ...ApplierOption) (*Applier,
 		opt(applier)
 	}
 	applier.manifestLimits = applier.manifestLimits.withDefaults()
-	applier.slots = newApplySlots(applier.buildLimit, applier.llmLimit, applier.manifestLimits.Concurrency)
+	applier.slots = newApplySlots(applier.buildLimit, applier.llmLimit, applier.manifestLimits.Concurrency, applier.qaLimit)
 	if applier.cooldown == nil {
 		applier.cooldown = &cooldownState{}
 	}

@@ -35,8 +35,9 @@ const qaTimeout = 2 * time.Minute
 const qaAttempts = 2
 
 // DefaultQAConcurrency bounds how many pkgcheck scans one batch runs at once,
-// whatever --concurrency is. pkgcheck already spreads one scan over every CPU,
-// so more scans at once only slow each of them down.
+// whatever --concurrency is, when autoupdate.qa.concurrency is unset. pkgcheck
+// already spreads one scan over every CPU, so more scans at once only slow
+// each of them down.
 const DefaultQAConcurrency = 2
 
 // PkgcheckFindings collects the QA findings pkgcheck reports for one package,

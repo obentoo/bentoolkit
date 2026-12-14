@@ -1105,8 +1105,9 @@ a skip beside the selected depth's pass.
 
 The `qa` gate runs `pkgcheck scan` on the staged package and never decides a
 verdict. pkgcheck already uses every CPU, so a batch runs at most two scans at
-once, whatever `--concurrency` is; each waits for a slot, and its two-minute
-budget starts once it holds one. A scan stopped by that budget is retried
+once (`autoupdate.qa.concurrency`, an integer of at least 1), whatever
+`--concurrency` is; each waits for a slot, and its two-minute budget starts
+once it holds one. A scan stopped by that budget is retried
 once, and if it times out again the gate is SKIPPED with `pkgcheck timed out
 after 2m0s for … on each of 2 attempts … this is not a QA finding`, distinct
 from a pkgcheck that ran and failed. The manifest coverage scan shares the same
@@ -1442,7 +1443,8 @@ run that holds `build-session.bentoo-lock` in the autoupdate state directory.
 `--apply all` and the validation of `--check --llm` both run `--concurrency`
 packages at once (default 10). Inside that pool each expensive stage has its
 own bound: downloads (below), builds (`autoupdate.build.concurrency`, default
-1: a build owns the machine) and LLM agents (2). So the next package's
+1: a build owns the machine), pkgcheck scans (`autoupdate.qa.concurrency`,
+default 2) and LLM agents (2). So the next package's
 distfiles download while the current one builds, instead of waiting for it.
 A graduation target still runs right after its own candidate.
 

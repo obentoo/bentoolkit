@@ -169,6 +169,55 @@ type AutoupdateConfig struct {
 	Build BuildConfig `yaml:"build,omitempty"`
 	// Manifest bounds the `pkgdev manifest` runs that download distfiles.
 	Manifest ManifestConfig `yaml:"manifest,omitempty"`
+	// QA bounds the pkgcheck scans of the QA gate.
+	QA QAConfig `yaml:"qa,omitempty"`
+}
+
+// QAConfig is the autoupdate.qa block.
+type QAConfig struct {
+	// Concurrency is how many pkgcheck scans one batch (`--apply all`, a
+	// `--check --llm` validation) runs at once, the manifest coverage scan
+	// included. Unset means validate.DefaultQAConcurrency (2). A pointer, so
+	// an explicit 0 is told apart from an unset key and refused by Validate.
+	Concurrency *strictInt `yaml:"concurrency,omitempty"`
+}
+
+// strictInt is an int that only a YAML integer decodes into: the decoder
+// otherwise turns 1.5 into 1 without a word.
+type strictInt int
+
+// UnmarshalYAML refuses any node but an integer scalar.
+func (s *strictInt) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind != yaml.ScalarNode || n.ShortTag() != "!!int" {
+		return fmt.Errorf("line %d: %w: %q is not an integer", n.Line, errBadQAConcurrency, n.Value)
+	}
+	var v int
+	if err := n.Decode(&v); err != nil {
+		return fmt.Errorf("line %d: %w: %w", n.Line, errBadQAConcurrency, err)
+	}
+	*s = strictInt(v)
+	return nil
+}
+
+// errBadQAConcurrency reports an autoupdate.qa.concurrency below 1.
+var errBadQAConcurrency = errors.New("autoupdate.qa.concurrency must be an integer of at least 1")
+
+// Validate refuses an autoupdate.qa.concurrency below 1: no scan could ever
+// start, and every QA gate of the batch would wait until the run is cancelled.
+func (q QAConfig) Validate() error {
+	if q.Concurrency != nil && *q.Concurrency < 1 {
+		return fmt.Errorf("%w: got %d; unset the key for the default of 2", errBadQAConcurrency, int(*q.Concurrency))
+	}
+	return nil
+}
+
+// GetConcurrency returns autoupdate.qa.concurrency, or 0 when it is unset so
+// the caller keeps its own default.
+func (q QAConfig) GetConcurrency() int {
+	if q.Concurrency == nil {
+		return 0
+	}
+	return int(*q.Concurrency)
 }
 
 // ManifestConfig is the autoupdate.manifest block. Every field is optional;
@@ -714,10 +763,15 @@ func LoadFrom(path string) (*Config, error) {
 	cfg.Autoupdate.LLM.normalize()
 	cfg.Autoupdate.Validate.normalize()
 
-	// The one hard refusal in an otherwise lenient loader: upload_command
+	// The hard refusals in an otherwise lenient loader. upload_command
 	// drives a remote write, so a typo in it must stop the run instead of
 	// becoming an argument the upload program receives verbatim.
 	if err := cfg.Autoupdate.Vendor.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	// A QA concurrency below 1 would leave every QA gate waiting for a slot
+	// that never frees, so it is refused here rather than at the first scan.
+	if err := cfg.Autoupdate.QA.Validate(); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 
