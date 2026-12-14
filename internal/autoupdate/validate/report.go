@@ -97,6 +97,17 @@ type GateResult struct {
 	// gate list reloaded from a StageRecord comes back with it unset, and its
 	// reason is then printed as any other skip's.
 	NotApplicable bool `json:"-"`
+
+	// Undetermined marks a SKIPPED gate that had its question in hand and
+	// could not answer it: the option gate found several archives of this
+	// version on disk and could not tell which one is the release's. A deeper
+	// build gate's pass does not answer that question, so the report does not
+	// read the bump as READY on it, and an apply refuses to publish it.
+	//
+	// It is `json:"-"` for the reason Declined is: the State a check stores
+	// beside its retained tree is derived while it is still set, and the reuse
+	// path reads that State.
+	Undetermined bool `json:"-"`
 }
 
 // EbuildResult is everything the run has to say about one ebuild version.

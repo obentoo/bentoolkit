@@ -81,7 +81,8 @@ func (a *Applier) writeCheckBundle(pkg string, local *ApplyResult, cand candidat
 // checkFailure names the stage that stopped a HUMAN bump, in the bundle's
 // "gate:<name>" / "manifest" spelling, and the text the session is handed:
 // the first failed gate with its findings, else the first gate that declined
-// because of the candidate.
+// because of the candidate, else the first gate that could not answer
+// (validate.GateResult.Undetermined).
 func checkFailure(gates []validate.GateResult, manifestFailed bool) (stage, failure string) {
 	for _, g := range gates {
 		if g.Outcome != validate.OutcomeFailed {
@@ -98,6 +99,11 @@ func checkFailure(gates []validate.GateResult, manifestFailed bool) (stage, fail
 			if manifestFailed {
 				return "manifest", g.Reason
 			}
+			return "gate:" + g.Gate, g.Reason
+		}
+	}
+	for _, g := range gates {
+		if g.Undetermined {
 			return "gate:" + g.Gate, g.Reason
 		}
 	}

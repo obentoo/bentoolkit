@@ -164,6 +164,7 @@ func (a *Applier) scanStaticGates(ctx context.Context, cand candidatePaths, pkg,
 		Distdir:  a.staticGateDistdir(cand),
 		Selector: scanSelector(pkg),
 		Logger:   a.logger(),
+		QASlots:  a.slots.qa,
 	}
 	if !stagedTreeNamesArchive(cand) {
 		opts.DistNames = publishedDistNames(a.overlayPath, pkg, version)
@@ -1122,6 +1123,21 @@ func (a *Applier) refuseUnproved(gates []validate.GateResult, pkg, version strin
 		depth, pkg, version, strings.Join(reasons, "; "))
 }
 
+// refuseUndetermined refuses a bump one of whose gates had its question in
+// hand and could not answer it (validate.GateResult.Undetermined): several
+// archives of the version on disk and no telling which is the release's. A
+// build gate's pass beside it does not answer that question, so publishing on
+// it would publish a gate nobody ran as if it had passed.
+func refuseUndetermined(gates []validate.GateResult, pkg, version string) error {
+	for _, gate := range gates {
+		if gate.Undetermined {
+			return fmt.Errorf("not promoted: the %s gate of %s-%s could not run and no other gate answers for it: %s",
+				gate.Gate, pkg, version, gate.Reason)
+		}
+	}
+	return nil
+}
+
 // refuseOnInterrupt is the one invariant that dominates every published write:
 // nothing derived from a cancelled context may be promoted.
 //
@@ -1198,9 +1214,9 @@ func (a *Applier) hostDependencyGates(ctx context.Context, cand candidatePaths, 
 		// all-SKIPPED list as a candidate nothing measured and REFUSE the bump —
 		// conflating "this host cannot tell" with "the bump is unproven". The probe failing to
 		// answer is this machine's problem, not the ebuild's.
-		return hostDeclinedGates(depth, fmt.Sprintf(
-			"whether this host holds the build dependencies of %s-%s could not be determined, so no build phase was run: %v",
-			pkg, version, err)), true, nil
+		// A REQUIRED_USE refusal the policy does not explain lands here too: it
+		// is this host's USE, and the reason names the package and constraint.
+		return hostDeclinedGates(depth, validate.UndeterminedDependenciesReason(pkg, version, err)), true, nil
 	case !satisfied:
 		if partners := missingCoupledPartners(a.coupledPartners(pkg), missing, scope.Siblings.CPVs); partners != nil {
 			a.logger().Info("build gates: only coupled candidates of this run are missing; running the phases up to patches without them",

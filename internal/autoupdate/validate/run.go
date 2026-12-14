@@ -133,6 +133,12 @@ type Options struct {
 	// replaced. It is a per-CALL func of pkgDir for the reasons DistNames gives.
 	StagedManifest func(pkgDir string) ([]byte, error)
 
+	// QASlots bounds how many pkgcheck scans run at once across every Run that
+	// shares it; each scan's timeout starts once it holds a slot. The applier
+	// passes one channel to all its concurrent runs. Nil is no bound, which is
+	// right for one `overlay validate` run scanning packages one at a time.
+	QASlots chan struct{}
+
 	// LogDir is where a FAILED build gate's whole transcript is retained.
 	//
 	// The gate's findings quote only a SUMMARY; the transcript holds everything
@@ -354,7 +360,7 @@ func Run(ctx context.Context, opts Options) (Report, error) {
 		// Before attachQA, so the gates read in ladder order — options, then the
 		// build gates, then the advisory QA scan that decides nothing.
 		noteBuildDepth(ctx, &res, target, depth, opts)
-		attachQA(ctx, &res, target, qa)
+		attachQA(ctx, &res, target, qa, opts.QASlots)
 		report.Results = append(report.Results, res)
 
 		// After the result is complete, and reading it rather than re-deriving
@@ -1068,9 +1074,7 @@ func unbuildableHereReason(ctx context.Context, stagedRoot string, target ebuild
 	}
 	switch {
 	case err != nil:
-		return fmt.Sprintf(
-			"whether this host holds the build dependencies of %s-%s could not be determined, so no build phase was run: %v",
-			target.atom, target.version, err)
+		return UndeterminedDependenciesReason(target.atom, target.version, err)
 	case !satisfied:
 		return fmt.Sprintf(
 			"this host does not hold the build dependencies of %s-%s, so no build phase was run; %s to validate it here",
@@ -1407,6 +1411,15 @@ func validateOptions(ctx context.Context, target ebuildTarget, distdir string, h
 		return skippedResult(target.atom, target.version, fmt.Sprintf("the ebuild could not be read: %v", err))
 	}
 
+	// An ebuild whose src_configure is a no-op passes no option to anything, so
+	// there is nothing to compare and no archive worth choosing: a package of
+	// prebuilt language packs (app-office/libreoffice-l10n) would otherwise stop
+	// here as HUMAN on every check because no pack is "the" main archive.
+	if noopConfigure, readErr := ebuildHasNoopConfigure(target.path); readErr == nil && noopConfigure {
+		return notApplicableResult(target.atom, target.version,
+			"src_configure is a no-op in this ebuild, so it passes no configure option to compare")
+	}
+
 	if !haveDistdir {
 		return skippedResult(target.atom, target.version,
 			"no distdir could be located, so there is no archive to read the upstream options from")
@@ -1423,9 +1436,14 @@ func validateOptions(ctx context.Context, target ebuildTarget, distdir string, h
 				target.atom, target.version, distdir, err, source.attributed))
 	}
 
-	archive, err := selectDistfile(names, source, distdir, target.version)
+	archive, err := selectDistfile(names, source, distdir, filepath.Base(target.dir), target.version)
 	if err != nil {
-		return skippedResult(target.atom, target.version, err.Error())
+		res := skippedResult(target.atom, target.version, err.Error())
+		// Several archives of this version are on disk and none could be chosen:
+		// the gate's question stands unanswered, which no deeper pass settles.
+		var ambiguous *ambiguousArchiveError
+		res.Gates[0].Undetermined = errors.As(err, &ambiguous)
+		return res
 	}
 
 	declared, err := OptionsFromArchive(ctx, archive)
@@ -1511,7 +1529,7 @@ var suppliedSource = distNameSource{
 // unchanged because four TestFindDistfile_* cases call it directly, and they are
 // the measurement that the Manifest path still behaves as it did.
 func findDistfile(pkgDir, distdir, version string) (string, error) {
-	return selectDistfile(manifestDistNames(pkgDir), manifestSource(pkgDir), distdir, version)
+	return selectDistfile(manifestDistNames(pkgDir), manifestSource(pkgDir), distdir, filepath.Base(pkgDir), version)
 }
 
 // FindDistfile returns the one archive of version listed in pkgDir's Manifest
@@ -1537,8 +1555,9 @@ func FindDistfile(pkgDir, distdir, version string) (string, error) {
 // Chosen: the one present name carrying this version, or the one present name
 // when no name carries any version (snapshot or commit-hash names), or the one
 // of several carrying the version. Anything else is SKIPPED by name — a guess
-// is indistinguishable from a measurement in the report.
-func selectDistfile(names []string, source distNameSource, distdir, version string) (string, error) {
+// is indistinguishable from a measurement in the report. pn, the package name,
+// only breaks a tie between several plain release names (see mainArchive).
+func selectDistfile(names []string, source distNameSource, distdir, pn, version string) (string, error) {
 	// Before anything is joined to distdir, and over the WHOLE list before any of
 	// it is used: the same test ParseManifestDistFilenames applies, applied again
 	// because these names may never have been through it.
@@ -1611,12 +1630,19 @@ func selectDistfile(names []string, source distNameSource, distdir, version stri
 		return "", fmt.Errorf("none of the %d distfiles present in %s carries version %s, so this release's own archive is not on disk: %s%s",
 			len(present), distdir, version, strings.Join(present, ", "), source.attributed)
 	}
-	if main, ok := mainArchive(matching, matched, runtime.GOARCH); ok {
+	if main, ok := mainArchive(matching, matched, pn, runtime.GOARCH); ok {
 		return filepath.Join(distdir, main), nil
 	}
-	return "", fmt.Errorf("cannot tell which of %d distfiles in %s belongs to version %s: %s%s",
-		len(present), distdir, version, strings.Join(present, ", "), source.attributed)
+	return "", &ambiguousArchiveError{msg: fmt.Sprintf("cannot tell which of %d distfiles in %s belongs to version %s: %s%s",
+		len(present), distdir, version, strings.Join(present, ", "), source.attributed)}
 }
+
+// ambiguousArchiveError is selectDistfile's refusal when several present
+// archives carry the version and none is the release's own. It is a type so
+// the option gate can mark itself Undetermined without reading the sentence.
+type ambiguousArchiveError struct{ msg string }
+
+func (e *ambiguousArchiveError) Error() string { return e.msg }
 
 // attachQA adds the package's pkgcheck findings to a result.
 //
@@ -1631,7 +1657,7 @@ func selectDistfile(names []string, source distNameSource, distdir, version stri
 //
 // The reason rides on the QA gate itself, beside the outcome it explains, so
 // it never overwrites the option gate's own reason.
-func attachQA(ctx context.Context, res *EbuildResult, target ebuildTarget, cache map[string]qaResult) {
+func attachQA(ctx context.Context, res *EbuildResult, target ebuildTarget, cache map[string]qaResult, slots chan struct{}) {
 	for _, gate := range res.Gates {
 		if gate.Gate == GateOptions && gate.Outcome == OutcomeSkipped {
 			return
@@ -1640,7 +1666,7 @@ func attachQA(ctx context.Context, res *EbuildResult, target ebuildTarget, cache
 
 	got, seen := cache[target.dir]
 	if !seen {
-		findings, outcome, reason := PkgcheckFindings(ctx, target.dir, target.atom)
+		findings, outcome, reason := pkgcheckFindings(ctx, target.dir, target.atom, slots, qaTimeout)
 		got = qaResult{findings: findings, outcome: outcome, reason: reason}
 		cache[target.dir] = got
 	}

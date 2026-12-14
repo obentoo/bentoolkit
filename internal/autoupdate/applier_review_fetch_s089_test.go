@@ -544,9 +544,10 @@ func TestS089FetchFailureSkipsTheReviewNamingVersionAndError(t *testing.T) {
 // skips the review — the applier never guesses.
 func TestS089FetchWithNoUsableArchiveSkipsTheReview(t *testing.T) {
 	oldName := "m-" + s089fOldVersion + ".tar.gz"
-	// A second plain <pn>-<version> name: a -docs suffix loses to oldName, so it
-	// would not be ambiguous.
-	siblingName := "m-data-" + s089fOldVersion + ".tar.gz"
+	// A second plain name spelled after the package: a -docs suffix, or another
+	// package's name such as m-data, loses to oldName, so it would not be
+	// ambiguous.
+	siblingName := "m-v" + s089fOldVersion + ".tar.gz"
 	cases := []struct {
 		name  string
 		opts  s089fOptions

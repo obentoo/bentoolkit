@@ -229,3 +229,24 @@ func TestClassifyEveryGatePassedStillProvesWithoutTheMark(t *testing.T) {
 		t.Errorf("Classify() = %v, want %v", got, Proved)
 	}
 }
+
+// An option gate that could not choose an archive (libreoffice-l10n 27.2,
+// 2026-12-13) is a question nobody answered: the selected depth's pass beside
+// it must not make the bump Proved, while the same pass beside an ordinary
+// decline still does.
+func TestClassifyUndeterminedDeclineBlocksTheSelectedDepthProof(t *testing.T) {
+	selected := GateFact{Deciding: true, Passed: true, ProvesSelectedDepth: true}
+	ordinary := GateFact{}
+	undetermined := GateFact{Undetermined: true}
+
+	if got := Classify(false, []GateFact{ordinary, selected}); got != Proved {
+		t.Fatalf("an ordinary decline beside the selected pass = %s, want %s", got, Proved)
+	}
+	got := Classify(false, []GateFact{undetermined, selected})
+	if got != Inconclusive {
+		t.Fatalf("an undetermined decline beside the selected pass = %s, want %s", got, Inconclusive)
+	}
+	if state := StateOf(got, []GateFact{undetermined, selected}); state == Ready {
+		t.Fatalf("StateOf = %s: a gate that could not run was counted as a pass", state)
+	}
+}

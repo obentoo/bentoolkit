@@ -205,3 +205,26 @@ func TestPackageOfAtomAndInstalledCPV(t *testing.T) {
 		t.Error("an empty string is not a build id")
 	}
 }
+
+// TestDependenciesSatisfied_ADependencysRequiredUseIsTheHostsUSE is the
+// gst-plugins-zbar resolve of 2026-12-13 through the public entry: the refusal
+// arrives typed, names media-gfx/zbar and its constraint, and the reason the
+// build gates carry says it is this host's USE rather than "could not be
+// determined".
+func TestDependenciesSatisfied_ADependencysRequiredUseIsTheHostsUSE(t *testing.T) {
+	out := readFixture(t, "emerge-required-use-dependency.txt")
+	_, _, err := DependenciesSatisfiedIn(context.Background(), t.TempDir(), "media-plugins/gst-plugins-zbar@stable", "1.28.10",
+		ResolveScope{}, failingEmerge(out))
+	var rue *RequiredUseError
+	if !errors.As(err, &rue) || !errors.Is(err, ErrDependenciesUndetermined) {
+		t.Fatalf("err = %v, want a RequiredUseError that still reads as undetermined", err)
+	}
+	if rue.Package != "media-gfx/zbar-0.23.93-r3::gentoo" || rue.Candidate {
+		t.Fatalf("rue = %+v, want the dependency media-gfx/zbar", rue)
+	}
+	reason := UndeterminedDependenciesReason("media-plugins/gst-plugins-zbar@stable", "1.28.10", err)
+	if strings.Contains(reason, "could not be determined") ||
+		!strings.Contains(reason, "media-gfx/zbar-0.23.93-r3::gentoo") || !strings.Contains(reason, "introspection? ( gtk )") {
+		t.Errorf("reason = %q", reason)
+	}
+}

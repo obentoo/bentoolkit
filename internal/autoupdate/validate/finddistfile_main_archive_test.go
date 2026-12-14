@@ -1,6 +1,7 @@
 package validate
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -41,14 +42,14 @@ func TestFindDistfile_TheReleaseArchiveWinsOverItsBundles(t *testing.T) {
 func TestMainArchive_TheHostArchitectureWins(t *testing.T) {
 	names := []string{"dart-3.13.3-amd64.zip", "dart-3.13.3-arm64.zip"}
 	for goarch, want := range map[string]string{"amd64": "dart-3.13.3-amd64.zip", "arm64": "dart-3.13.3-arm64.zip"} {
-		if got, ok := mainArchive(names, "3.13.3", goarch); !ok || got != want {
+		if got, ok := mainArchive(names, "3.13.3", "", goarch); !ok || got != want {
 			t.Errorf("mainArchive(%s) = %q, %v; want %q", goarch, got, ok, want)
 		}
 	}
-	if got, ok := mainArchive(names, "3.13.3", "riscv64"); ok {
+	if got, ok := mainArchive(names, "3.13.3", "", "riscv64"); ok {
 		t.Errorf("no build for riscv64, yet %q was picked", got)
 	}
-	if got, ok := mainArchive([]string{"m-1.0-docs.tar.gz", "m-1.0-extras.tar.gz"}, "1.0", "amd64"); ok {
+	if got, ok := mainArchive([]string{"m-1.0-docs.tar.gz", "m-1.0-extras.tar.gz"}, "1.0", "", "amd64"); ok {
 		t.Errorf("two primary archives and no architecture to tell them apart, yet %q was picked", got)
 	}
 }
@@ -132,5 +133,56 @@ func TestIsBundledDistfile_MarkerNeedsABoundary(t *testing.T) {
 		if got := isBundledDistfile(name); got != want {
 			t.Errorf("isBundledDistfile(%q) = %v; want %v", name, got, want)
 		}
+	}
+}
+
+// libreofficeTestingDistfiles is what the 2026-12-13 check fetched for
+// app-office/libreoffice 27.2.0.0_beta1, minus the bundled third-party zips
+// that carry no version of the release.
+var libreofficeTestingDistfiles = []string{
+	"Java-WebSocket-1.6.0.tar.gz",
+	"box2d-3.2.0.tar.gz",
+	"libreoffice-27.2.0.0.beta1.tar.xz",
+	"libreoffice-branding-gentoo-0.8.tar.xz",
+	"libreoffice-help-27.2.0.0.beta1.tar.xz",
+	"skia-m150-31238c6efe24011a423df82c2816876f700cf58b.tar.xz",
+}
+
+// TestFindDistfile_ThePackageNamedArchiveWinsAmongPlainNames: libreoffice's
+// help tarball is as plain a release name as the source tarball, so only the
+// package name tells them apart.
+func TestFindDistfile_ThePackageNamedArchiveWinsAmongPlainNames(t *testing.T) {
+	overlay := overlayWith(t, "app-office/libreoffice", "27.2.0.0_beta1", goldenEbuild, libreofficeTestingDistfiles[0])
+	pkgDir := filepath.Join(overlay, "app-office", "libreoffice")
+	manifestNaming(t, pkgDir, libreofficeTestingDistfiles...)
+	distdir := t.TempDir()
+	for _, name := range libreofficeTestingDistfiles {
+		linkInto(t, buildTarGz(t, map[string]string{"x/meson.build": "project('x')\n"}), filepath.Join(distdir, name))
+	}
+	s089vChosen(t, pkgDir, distdir, "27.2.0.0_beta1", "libreoffice-27.2.0.0.beta1.tar.xz")
+}
+
+func TestMainArchive_PackageNameBreaksOnlyAPlainTie(t *testing.T) {
+	plainTie := []string{"libreoffice-27.2.tar.xz", "libreoffice-help-27.2.tar.xz"}
+	if got, ok := mainArchive(plainTie, "27.2", "libreoffice", "amd64"); !ok || got != "libreoffice-27.2.tar.xz" {
+		t.Errorf("mainArchive = %q, %v; want the package-named archive", got, ok)
+	}
+	if got, ok := mainArchive(plainTie, "27.2", "LibreOffice", "amd64"); !ok || got != "libreoffice-27.2.tar.xz" {
+		t.Errorf("mainArchive with a differently cased pn = %q, %v", got, ok)
+	}
+	if got, ok := mainArchive(plainTie, "27.2", "", "amd64"); ok {
+		t.Errorf("no package name given, yet %q was picked", got)
+	}
+	if got, ok := mainArchive([]string{"m_1.0.tar.gz", "m-v1.0.zip", "other-1.0.tar.gz"}, "1.0", "m", "amd64"); ok {
+		t.Errorf("two archives named after the package, yet %q was picked", got)
+	}
+	// The langpacks of app-office/libreoffice-l10n: none is plain, so the
+	// package name is never consulted and the pick still declines.
+	packs := []string{
+		"LibreOffice_27.2.0.0.beta1_Linux_x86-64_rpm_langpack_de.tar.gz",
+		"LibreOffice_27.2.0.0.beta1_Linux_x86-64_rpm_helppack_de.tar.gz",
+	}
+	if got, ok := mainArchive(packs, "27.2.0.0.beta1", "libreoffice-l10n", "amd64"); ok {
+		t.Errorf("language packs have no main archive, yet %q was picked", got)
 	}
 }

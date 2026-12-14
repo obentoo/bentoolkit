@@ -1073,6 +1073,35 @@ and the reviewer after them.
 On the screen, a failed package folds the info findings into a count; the
 JSON report lists each one.
 
+An ebuild whose `src_configure` is a no-op (`src_configure() { :; }`) passes
+no configure option, so the gate is not applicable there and no archive is
+read: app-office/libreoffice-l10n ships only language and help packs.
+
+The gate reads one archive: the release's own. Among several that carry the
+version it sets aside bundles (`-vendor`, `-crates`, ...), signatures and names
+with no archive extension, then prefers a plain `<pn>-<version>.<ext>`, and
+among several plain ones the one named after the package
+(`libreoffice-27.2.0.0.beta1.tar.xz` over `libreoffice-help-27.2.0.0.beta1.tar.xz`).
+When it still cannot tell which archive is the release's
+(app-office/libreoffice-l10n ships only 180 language and help packs), the gate
+is SKIPPED with `cannot tell which of N distfiles …`, and that skip is not one
+a deeper pass covers: the bump is not READY on a passing `patches` or
+`configure` gate beside it (the check reports it HUMAN, naming the option
+gate), and `--apply` does not publish it (`not promoted: the options gate of …
+could not run`). An archive that is simply not on disk keeps the older reading:
+a skip beside the selected depth's pass.
+
+#### The QA gate
+
+The `qa` gate runs `pkgcheck scan` on the staged package and never decides a
+verdict. pkgcheck already uses every CPU, so a batch runs at most two scans at
+once, whatever `--concurrency` is; each waits for a slot, and its two-minute
+budget starts once it holds one. A scan stopped by that budget is retried
+once, and if it times out again the gate is SKIPPED with `pkgcheck timed out
+after 2m0s for … on each of 2 attempts … this is not a QA finding`, distinct
+from a pkgcheck that ran and failed. The manifest coverage scan shares the same
+slots.
+
 #### Where the build gates run
 
 `autoupdate.build.backend` (or `--build-backend` for one run) says where the
@@ -1140,6 +1169,16 @@ dependency this host lacks, and the build gates are declined (WAIT) naming it.
   `/etc/portage/package.unmask`) or to validate the bump in a lab VM.
   `bentoo overlay cooldown confirm` is never suggested: it releases the
   version to every user, and a local validation is no reason to do that.
+- **A REQUIRED_USE refusal is this host's USE configuration.** When the
+  resolve stops at `The following REQUIRED_USE flag constraints are
+  unsatisfied` and `.autoupdate/targets.toml` does not explain it, the build
+  gates wait on the host and the reason names the package emerge refused and
+  the constraint, instead of "could not be determined":
+  `this host's USE configuration does not satisfy the REQUIRED_USE of
+  media-gfx/zbar-0.23.93-r3::gentoo, a dependency of
+  media-plugins/gst-plugins-zbar@stable-1.28.10 (introspection? ( gtk ))`.
+  Changing that package's USE in `/etc/portage/package.use` lets this host
+  build the bump.
 - **A dependency no ebuild satisfies is the candidate's defect.** When the
   resolve stops at `there are no ebuilds to satisfy "<atom>"` and the package
   requiring `<atom>` is the candidate itself, no repository this host has

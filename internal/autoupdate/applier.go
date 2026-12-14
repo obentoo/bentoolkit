@@ -1941,6 +1941,13 @@ func (r *applyRun) promotionRefusal(ctx context.Context) error {
 		return err
 	}
 
+	// A gate that could not answer is not a SKIPPED that promotes: the same
+	// rule that keeps the check's verdict from READY, applied where the gates
+	// ran in this apply.
+	if err := refuseUndetermined(r.gates, r.pkg, r.newVersion); err != nil {
+		return err
+	}
+
 	// The candidate may be published only once every gate up to the selected
 	// depth has reported PASS or SKIPPED. The rule lives in one pure function so it
 	// is asserted directly rather than only through a real promotion, and so that a

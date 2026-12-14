@@ -289,8 +289,9 @@ func unsatisfiedDependencies(ctx context.Context, stagedRoot, atom, version stri
 	cmd.Stderr = &stderr
 
 	if err := cmd.Run(); err != nil {
-		if constraints := requiredUseConstraints(stdout.String() + "\n" + stderr.String()); len(constraints) > 0 {
-			return nil, fmt.Errorf("the pretend resolve of %s failed: %w", spec, &RequiredUseError{Constraints: constraints, cause: err})
+		if rue := requiredUseFailure(stdout.String()+"\n"+stderr.String(), cleanAtom); rue != nil {
+			rue.cause = err
+			return nil, fmt.Errorf("the pretend resolve of %s failed: %w", spec, rue)
 		}
 		// No ebuild anywhere satisfies one of the candidate's own dependencies:
 		// a defect of the candidate, not of this host.
@@ -673,18 +674,84 @@ func namesPackageUnderTest(spec, atom string) bool {
 // constraints the selected ebuild does not meet under this host's USE.
 const requiredUseHeader = "The following REQUIRED_USE flag constraints are unsatisfied:"
 
-// RequiredUseError is a pretend resolve that failed because the candidate's
-// REQUIRED_USE cannot be met with this host's USE. It still wraps
+// RequiredUseError is a pretend resolve that failed because an ebuild's
+// REQUIRED_USE cannot be met with this host's USE: the candidate's own, or that
+// of a dependency the resolve selected (media-gfx/zbar's introspection? ( gtk )
+// under media-plugins/gst-plugins-zbar, 2026-12-13). It still wraps
 // ErrDependenciesUndetermined through DependenciesSatisfied, so a caller that
 // does not look for it keeps the old answer; one that does can tell it apart
 // from a resolve that merely could not run.
 type RequiredUseError struct {
 	Constraints []string
-	cause       error
+	// Package is the category/package-version::repository whose REQUIRED_USE
+	// emerge refused, empty when its output did not name one.
+	Package string
+	// Candidate reports that Package is the package under test rather than a
+	// dependency of it.
+	Candidate bool
+	cause     error
 }
 
 func (e *RequiredUseError) Error() string {
-	return "REQUIRED_USE unsatisfied: " + strings.Join(e.Constraints, "; ")
+	if e.Package == "" {
+		return "REQUIRED_USE unsatisfied: " + strings.Join(e.Constraints, "; ")
+	}
+	return "REQUIRED_USE of " + e.Package + " unsatisfied: " + strings.Join(e.Constraints, "; ")
+}
+
+// requiredUseFailure reads a REQUIRED_USE refusal out of emerge's output, or
+// returns nil when there is none. The refused package is the "- <cpv>::<repo>"
+// line emerge prints after "The ebuild selected to satisfy ... has unmet
+// requirements.", the last one before the constraint block; atom is the clean
+// category/package under test.
+func requiredUseFailure(output, atom string) *RequiredUseError {
+	constraints := requiredUseConstraints(output)
+	if len(constraints) == 0 {
+		return nil
+	}
+	rue := &RequiredUseError{Constraints: constraints}
+	before, _, _ := strings.Cut(output, requiredUseHeader)
+	for _, line := range strings.Split(before, "\n") {
+		rest, ok := strings.CutPrefix(strings.TrimSpace(line), "- ")
+		if fields := strings.Fields(rest); ok && len(fields) > 0 && strings.Contains(fields[0], "/") {
+			rue.Package = fields[0]
+		}
+	}
+	if rue.Package != "" {
+		name, _, _ := strings.Cut(rue.Package, "::")
+		rue.Candidate = namesPackageUnderTest(name, atom)
+	}
+	return rue
+}
+
+// UndeterminedDependenciesReason is the SKIPPED reason for build gates whose
+// dependency probe returned err (an ErrDependenciesUndetermined). A REQUIRED_USE
+// refusal is not "could not be determined": emerge did answer, and the answer
+// is this host's USE configuration, so the reason names the package whose
+// REQUIRED_USE is unmet and the constraint, and the operator's next action.
+// The applier and Run both word it here so the two cannot drift.
+func UndeterminedDependenciesReason(atom, version string, err error) string {
+	var rue *RequiredUseError
+	if !errors.As(err, &rue) {
+		return fmt.Sprintf(
+			"whether this host holds the build dependencies of %s-%s could not be determined, so no build phase was run: %v",
+			atom, version, err)
+	}
+	constraints := strings.Join(rue.Constraints, "; ")
+	switch {
+	case rue.Package == "":
+		return fmt.Sprintf("this host's USE configuration does not satisfy a REQUIRED_USE constraint in the resolve of %s-%s (%s), "+
+			"so no build phase was run; adjust the USE in /etc/portage/package.use to validate it here",
+			atom, version, constraints)
+	case rue.Candidate:
+		return fmt.Sprintf("this host's USE configuration does not satisfy the REQUIRED_USE of %s itself (%s), "+
+			"so no build phase was run; adjust its USE in /etc/portage/package.use to validate it here",
+			rue.Package, constraints)
+	default:
+		return fmt.Sprintf("this host's USE configuration does not satisfy the REQUIRED_USE of %s, a dependency of %s-%s (%s), "+
+			"so no build phase was run; adjust that package's USE in /etc/portage/package.use to validate it here",
+			rue.Package, atom, version, constraints)
+	}
 }
 
 func (e *RequiredUseError) Unwrap() error { return e.cause }

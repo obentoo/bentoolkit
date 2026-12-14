@@ -35,6 +35,7 @@ func ReportGateFacts(gates []GateResult, selectedDepth string) []report.GateFact
 			Failed:              gate.Outcome == OutcomeFailed,
 			Cause:               string(gate.Declined),
 			ProvesSelectedDepth: selectedGate != "" && gate.Gate == selectedGate,
+			Undetermined:        gate.Undetermined,
 		})
 	}
 
