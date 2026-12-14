@@ -32,6 +32,9 @@ type GuardIssue struct {
 	// Package and Slot are the atom the line masks, "" when the line is not
 	// of the guard's form.
 	Package, Slot string
+	// BelowMirror is set when the only fault is a bound below our mirror in
+	// that SLOT: the next publish of that SLOT moves it (MoveGuardBounds).
+	BelowMirror bool
 }
 
 // String renders the issue the way a linter prints one.
@@ -73,8 +76,8 @@ func StaleGuard(overlay string) ([]GuardIssue, error) {
 		case !inside, t == "", strings.HasPrefix(t, "#"):
 			continue
 		}
-		if reason := staleEntry(overlay, t); reason != "" {
-			issue := GuardIssue{Line: i + 1, Text: t, Reason: reason}
+		if reason, below := staleEntry(overlay, t); reason != "" {
+			issue := GuardIssue{Line: i + 1, Text: t, Reason: reason, BelowMirror: below}
 			if m := guardAtomRe.FindStringSubmatch(t); m != nil {
 				issue.Package, issue.Slot = m[1], m[3]
 			}
@@ -87,20 +90,21 @@ func StaleGuard(overlay string) ([]GuardIssue, error) {
 	return issues, nil
 }
 
-// staleEntry is why one guard line is stale, "" when it still guards a mirror.
-func staleEntry(overlay, line string) string {
+// staleEntry is why one guard line is stale, "" when it still guards a mirror,
+// and whether that reason is only a bound below our mirror.
+func staleEntry(overlay, line string) (string, bool) {
 	m := guardAtomRe.FindStringSubmatch(line)
 	if m == nil || !ebuild.IsValidVersion(m[2]) {
-		return "not of the form >category/package-PVR:SLOT::gentoo"
+		return "not of the form >category/package-PVR:SLOT::gentoo", false
 	}
 	pkg, bound, slot, repo := m[1], m[2], m[3], m[4]
 	if repo != "::gentoo" {
-		return "not qualified ::gentoo, so it masks the overlay's own ebuilds instead of ::gentoo's"
+		return "not qualified ::gentoo, so it masks the overlay's own ebuilds instead of ::gentoo's", false
 	}
 	category, pn, _ := strings.Cut(pkg, "/")
 	vs, err := readVersions(overlay, category, pn)
 	if err != nil {
-		return fmt.Sprintf("the overlay's %s could not be read: %v", pkg, err)
+		return fmt.Sprintf("the overlay's %s could not be read: %v", pkg, err), false
 	}
 	var inSlot []version
 	for _, v := range vs {
@@ -109,16 +113,16 @@ func staleEntry(overlay, line string) string {
 		}
 	}
 	if len(inSlot) == 0 {
-		return fmt.Sprintf("the overlay no longer carries %s:%s, so the mask hides every ::gentoo version above %s with nothing of ours in its place", pkg, slot, bound)
+		return fmt.Sprintf("the overlay no longer carries %s:%s, so the mask hides every ::gentoo version above %s with nothing of ours in its place", pkg, slot, bound), false
 	}
 	top := best(inSlot)
 	if !ListsTarget(top.body, Target) {
-		return fmt.Sprintf("the overlay's %s-%s no longer lists %s, so the mask hides ::gentoo's versions above %s for nothing", pkg, top.pvr, Target, bound)
+		return fmt.Sprintf("the overlay's %s-%s no longer lists %s, so the mask hides ::gentoo's versions above %s for nothing", pkg, top.pvr, Target, bound), false
 	}
 	if ebuild.CompareVersions(bound, top.pvr) < 0 {
-		return fmt.Sprintf("the bound %s is below our mirror %s-%s: move it to our version or drop the line", bound, pkg, top.pvr)
+		return fmt.Sprintf("the bound %s is below our mirror %s-%s: move it to our version or drop the line", bound, pkg, top.pvr), true
 	}
-	return ""
+	return "", false
 }
 
 // StaleGuardFor is StaleGuard narrowed to the lines that mask pkg's SLOT

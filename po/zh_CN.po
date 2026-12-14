@@ -1073,6 +1073,10 @@ msgid "Upload pending: %d (upload the tarball, then run --apply again)"
 msgstr "上传待处理：%d（上传 tarball 后重新运行 --apply）"
 
 #: cmd/bentoo/overlay_autoupdate.go
+msgid "Repair pending: %d (run --repair <package>, kept in pending)"
+msgstr "待修复：%d（运行 --repair <软件包>，保留在待处理中）"
+
+#: cmd/bentoo/overlay_autoupdate.go
 msgid "Failed:   %d"
 msgstr "失败：  %d"
 
@@ -1125,6 +1129,14 @@ msgid "Staged:  %s"
 msgstr "已暂存： %s"
 
 #: cmd/bentoo/overlay_autoupdate.go
+msgid "Status:  Repair pending (kept in pending)"
+msgstr "状态： 待修复（保留在待处理中）"
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Repair:  bentoo overlay autoupdate --repair %s"
+msgstr "修复： bentoo overlay autoupdate --repair %s"
+
+#: cmd/bentoo/overlay_autoupdate.go
 msgid "Status:  Success"
 msgstr "状态：  成功"
 
@@ -1171,10 +1183,6 @@ msgstr "日志：   %s"
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "(the tree the gates read — inspect it, or re-run a gate there by hand)"
 msgstr "（门禁读取的树 — 请检查它，或手动在那里重新运行一个门禁）"
-
-#: cmd/bentoo/overlay_autoupdate.go
-msgid "Repair:  bentoo overlay autoupdate --repair %s"
-msgstr "修复： bentoo overlay autoupdate --repair %s"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Removed: %s (%d ebuilds)"
@@ -1747,6 +1755,10 @@ msgstr "捆绑包：        %s"
 #: cmd/bentoo/overlay_autoupdate_repair.go
 msgid "Start an interactive claude session in %s?"
 msgstr "是否在 %s 中启动交互式 claude 会话？"
+
+#: cmd/bentoo/overlay_autoupdate_repair.go
+msgid "Re-validating the repair"
+msgstr "正在重新验证修复"
 
 #: cmd/bentoo/overlay_autoupdate_repair.go
 msgid "Re-validation"

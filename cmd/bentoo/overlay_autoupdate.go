@@ -2163,7 +2163,7 @@ func (ar *autoupdateRun) displayApplyAllResults(results []*autoupdate.ApplyResul
 	}
 	displayUnprovenGroups(groupUnproven(results))
 
-	applied, obsolete, held, waiting, unproven, uploads := 0, 0, 0, 0, 0, 0
+	applied, obsolete, held, waiting, unproven, uploads, repairs := 0, 0, 0, 0, 0, 0, 0
 	for _, r := range results {
 		switch {
 		case r == nil:
@@ -2179,12 +2179,16 @@ func (ar *autoupdateRun) displayApplyAllResults(results []*autoupdate.ApplyResul
 			applied++
 		case uploadPending(r):
 			uploads++
+		case repairPending(r):
+			repairs++
 		}
 	}
 	// A pending upload reaches here as an Apply that returned an error, so the
 	// batch counted it; the bump did not fail, its tarball is owed a manual
 	// upload, and it has its own line.
-	failures = max(failures-uploads, 0)
+	// A kept repair session is counted the same way: the apply refused to
+	// restage over it, which is the bump waiting on --repair, not failing.
+	failures = max(failures-uploads-repairs, 0)
 
 	fmt.Println()
 	output.Header.Println(i18n.T("Apply All Summary"))
@@ -2204,12 +2208,21 @@ func (ar *autoupdateRun) displayApplyAllResults(results []*autoupdate.ApplyResul
 	if uploads > 0 {
 		output.Warning.Printf("  "+i18n.T("Upload pending: %d (upload the tarball, then run --apply again)")+"\n", uploads)
 	}
+	if repairs > 0 {
+		output.Warning.Printf("  "+i18n.T("Repair pending: %d (run --repair <package>, kept in pending)")+"\n", repairs)
+	}
 	if failures > 0 {
 		output.Error.Printf("  "+i18n.T("Failed:   %d")+"\n", failures)
 	}
 	if applied > 0 {
 		output.Info.Println(noteApplyNotPublished())
 	}
+}
+
+// repairPending reports a bump the apply left alone because its staged tree
+// holds a --repair session's work (autoupdate.ErrRepairPending).
+func repairPending(r *autoupdate.ApplyResult) bool {
+	return r != nil && errors.Is(r.Error, autoupdate.ErrRepairPending)
 }
 
 // uploadPending reports a bump that stopped only because its generated vendor
@@ -2274,6 +2287,14 @@ func (ar *autoupdateRun) displayApplyResult(result *autoupdate.ApplyResult) {
 		output.Warning.Println("    " + i18n.T("Status:  Upload pending"))
 		output.Warning.Printf("    "+i18n.T("Action:  %s")+"\n", action)
 		output.Info.Println("             " + i18n.T("(then re-run --apply: the served tarball is fetched, not regenerated)"))
+		if result.StagedPath != "" {
+			output.Info.Printf("    "+i18n.T("Staged:  %s")+"\n", result.StagedPath)
+		}
+	} else if repairPending(result) {
+		// Not a failure either: a --repair session's tree is kept on purpose
+		// and the apply refuses to restage over it (scrcpy 5.1, 2026-12-14).
+		output.Warning.Println("    " + i18n.T("Status:  Repair pending (kept in pending)"))
+		output.Warning.Printf("    "+i18n.T("Repair:  bentoo overlay autoupdate --repair %s")+"\n", result.Package)
 		if result.StagedPath != "" {
 			output.Info.Printf("    "+i18n.T("Staged:  %s")+"\n", result.StagedPath)
 		}

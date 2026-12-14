@@ -96,6 +96,7 @@ const (
 	LintRedundantEnabled = "redundant-enabled"
 	LintFieldOrder       = "field-order"
 	LintLegacyBase       = "legacy-base"
+	LintGitwebFallback   = "gitweb-without-fallback"
 )
 
 // Repair actions. A rule says WHAT is wrong; the action says what `--lint --fix`
@@ -236,6 +237,7 @@ func lintRegistryData(log *slog.Logger, overlayPath string, data []byte) ([]Lint
 	// Overlay-aware check: an entry covering a directory that holds more than one
 	// release line, without saying which line it tracks.
 	issues = append(issues, lintUntrackedReleaseLines(overlayPath, cfg.Packages)...)
+	issues = append(issues, lintGitwebWithoutFallback(cfg.Packages)...)
 
 	return issues, nil
 }

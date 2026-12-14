@@ -16,6 +16,12 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   vendor tarball generated: `go mod vendor` runs in `<top>/<vendor_subdir>` and
   the tarball holds `<top>/<vendor_subdir>/vendor`. Before, generation stopped
   with "expected a single top directory holding go.mod".
+- **`--lint` reports a gitweb.gentoo.org probe with no fallback.** gitweb
+  answered 502 on 2026-12-13 and 2026-12-14, and every enabled record that
+  probed only it became a check ERROR (catalyst, then java-config). The new
+  `gitweb-without-fallback` rule names each such record; it offers no
+  `--fix`, because the GitHub mirror's tag names differ per repository and
+  the pattern has to be measured.
 
 ### Fixed
 
@@ -34,6 +40,22 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   offline; it was reported as WAIT "environment". The patches gate now fails
   with the transcript's cause and the build fault classifier no longer blames
   the host.
+- **The mirror guard no longer warns about a sibling SLOT's line its own bump
+  moves.** `--apply all` of net-libs/webkit-gtk:4.1 warned that the `:6`
+  guard line was stale, and the `:6` apply moved it a moment later. A line
+  whose only fault is a bound below our mirror in another SLOT is left to that
+  SLOT's publish; a line nobody else fixes is still reported, and `--lint`
+  sees every one.
+- **A failed manifest step writes its error once per row.** The validation
+  table showed the whole download transcript twice for
+  net-im/telegram-desktop-bin 7.5.3, once under `patches` and again under
+  `options`; the build gates now point at the `options` gate instead.
+- **`--apply` counts a kept `--repair` session apart from failures.** A bump
+  whose staged tree holds a repair session is refused on purpose; its row now
+  says "Repair pending" with the `--repair` command, and the summary gives it
+  its own line instead of "Failed" (app-mobilephone/scrcpy 5.1).
+- **"Re-validating the repair" is translated.** It was the one live-region
+  title passed to the reporter without `i18n.T`.
 
 ### Security
 
@@ -49,6 +71,11 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   v0.161.8 (both linked only into the `chromedp`-tagged build), plus the
   indirect `golang.org/x` modules (`mod`, `text`, `tools`, `vuln`,
   `telemetry`), `mattn/go-runewidth` and the test-only `teatest`.
+- **A missing acct-group/acct-user no longer stops the build gates below
+  `install`.** Such a package only creates a system account, which no phase
+  before `src_install` reads, so net-vpn/obscura waited on every run for
+  `acct-group/obscura-0` although its configure phase never looks the group
+  up. At depth `install` the account is still required.
 
 ## [0.57.0] - 2026-12-14
 

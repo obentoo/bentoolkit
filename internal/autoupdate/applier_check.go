@@ -232,7 +232,10 @@ func (a *Applier) Validate(ctx context.Context, pkg string, ceiling validate.Dep
 			Reason:   fmt.Sprintf("the manifest step failed for %s-%s, so the candidate has no digested distfile for any gate to read: %v", pkg, newVersion, err),
 			Declined: cause,
 		})
-		gates = append(gates, declined(depth.Depth, fmt.Sprintf("the manifest step failed for %s-%s: %v", pkg, newVersion, err))...)
+		// The error is written once, on the options gate above: the report
+		// joins every distinct gate reason, so repeating it here printed the
+		// whole wget transcript twice per row (telegram-desktop-bin, 2026-12-14).
+		gates = append(gates, declined(depth.Depth, fmt.Sprintf("the manifest step failed for %s-%s (its error is under the options gate)", pkg, newVersion))...)
 		return checkResult(pkg, newVersion, local, depth, gates)
 	}
 

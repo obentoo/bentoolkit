@@ -111,3 +111,32 @@ func TestApply_MirrorGuardNotMovedOntoANonMirror(t *testing.T) {
 		t.Errorf("moved %+v, stale %+v; want the line reported, not moved", r.MirrorGuardMoved, r.MirrorGuard)
 	}
 }
+
+// TestApply_MirrorGuardIgnoresASiblingSlot is the webkit-gtk run of
+// 2026-12-14: the :4.1 apply moved its own line and then warned that the :6
+// line was stale, which the :6 apply moved a moment later. A sibling SLOT's
+// line is not this apply's to report; --lint still sees it.
+func TestApply_MirrorGuardIgnoresASiblingSlot(t *testing.T) {
+	const from, to = "1.4.369_p20261123", "1.4.369_p20261126"
+	sibling := ">media-libs/vulkan-layers-1.0:1::gentoo"
+	mask := mirror.GuardBegin + "\n>media-libs/vulkan-layers-" + from + ":0::gentoo\n" + sibling + "\n" + mirror.GuardEnd + "\n"
+	f := newCooldownFixture(t, []cooldownBump{{vulkanLayersPkg, from, to}}, nil, nil, mask)
+	createTestEbuildFileWithContent(t, f.overlay, vulkanLayersPkg, from, vulkanLayersEbuild)
+	createTestEbuildFileWithContent(t, f.overlay, vulkanLayersPkg, "1.2",
+		strings.Replace(vulkanLayersEbuild, `SLOT="0"`, `SLOT="1"`, 1))
+
+	r := applyOne(t, f, vulkanLayersPkg)
+	if !r.Success {
+		t.Fatalf("the apply failed: %v", r.Error)
+	}
+	if len(r.MirrorGuardMoved) != 1 || r.MirrorGuardMoved[0].To != to {
+		t.Errorf("MirrorGuardMoved = %+v, want the SLOT 0 line moved to %s", r.MirrorGuardMoved, to)
+	}
+	if r.MirrorGuard != nil {
+		t.Errorf("MirrorGuard = %+v: the SLOT 1 line belongs to SLOT 1's own bump", r.MirrorGuard)
+	}
+	issues, err := mirror.StaleGuardFor(f.overlay, vulkanLayersPkg, "1")
+	if err != nil || len(issues) != 1 {
+		t.Errorf("--lint must still report the SLOT 1 line: %+v, %v", issues, err)
+	}
+}

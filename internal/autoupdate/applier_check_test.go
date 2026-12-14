@@ -35,6 +35,7 @@ package autoupdate
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate/validate"
@@ -142,6 +143,25 @@ func TestValidate_ManifestFault_DeclinesOverTheCandidate(t *testing.T) {
 	result := applier.Validate(t.Context(), pkg, validate.DepthNone)
 
 	assertCandidateDeclined(t, result.Gates, "a manifest step that failed")
+}
+
+// TestValidate_ManifestFault_ErrorWrittenOnce: the report joins every
+// distinct gate reason, so the manifest error must live on one gate only.
+// On 2026-12-14 telegram-desktop-bin's row carried the same wget transcript
+// under patches and under options.
+func TestValidate_ManifestFault_ErrorWrittenOnce(t *testing.T) {
+	applier, pkg := checkFixture(t, filepath.Join(t.TempDir(), "staging"), true)
+	result := applier.Validate(t.Context(), pkg, validate.DepthCompile)
+
+	var withError int
+	for _, gate := range result.Gates {
+		if strings.Contains(gate.Reason, "the manifest step failed") && !strings.Contains(gate.Reason, "its error is under the options gate") {
+			withError++
+		}
+	}
+	if withError != 1 {
+		t.Errorf("%d gates carry the manifest error, want 1: %+v", withError, result.Gates)
+	}
 }
 
 // TestHostDeclinedGates_StillPromote — R1.3, and story 033's R3.12 held.
