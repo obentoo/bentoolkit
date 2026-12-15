@@ -215,7 +215,7 @@ func mirrorPatchedRewrite(oldVersion, newVersion string, keywordsTagged bool) st
 		keywordsClause = " and KEYWORDS reduced to " + overlayBaselineKeywords
 	}
 	return fmt.Sprintf("Based on ::gentoo's %s ebuild, bumped ahead of ::gentoo to %s with python3_15 added to PYTHON_COMPAT%s "+
-		"(BENTOO-DIVERGENCE tags in the ebuild); no code change. "+
+		"(BENTOO-DIVERGENCE tags in the ebuild). "+
 		"Set enabled = false and remove the copy once ::gentoo ships the current version with python3_15.",
 		oldVersion, newVersion, keywordsClause)
 }
