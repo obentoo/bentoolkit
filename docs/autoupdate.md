@@ -858,9 +858,21 @@ mechanical half:
 - a single-line `KEYWORDS="…"` becomes `KEYWORDS="~amd64"`, the overlay
   baseline;
 - a `# BENTOO-DIVERGENCE: KEYWORDS - ~amd64 only: …` tag is added beside the
-  other divergence tags, unless a KEYWORDS tag is already there.
+  other divergence tags, unless a KEYWORDS tag is already there;
+- the overlay's template header, exactly `# Mirrored from ::gentoo only to add
+  python3_15: no code change is needed` / `# for it. Drop this copy once
+  ::gentoo lists python3_15.`, becomes `# Based on ::gentoo's <old> ebuild,
+  bumped ahead of ::gentoo to <new> with python3_15 added to PYTHON_COMPAT.`;
+- the template `patched` text, exactly `Mirrored from ::gentoo at the same
+  version only to widen PYTHON_COMPAT to python3_15 (BENTOO-DIVERGENCE tags in
+  the ebuild); no code change. Set enabled = false and remove the copy once
+  ::gentoo lists python3_15.`, becomes `Based on ::gentoo's <old> ebuild,
+  bumped ahead of ::gentoo to <new> with python3_15 added to PYTHON_COMPAT and
+  KEYWORDS reduced to ~amd64 (…)` (the KEYWORDS clause only when the tag was
+  added).
 
-The prose half is left to you, and the apply summary says so — naming only
+Any other wording was written by hand and may say something a rewrite would
+lose, so it is left to you, and the apply summary says so — naming only
 the prose that exists (a header comment that says "Mirrored from ::gentoo",
 a registry `patched` text that does), and staying silent for a bump of a
 package that has neither:

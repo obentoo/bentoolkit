@@ -59,6 +59,13 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   the record began. The sweep is now recorded per swept directory, the block's
   files belong to every package's scope, and the record begins before the
   cooldown release.
+- **A python3_15 mirror bumped past ::gentoo gets its template prose
+  rewritten.** The apply added the KEYWORDS divergence tag but left the
+  "Mirrored from ::gentoo only to add python3_15" header and the record's
+  `patched` text, then warned about them (dev-libs/libinput 1.32.0 → 1.33.0).
+  When either is exactly the overlay's template it is now rewritten to the
+  "Based on ::gentoo's <old> ebuild, bumped ahead of ::gentoo to <new>" form;
+  hand-written text still gets the warning.
 
 ### Security
 
