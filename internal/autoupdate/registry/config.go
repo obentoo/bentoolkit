@@ -589,6 +589,9 @@ func (c *PackageConfig) IsHeld() bool {
 	return c.Hold
 }
 
+// RefusedHold is RefusedBy's answer for a record with hold = true.
+const RefusedHold = "hold = true"
+
 // RefusedBy names the packages.toml key that keeps pkg out of autoupdate —
 // "hold = true" or "enabled = false" — or returns "" when nothing does, including
 // when pkg has no record. Hold is named first because it is the stronger
@@ -599,7 +602,7 @@ func RefusedBy(configs map[string]PackageConfig, pkg string) string {
 	case !ok:
 		return ""
 	case cfg.IsHeld():
-		return "hold = true"
+		return RefusedHold
 	case !cfg.IsEnabled():
 		return "enabled = false"
 	}

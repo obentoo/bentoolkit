@@ -906,8 +906,13 @@ KEYWORDS):
 - **overtaken** — ::gentoo is higher and lacks `python3_15`. The check queues a
   **re-mirror** at ::gentoo's exact version, revision included, unless
   upstream's own candidate is already above ::gentoo's (that bump overtakes it
-  back). A record with `hold = true` or `enabled = false` is not queued; the
-  report still lists it and says why.
+  back). A record with `enabled = false` is not queued, nor one with
+  `hold = true` that ::gentoo overtook by a version; the report still lists
+  it and says why. A held record overtaken by a **revision only**
+  (sys-libs/glibc 2.44-r6 → -r7, which changes only `PATCH_VER`) is queued
+  and applied anyway: `hold` guards upstream bumps, and a re-mirror copies
+  ::gentoo's own ebuild of the same version, still refused (HUMAN) when our
+  copy diverges beyond the python target.
 - **redundant** — a declared mirror (header or `patched` text) whose ::gentoo
   version lists `python3_15` at ours or above, and whose ebuild does not
   diverge from ::gentoo's beyond `PYTHON_COMPAT`, `KEYWORDS` and comments:

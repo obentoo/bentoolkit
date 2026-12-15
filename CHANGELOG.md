@@ -66,6 +66,12 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   When either is exactly the overlay's template it is now rewritten to the
   "Based on ::gentoo's <old> ebuild, bumped ahead of ::gentoo to <new>" form;
   hand-written text still gets the warning.
+- **`hold = true` no longer blocks a revision-only re-mirror.** sys-libs/glibc
+  is held because a PV bump cannot follow ::gentoo's patchset, and when
+  ::gentoo moved 2.44-r6 to -r7 the overtaken mirror was reported
+  `refused="hold = true"`. A re-mirror copies ::gentoo's own ebuild, so when
+  ::gentoo overtakes a held mirror by a revision only it is queued and applied
+  like any other; a version overtake stays held.
 
 ### Security
 

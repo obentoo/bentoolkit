@@ -2187,7 +2187,7 @@ func splitHeldUpdates(updates []autoupdate.PendingUpdate, cfg *registry.Packages
 	queued := make([]autoupdate.PendingUpdate, 0, len(updates))
 	var held []*autoupdate.ApplyResult
 	for _, update := range updates {
-		if pc, ok := cfg.Packages[update.Package]; ok && pc.IsHeld() {
+		if pc, ok := cfg.Packages[update.Package]; ok && pc.IsHeld() && !autoupdate.HoldAllowsUpdate(update) {
 			held = append(held, &autoupdate.ApplyResult{
 				Package:    update.Package,
 				OldVersion: update.CurrentVersion,

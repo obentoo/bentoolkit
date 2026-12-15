@@ -41,3 +41,14 @@ func TestSplitHeldUpdates_LeavesHeldRecordsOutOfTheBatch(t *testing.T) {
 		t.Errorf("a nil config must queue everything, got %d queued and %v held", len(q), h)
 	}
 }
+
+// A held record's revision-only re-mirror is queued: hold guards upstream
+// bumps, not ::gentoo's own revision.
+func TestSplitHeldUpdates_QueuesAHeldRevisionRemirror(t *testing.T) {
+	cfg := &registry.PackagesConfig{Packages: map[string]registry.PackageConfig{"sys-libs/glibc": {Hold: true}}}
+	updates := []autoupdate.PendingUpdate{{Package: "sys-libs/glibc", CurrentVersion: "2.44-r6", NewVersion: "2.44-r7", Remirror: true}}
+	queued, held := splitHeldUpdates(updates, cfg)
+	if len(queued) != 1 || len(held) != 0 {
+		t.Errorf("queued %+v, held %+v: want the re-mirror queued", queued, held)
+	}
+}

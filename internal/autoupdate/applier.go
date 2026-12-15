@@ -1387,6 +1387,13 @@ func (r *applyRun) refuseHeld() bool {
 	if reason == "" {
 		return false
 	}
+	if update, found := r.a.pending.Get(r.pkg); found && reason == registry.RefusedHold && holdAllowsUpdate(*update) {
+		// hold guards upstream bumps; a revision-only re-mirror is none
+		// (mirror_hold.go), and publishRemirror still refuses a divergent copy.
+		r.a.logger().Info("held record re-mirrored: ::gentoo overtook the mirror by a revision only",
+			"package", r.pkg, "ours", update.CurrentVersion, "gentoo", update.NewVersion)
+		return false
+	}
 	r.result.Held = true
 	r.result.HoldReason = reason
 	if update, found := r.a.pending.Get(r.pkg); found {

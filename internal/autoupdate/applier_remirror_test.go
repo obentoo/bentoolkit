@@ -234,10 +234,10 @@ func TestRemirror_NotQueued(t *testing.T) {
 			t.Errorf("check = %+v, pending = %+v: want upstream's 18.2 bump kept", res, entry)
 		}
 	})
-	t.Run("held record", func(t *testing.T) {
+	t.Run("held record overtaken by a ::gentoo version", func(t *testing.T) {
 		w := newRemirrorWorld(t, "18.1")
 		w.write(t, w.overlay, gdbPkg, "18.1-r2", remirrorOurs(remirrorGentoo("0", "x")))
-		w.write(t, w.gentoo, gdbPkg, "18.1-r3", remirrorGentoo("0", "y"))
+		w.write(t, w.gentoo, gdbPkg, "18.2", remirrorGentoo("0", "y"))
 		held := registry.PackageConfig{Hold: true}
 		res, pending := w.check(t, gdbPkg, held)
 		if res.Skipped != "" || !res.Hold || res.Remirror {
@@ -251,6 +251,46 @@ func TestRemirror_NotQueued(t *testing.T) {
 			t.Errorf("sweep = %+v, %v: want the held mirror reported overtaken, refused by its hold", sweep, err)
 		}
 	})
+}
+
+// TestRemirror_HeldRevisionOvertakeIsRemirrored is sys-libs/glibc on
+// 2026-12-15: hold = true guards upstream bumps, and ::gentoo moved 2.44-r6
+// to -r7 (PATCH_VER only). Re-mirroring copies ::gentoo's own ebuild, so the
+// hold does not block it: queued, not refused by the sweep, and applied.
+func TestRemirror_HeldRevisionOvertakeIsRemirrored(t *testing.T) {
+	w := newRemirrorWorld(t, "18.1")
+	theirs := remirrorGentoo("0", "y")
+	w.write(t, w.overlay, gdbPkg, "18.1-r2", remirrorOurs(remirrorGentoo("0", "x")))
+	w.write(t, w.gentoo, gdbPkg, "18.1-r2", remirrorGentoo("0", "x"))
+	w.write(t, w.gentoo, gdbPkg, "18.1-r3", theirs)
+	held := registry.PackageConfig{Hold: true}
+
+	res, pending := w.check(t, gdbPkg, held)
+	entry, ok := pending.Get(gdbPkg)
+	if !res.Remirror || !ok || !entry.Remirror || entry.NewVersion != "18.1-r3" {
+		t.Fatalf("check = %+v, pending = %+v, %v: want the revision re-mirror queued despite the hold", res, entry, ok)
+	}
+	sweep, err := SweepMirrors(w.overlay, w.gentoo, &registry.PackagesConfig{Packages: map[string]registry.PackageConfig{gdbPkg: w.record(held)}})
+	if err != nil || len(sweep.Overtaken) != 1 || sweep.Overtaken[0].Refused != "" {
+		t.Errorf("sweep = %+v, %v: want the overtaken mirror not refused", sweep, err)
+	}
+
+	a := w.applier(t, pending, gdbPkg, held)
+	applied, err := a.Apply(t.Context(), gdbPkg)
+	if err != nil || !applied.Success || applied.Held || !applied.Remirrored {
+		t.Fatalf("Apply = %+v, %v: want the re-mirror published", applied, err)
+	}
+	got, err := os.ReadFile(a.EbuildPath(gdbPkg, "18.1-r3"))
+	if err != nil || string(got) != remirrorOurs(theirs) {
+		t.Errorf("published = %q, %v", got, err)
+	}
+
+	if HoldAllowsRemirror("18.1-r2", "18.2") || HoldAllowsRemirror("18.1", "18.1") || !HoldAllowsRemirror("2.44-r6", "2.44-r7") || !HoldAllowsRemirror("2.44", "2.44-r1") {
+		t.Error("HoldAllowsRemirror must accept a revision-only change and nothing else")
+	}
+	if HoldAllowsUpdate(PendingUpdate{CurrentVersion: "2.44-r6", NewVersion: "2.44-r7"}) {
+		t.Error("an upstream bump is no re-mirror, whatever its versions")
+	}
 }
 
 // TestSweepMirrors reports overtaken, redundant and guard findings across the
