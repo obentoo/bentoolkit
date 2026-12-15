@@ -41,6 +41,10 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   `emerge -p --onlydeps --onlydeps-with-rdeps=n` now separates build from
   runtime dependencies; only build ones decline a gate, `acct-group/*` and
   `acct-user/*` never do, and the skip names the runtime ones separately.
+- **`--apply all` no longer queues held records.** A record with
+  `hold = true` was shown as a failed (`✗ … held`) row and counted in the
+  live region's `N/N`. It is now left out of the batch; the summary still
+  reports it under `Held`.
 
 ### Security
 

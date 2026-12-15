@@ -2103,6 +2103,17 @@ func (ar *autoupdateRun) runApplyAll(ctx context.Context, overlayPath, configDir
 	applyCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
+	// A held record is not queued: nothing about it is attempted, so it must
+	// neither count in the live region's denominator nor appear there as a
+	// failed row. It still reaches the summary (Held: N) through its result.
+	packagesCfg := loadPackagesConfigForApply(ar.log(), overlayPath)
+	updates, heldResults := splitHeldUpdates(updates, packagesCfg)
+	if len(updates) == 0 {
+		ar.displayApplyAllResults(heldResults, 0)
+		displayCooldownSummary(cd, heldResults)
+		return nil
+	}
+
 	extra, finish := ar.buildApplyReporter(applyCtx, cancel, len(updates))
 	// Every early return closes the batch and restores the terminal through
 	// this; finish is idempotent (func buildApplyReporter), so the explicit
@@ -2111,7 +2122,7 @@ func (ar *autoupdateRun) runApplyAll(ctx context.Context, overlayPath, configDir
 
 	opts := []autoupdate.ApplierOption{
 		autoupdate.WithApplierClean(ar.opts.clean),
-		autoupdate.WithApplierPackagesConfig(loadPackagesConfigForApply(ar.log(), overlayPath)),
+		autoupdate.WithApplierPackagesConfig(packagesCfg),
 		// Reuse the pending list already loaded so the applier and this snapshot
 		// share one in-memory source of truth.
 		autoupdate.WithApplierPendingList(pending),
@@ -2142,6 +2153,7 @@ func (ar *autoupdateRun) runApplyAll(ctx context.Context, overlayPath, configDir
 	// history stays in scrollback and displayApplyAllResults prints cleanly.
 	finish()
 
+	results = append(results, heldResults...)
 	ar.displayApplyAllResults(results, failures)
 	displayCooldownSummary(cd, results)
 
@@ -2149,6 +2161,34 @@ func (ar *autoupdateRun) runApplyAll(ctx context.Context, overlayPath, configDir
 		return exitWith(1)
 	}
 	return nil
+}
+
+// splitHeldUpdates separates the pending updates whose record carries
+// hold = true from the ones `--apply all` queues. A held update gets the
+// result the applier's own refusal would have produced (Held, HoldReason and
+// the pending versions), so the summary reports it exactly as before, but no
+// task is opened for it. enabled = false is left to the applier, which may
+// re-enable a record during the run.
+func splitHeldUpdates(updates []autoupdate.PendingUpdate, cfg *registry.PackagesConfig) ([]autoupdate.PendingUpdate, []*autoupdate.ApplyResult) {
+	if cfg == nil {
+		return updates, nil
+	}
+	queued := make([]autoupdate.PendingUpdate, 0, len(updates))
+	var held []*autoupdate.ApplyResult
+	for _, update := range updates {
+		if pc, ok := cfg.Packages[update.Package]; ok && pc.IsHeld() {
+			held = append(held, &autoupdate.ApplyResult{
+				Package:    update.Package,
+				OldVersion: update.CurrentVersion,
+				NewVersion: update.NewVersion,
+				Held:       true,
+				HoldReason: registry.RefusedBy(cfg.Packages, update.Package),
+			})
+			continue
+		}
+		queued = append(queued, update)
+	}
+	return queued, held
 }
 
 // displayApplyAllResults renders the per-package outcomes of `--apply all`

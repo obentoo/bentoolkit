@@ -1188,9 +1188,10 @@ func (a *Applier) Apply(ctx context.Context, pkg string) (result *ApplyResult, _
 		if a.outcomeHint != nil {
 			hint = a.outcomeHint(result)
 		}
-		if result.Obsolete {
-			// Pruned, not failed: the overlay already holds the target, so the
-			// row carries the neutral mark the run summary's count agrees with.
+		if result.Obsolete || result.Held {
+			// Pruned or held, not failed: the overlay already holds the target,
+			// or the record refuses automatic bumps, so the row carries the
+			// neutral mark the run summary's count agrees with.
 			tui.TaskSkippedWithHint(a.reporter, pkg, applySummary(result), hint)
 			return
 		}
