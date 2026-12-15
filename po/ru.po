@@ -5059,11 +5059,11 @@ msgid "The failed reviews, by cause: %s."
 msgstr "Неудачные проверки, по причинам: %s."
 
 #: internal/common/report/compare_run_unread.go
-msgid "Content review not requested for %d comparison(s): it reads only undeclared differences, and runs unless --no-review is passed or the claude CLI is missing from PATH."
-msgid_plural "Content review not requested for %d comparison(s): it reads only undeclared differences, and runs unless --no-review is passed or the claude CLI is missing from PATH."
-msgstr[0] "Проверка содержимого не запрошена для %d сравнения: она читает только незаявленные различия и запускается, если не передан --no-review и CLI claude есть в PATH."
-msgstr[1] "Проверка содержимого не запрошена для %d сравнений: она читает только незаявленные различия и запускается, если не передан --no-review и CLI claude есть в PATH."
-msgstr[2] "Проверка содержимого не запрошена для %d сравнений: она читает только незаявленные различия и запускается, если не передан --no-review и CLI claude есть в PATH."
+msgid "%d comparison(s) were not sent to content review: it reads only undeclared differences, and nothing is sent under --no-review or when the claude CLI is not on PATH."
+msgid_plural "%d comparison(s) were not sent to content review: it reads only undeclared differences, and nothing is sent under --no-review or when the claude CLI is not on PATH."
+msgstr[0] "%d сравнение не отправлено на проверку содержимого: она читает только незаявленные различия, и с --no-review или без CLI claude в PATH ничего не отправляется."
+msgstr[1] "%d сравнения не отправлены на проверку содержимого: она читает только незаявленные различия, и с --no-review или без CLI claude в PATH ничего не отправляется."
+msgstr[2] "%d сравнений не отправлено на проверку содержимого: она читает только незаявленные различия, и с --no-review или без CLI claude в PATH ничего не отправляется."
 
 #: internal/common/report/compare_run_unread.go
 msgid "%d comparison(s) have differing versions, which the content check never compares."

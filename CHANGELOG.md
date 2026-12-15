@@ -45,6 +45,11 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   `hold = true` was shown as a failed (`✗ … held`) row and counted in the
   live region's `N/N`. It is now left out of the batch; the summary still
   reports it under `Held`.
+- **`overlay compare` no longer contradicts itself about content review.**
+  The note "Content review not requested for N comparison(s) … runs unless
+  --no-review is passed" now says the N comparisons were not sent to review
+  because it reads only undeclared differences, and nothing is sent under
+  `--no-review` or without the claude CLI.
 
 ### Security
 
