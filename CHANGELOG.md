@@ -34,6 +34,13 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   offline; it was reported as WAIT "environment". The patches gate now fails
   with the transcript's cause and the build fault classifier no longer blames
   the host.
+- **A missing runtime dependency no longer blocks a build proof.** The
+  host's dependency resolve declined every build gate when only an `RDEPEND`
+  was absent (net-vpn/obscura on acct-group/obscura, app-mobilephone/scrcpy on
+  android-tools, dev-vcs/gitkraken on trash-cli, 2026-12-15). A second
+  `emerge -p --onlydeps --onlydeps-with-rdeps=n` now separates build from
+  runtime dependencies; only build ones decline a gate, `acct-group/*` and
+  `acct-user/*` never do, and the skip names the runtime ones separately.
 
 ### Security
 

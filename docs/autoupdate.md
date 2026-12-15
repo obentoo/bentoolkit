@@ -1136,6 +1136,18 @@ through `PORTAGE_REPOSITORIES` next to this host's repositories. Nothing is
 written to `/etc/portage`. Whatever the resolve lists beyond the candidate is a
 dependency this host lacks, and the build gates are declined (WAIT) naming it.
 
+- **Only build dependencies block a build gate.** No gate merges or runs the
+  package, so only `DEPEND` and `BDEPEND` have to be installed. When the full
+  resolve lists something, a second one with `--onlydeps
+  --onlydeps-with-rdeps=n` separates the build-time closure; what only the
+  full resolve lists (`RDEPEND`, `PDEPEND`) is runtime-only, does not decline
+  any gate, and is named after the build ones (`also missing, but needed only
+  at run time …`) when the build is declined anyway. `acct-group/*` and
+  `acct-user/*` never block a build gate. A second resolve that cannot answer
+  keeps the old reading: everything listed blocks. The same-run check for
+  bumps without build gates still reads both classes, because it asks whether
+  the published bump could be installed.
+
 - **Candidates of the same run see each other.** Before the first candidate is
   validated, `--check --llm` and `--apply` stage every candidate of the run into
   one more repository, `bentoolkit-staging-siblings-<id>-run`, at `priority =

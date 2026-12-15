@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -197,23 +198,116 @@ type ResolveScope struct {
 
 // DependenciesSatisfiedIn is DependenciesSatisfied with the resolve widened by
 // scope.
+//
+// Only BUILD-time dependencies decide ok and are returned as missing: see
+// DependencyAnswer for why a package only needed at run time never blocks a
+// build phase. A caller asking whether the candidate could be INSTALLED reads
+// ResolveDependenciesIn instead.
 func DependenciesSatisfiedIn(ctx context.Context, stagedRoot, atom, version string, scope ResolveScope, deps BuildDeps) (ok bool, missing []string, err error) {
-	unsatisfied, err := unsatisfiedDependencies(ctx, stagedRoot, atom, version, scope, deps)
+	answer, err := ResolveDependenciesIn(ctx, stagedRoot, atom, version, scope, deps)
+	if err != nil {
+		return false, nil, err
+	}
+	return len(answer.Build) == 0, answer.Build, nil
+}
+
+// DependencyAnswer is what this host lacks for a candidate, split by the phase
+// that needs it.
+//
+// The build gates run `ebuild … configure/compile/install`, which installs
+// nothing into the live system and never executes the package, so only
+// DEPEND and BDEPEND have to be present for them: RDEPEND and PDEPEND matter
+// when the package is merged and run, which no gate does. Lumping the two
+// together made a bump WAIT for a runtime-only package it could have been
+// built without (net-vpn/obscura on acct-group/obscura, app-mobilephone/scrcpy
+// on android-tools and android-udev-rules, 2026-12-15).
+type DependencyAnswer struct {
+	// Build is what a build phase needs and this host lacks: the candidate's
+	// DEPEND/BDEPEND closure, minus account packages (see isAccountPackage).
+	Build []string
+	// Runtime is what only installing the candidate would add on top of Build:
+	// its RDEPEND/PDEPEND closure, and any account package.
+	Runtime []string
+}
+
+// All is every package an install of the candidate would pull, build ones
+// first.
+func (a DependencyAnswer) All() []string {
+	return append(slices.Clone(a.Build), a.Runtime...)
+}
+
+// ResolveDependenciesIn asks Portage what this host lacks to build and to
+// install the staged candidate, in the same contract as DependenciesSatisfied:
+// a non-nil error wraps ErrDependenciesUndetermined and the answer is empty.
+func ResolveDependenciesIn(ctx context.Context, stagedRoot, atom, version string, scope ResolveScope, deps BuildDeps) (DependencyAnswer, error) {
+	answer, err := unsatisfiedDependencies(ctx, stagedRoot, atom, version, scope, deps)
 	if err != nil {
 		// The sentinel is applied HERE, at the single boundary, rather than at
 		// each return inside the body — the same shape, for the same reason, as
 		// Stage and ErrStageUnpreparable. It leaves no site where a future
 		// failure path can forget to say "undetermined", and the wrapped cause
 		// keeps its own words for the operator who has to fix it.
-		return false, nil, fmt.Errorf("%w: %w", ErrDependenciesUndetermined, err)
+		return DependencyAnswer{}, fmt.Errorf("%w: %w", ErrDependenciesUndetermined, err)
 	}
-	return len(unsatisfied) == 0, unsatisfied, nil
+	return answer, nil
+}
+
+// RuntimeOnlyNote is the clause a build-dependency message appends to name
+// what the host also lacks only at run time, so an operator reading the skip
+// sees the whole list and which part of it blocked the build. It is "" when
+// runtime is empty.
+func RuntimeOnlyNote(runtime []string) string {
+	if len(runtime) == 0 {
+		return ""
+	}
+	return " (also missing, but needed only at run time and not for a build phase: " + strings.Join(runtime, ", ") + ")"
+}
+
+// buildOnlyResolveArgs narrow a pretend resolve to the candidate's build-time
+// dependencies: --onlydeps leaves the candidate itself out, and
+// --onlydeps-with-rdeps=n drops its RDEPEND/PDEPEND (emerge(1)). The packages
+// those dependencies need at run time are still pulled, as they must be: a
+// build tool has to be runnable.
+var buildOnlyResolveArgs = []string{"--onlydeps", "--onlydeps-with-rdeps=n"}
+
+// isAccountPackage reports whether a listed spec is an acct-group/ or
+// acct-user/ package. Those create a system user or group at merge time; no
+// build phase run by an unprivileged gate can depend on one existing, so they
+// never block a build proof even when an ebuild lists them in DEPEND.
+func isAccountPackage(spec string) bool {
+	return strings.HasPrefix(spec, "acct-group/") || strings.HasPrefix(spec, "acct-user/")
+}
+
+// classifyDependencies splits the full resolve's answer into Build and
+// Runtime. build is the build-only resolve's answer, and buildErr its failure:
+// when that resolve could not answer, everything the full one listed is
+// treated as needed for the build, the answer this function gave before the
+// split existed, so an unanswered narrowing can only cost a skip.
+func classifyDependencies(full, build []string, buildErr error) DependencyAnswer {
+	if buildErr != nil {
+		build = full
+	}
+	needed := make(map[string]bool, len(build))
+	var answer DependencyAnswer
+	for _, entry := range build {
+		if isAccountPackage(entry) {
+			continue
+		}
+		needed[entry] = true
+		answer.Build = append(answer.Build, entry)
+	}
+	for _, entry := range full {
+		if !needed[entry] {
+			answer.Runtime = append(answer.Runtime, entry)
+		}
+	}
+	return answer
 }
 
 // unsatisfiedDependencies is DependenciesSatisfied's body, minus the sentinel.
 // It reports causes in their own words, and DependenciesSatisfied is its only
 // caller.
-func unsatisfiedDependencies(ctx context.Context, stagedRoot, atom, version string, scope ResolveScope, deps BuildDeps) ([]string, error) {
+func unsatisfiedDependencies(ctx context.Context, stagedRoot, atom, version string, scope ResolveScope, deps BuildDeps) (DependencyAnswer, error) {
 	stagedRoot = strings.TrimSpace(stagedRoot)
 	atom = strings.TrimSpace(atom)
 	version = strings.TrimSpace(version)
@@ -231,11 +325,11 @@ func unsatisfiedDependencies(ctx context.Context, stagedRoot, atom, version stri
 	// tree missing its repo_name file resolves under a name Stage never wrote.
 	category, pkg, err := splitContentAtom(atom)
 	if err != nil {
-		return nil, err
+		return DependencyAnswer{}, err
 	}
 	_, suffixedPkg, err := splitStagedAtom(atom)
 	if err != nil {
-		return nil, err
+		return DependencyAnswer{}, err
 	}
 	// The clean spelling of the key, for the two places Portage has to
 	// recognise the candidate by: the pinned spec below and the subtraction of
@@ -243,46 +337,72 @@ func unsatisfiedDependencies(ctx context.Context, stagedRoot, atom, version stri
 	// full key — the operator knows the bump by its registry spelling.
 	cleanAtom := category + "/" + pkg
 	if version == "" {
-		return nil, fmt.Errorf("resolving %s: no version given, so no exact atom can be pinned for the pretend run", atom)
+		return DependencyAnswer{}, fmt.Errorf("resolving %s: no version given, so no exact atom can be pinned for the pretend run", atom)
 	}
 	if stagedRoot == "" {
-		return nil, fmt.Errorf("resolving %s-%s: no staged tree given for Portage to resolve the candidate from", atom, version)
+		return DependencyAnswer{}, fmt.Errorf("resolving %s-%s: no staged tree given for Portage to resolve the candidate from", atom, version)
 	}
 	// Checked up front so a staged tree that was never built fails by name here,
 	// instead of as an opaque non-zero exit from a resolver that could not find
 	// the repository it was told about.
 	info, err := os.Stat(stagedRoot)
 	if err != nil {
-		return nil, fmt.Errorf("reading the staged tree %s: %w", stagedRoot, err)
+		return DependencyAnswer{}, fmt.Errorf("reading the staged tree %s: %w", stagedRoot, err)
 	}
 	if !info.IsDir() {
-		return nil, fmt.Errorf("the staged tree %s is not a directory", stagedRoot)
+		return DependencyAnswer{}, fmt.Errorf("the staged tree %s is not a directory", stagedRoot)
 	}
 
 	// A host with no Portage produces NO ANSWER, never a cheerful one. Without
 	// this the absent binary would surface as a failed run, which is the same
 	// outcome but a worse sentence for the operator to read.
 	if _, err := deps.binaryLookup()("emerge"); err != nil {
-		return nil, fmt.Errorf("emerge was not found on PATH, so no dependency resolve is possible on this host: %w", err)
+		return DependencyAnswer{}, fmt.Errorf("emerge was not found on PATH, so no dependency resolve is possible on this host: %w", err)
 	}
 
 	repoName := stagedRepoNameAt(stagedRoot, suffixedPkg, version)
 	repositories, err := composePortageRepositories(stagedRoot, repoName, scope.Siblings)
 	if err != nil {
-		return nil, err
+		return DependencyAnswer{}, err
 	}
 
+	spec := "=" + cleanAtom + "-" + version + "::" + repoName
+	r := pretendResolve{spec: spec, atom: cleanAtom, repositories: repositories, scope: scope, deps: deps}
+	full, err := r.run(ctx)
+	if err != nil || len(full) == 0 {
+		return DependencyAnswer{}, err
+	}
+	// Something is missing: ask again for the build-time closure alone, so a
+	// package only needed at run time can be told apart (DependencyAnswer).
+	// Only now, so a host that lacks nothing still costs one resolve.
+	build, buildErr := r.run(ctx, buildOnlyResolveArgs...)
+	return classifyDependencies(full, build, buildErr), nil
+}
+
+// pretendResolve is one candidate's `emerge -p` question, asked once for
+// everything an install needs and once for the build-time closure.
+type pretendResolve struct {
+	spec, atom   string
+	repositories string
+	scope        ResolveScope
+	deps         BuildDeps
+}
+
+// run performs one pretend resolve with extra emerge arguments and returns
+// the packages this host lacks, or the cause when the resolve did not answer.
+func (r pretendResolve) run(ctx context.Context, extra ...string) ([]string, error) {
+	spec, cleanAtom, scope := r.spec, r.atom, r.scope
 	ctx, cancel := context.WithTimeout(ctx, depsResolveTimeout)
 	defer cancel()
 
-	spec := "=" + cleanAtom + "-" + version + "::" + repoName
 	// --color=n because the merge list is PARSED here: escape sequences around
 	// the atoms would make the answer depend on whether stdout looked like a
 	// terminal to Portage.
-	cmd := deps.commandFactory()(ctx, "emerge", "-p", "--quiet", "--color=n", spec)
+	args := append([]string{"-p", "--quiet", "--color=n"}, extra...)
+	cmd := r.deps.commandFactory()(ctx, "emerge", append(args, spec)...)
 	// The build's own signing opt-out, so the resolve answers for the USE the
 	// build will use (see WithSigningDisabled).
-	cmd.Env = WithSigningDisabled(append(os.Environ(), portageRepositoriesVar+"="+repositories))
+	cmd.Env = WithSigningDisabled(append(os.Environ(), portageRepositoriesVar+"="+r.repositories))
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
