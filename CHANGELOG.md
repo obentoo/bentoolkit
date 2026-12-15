@@ -9,6 +9,21 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Security
+
+- **`golang.org/x/net` v0.63.0 → v0.65.0** closes GO-2026-7051 (excessive CPU
+  in IDNA processing) and GO-2026-7052 (excessive CPU in `ReverseProxy` when
+  forwarding many trailers). govulncheck found neither reachable from
+  bentoolkit's code, but both kept `make audit` red.
+
+### Changed
+
+- **Dependencies updated.** `golang.org/x/sys` v0.50.0 → v0.51.0,
+  `chromedp/chromedp` v0.24.6 → v0.24.8 and `chromedp/cdproto` v0.161.3 →
+  v0.161.8 (both linked only into the `chromedp`-tagged build), plus the
+  indirect `golang.org/x` modules (`mod`, `text`, `tools`, `vuln`,
+  `telemetry`), `mattn/go-runewidth` and the test-only `teatest`.
+
 ## [0.57.0] - 2026-12-14
 
 ### Added
