@@ -37,7 +37,8 @@ func sortEntries(entries []Entry) {
 
 // Merge adds entries to the record in dir under the exclusive lock: the union
 // by path, where a later entry for a path replaces the earlier one and
-// DirtyBefore stays set once any run set it. A record that Load refuses is left
+// DirtyBefore stays set once any run set it, unless the later entry found the
+// path clean (CleanBefore): the earlier dirt is then gone from the tree. A record that Load refuses is left
 // byte-identical and its error returned.
 func Merge(dir string, entries []Entry) error {
 	return withLock(dir, func() error {
@@ -51,7 +52,9 @@ func Merge(dir string, entries []Entry) error {
 		}
 		for _, e := range entries {
 			if i, ok := byPath[e.Path]; ok {
-				e.DirtyBefore = e.DirtyBefore || rec.Entries[i].DirtyBefore
+				if !e.CleanBefore {
+					e.DirtyBefore = e.DirtyBefore || rec.Entries[i].DirtyBefore
+				}
 				rec.Entries[i] = e
 				continue
 			}

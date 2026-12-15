@@ -164,7 +164,7 @@ func Diff(before, after State, prior Record, pkg string) []Entry {
 			k, ok := known[p]
 			dirty = !ok || k.SHA256 != b.sha256 || k.Deleted != b.deleted
 		}
-		entries = append(entries, Entry{Path: p, Package: pkg, SHA256: a.sha256, Deleted: a.deleted, DirtyBefore: dirty})
+		entries = append(entries, Entry{Path: p, Package: pkg, SHA256: a.sha256, Deleted: a.deleted, DirtyBefore: dirty, CleanBefore: !inBefore})
 	}
 	slices.SortFunc(entries, func(x, y Entry) int { return strings.Compare(x.Path, y.Path) })
 	return entries
