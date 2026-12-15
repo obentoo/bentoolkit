@@ -60,8 +60,11 @@ bentoo overlay add --autoupdate
 stages every change in the checkout, so whatever another session left modified
 rides into the autoupdate commit under its message (it happened on 2026-10-24:
 unrelated validator code was published inside three autoupdate commits).
-Every bump `--apply` publishes records the paths it changed — the package
-directory, its `metadata/md5-cache` entries and `.autoupdate/packages.toml` —
+Every bump `--apply` publishes, and every directory a standalone
+`overlay autoupdate --clean` sweeps, records the paths it changed — the package
+directory, its `metadata/md5-cache` entries, `.autoupdate/packages.toml` and
+the cooldown block (`profiles/package.mask`, `.autoupdate/cooldown.unmask`,
+including the cooldown release at the start of an apply) —
 with their content hash, in `<git-dir>/bentoo/autoupdate-written.json` (one per
 worktree, never tracked). `overlay add --autoupdate` stages exactly those paths
 and lists every other change as left unstaged. It takes no paths, and exits 1

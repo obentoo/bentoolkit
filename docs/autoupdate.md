@@ -1985,8 +1985,10 @@ bentoo overlay commit
 bentoo overlay push
 ```
 
-`add --autoupdate` covers what `--apply` recorded; stage anything else a run
-changed (a standalone `--clean`, a repaired `packages.toml`) by path with
+`add --autoupdate` covers what `--apply` and a standalone `--clean` recorded,
+including the cooldown block (`profiles/package.mask`,
+`.autoupdate/cooldown.unmask`) that `--cooldown` rewrites; stage anything else
+a run changed (a repaired `packages.toml`) by path with
 `bentoo overlay add <path>`. Every command says so when it ends: `Written to
 the working tree only: nothing was committed or pushed`, with these steps.
 Where this page says a bump is "published", it means written into the overlay

@@ -1988,11 +1988,16 @@ func (ar *autoupdateRun) runApply(ctx context.Context, overlayPath, configDir, p
 
 	// buildApplyReporter wires the reporter into extra (WithApplierReporter), so
 	// the reporter value itself is not needed at this call site.
+	// The record begins before the cooldown sweep; see runApplyAll.
+	recGit := ar.recordGit(overlayPath)
+	session, startErr := startRecord(ctx, recGit, packagesScope([]string{pkg}))
+
 	// The cooldown releases what is due before anything is checked.
 	cd, err := ar.cooldownApplyStart(ctx, overlayPath)
 	if err != nil {
 		return err
 	}
+	defer recordOwners(ctx, session, startErr, recGit, liftedPackages(cd))
 
 	extra, finish := ar.buildApplyReporter(applyCtx, cancel, 1)
 	// Every early return closes the batch and restores the terminal through
@@ -2011,7 +2016,7 @@ func (ar *autoupdateRun) runApply(ctx context.Context, overlayPath, configDir, p
 	// (the plain backend prints a START line; the TUI shows the task), so the
 	// previous output.Info Printf is intentionally gone.
 
-	result, err := applyRecorded(applyCtx, applier, ar.recordGit(overlayPath), pkg)
+	result, err := applyRecordedIn(applyCtx, session, startErr, applier, recGit, pkg)
 
 	// Stop the TUI and restore the terminal BEFORE the summary so the inline run
 	// history stays in scrollback and displayApplyResult prints to a clean line.
@@ -2085,12 +2090,18 @@ func (ar *autoupdateRun) runApplyAll(ctx context.Context, overlayPath, configDir
 	}
 	updates := pending.List()
 
+	// The record begins before the cooldown sweep, which rewrites the block's
+	// files, so `overlay add --autoupdate` stages those writes too.
+	recGit := ar.recordGit(overlayPath)
+	session, startErr := startRecord(ctx, recGit, batchScope(updates))
+
 	// The cooldown releases what is due before anything is checked,
 	// with or without pending updates.
 	cd, err := ar.cooldownApplyStart(ctx, overlayPath)
 	if err != nil {
 		return err
 	}
+	defer recordOwners(ctx, session, startErr, recGit, liftedPackages(cd))
 	if len(updates) == 0 {
 		ar.log().Info("No pending updates to apply")
 		displayCooldownSummary(cd, nil)
@@ -2147,7 +2158,7 @@ func (ar *autoupdateRun) runApplyAll(ctx context.Context, overlayPath, configDir
 
 	// The applier's TaskStart surfaces each package through the reporter, so the
 	// previous output.Info Printf per package is intentionally gone.
-	results, failures := applyAllRecorded(applyCtx, applier, ar.recordGit(overlayPath), updates, ar.opts.concurrency)
+	results, failures := applyAllRecordedIn(applyCtx, session, startErr, applier, recGit, updates, ar.opts.concurrency)
 
 	// Stop the TUI and restore the terminal BEFORE the summary so the inline run
 	// history stays in scrollback and displayApplyAllResults prints cleanly.

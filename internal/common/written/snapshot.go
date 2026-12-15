@@ -71,6 +71,9 @@ func Snapshot(ctx context.Context, git Git, scope []string) (State, error) {
 // names, so a sibling the md5-cache glob over-selects is dropped.
 func inAnyScope(scope []string, path string) bool {
 	for _, spec := range scope {
+		if spec == path && isShared(path) {
+			return true
+		}
 		pkg, ok := strings.CutSuffix(spec, "/")
 		if ok && InScope(pkg, path) {
 			return true

@@ -63,13 +63,23 @@ func startRecord(ctx context.Context, g written.Git, scope []string) (*recordSes
 // finish snapshots the scope again and merges, for every published result,
 // the paths inside its own package's scope that changed.
 func (s *recordSession) finish(ctx context.Context, g written.Git, published []*autoupdate.ApplyResult) error {
+	owners := make([]string, 0, len(published))
+	for _, r := range published {
+		owners = append(owners, r.Package)
+	}
+	return s.finishFor(ctx, g, owners)
+}
+
+// finishFor is finish for any writer: it merges, for every owner package, the
+// paths inside its scope that changed since the session began.
+func (s *recordSession) finishFor(ctx context.Context, g written.Git, owners []string) error {
 	after, err := written.Snapshot(ctx, g, s.scope)
 	if err != nil {
 		return err
 	}
 	var entries []written.Entry
-	for _, r := range published {
-		entries = append(entries, written.Diff(s.before.Restrict(r.Package), after.Restrict(r.Package), s.prior, r.Package)...)
+	for _, pkg := range owners {
+		entries = append(entries, written.Diff(s.before.Restrict(pkg), after.Restrict(pkg), s.prior, pkg)...)
 	}
 	if len(entries) == 0 {
 		return nil
@@ -89,6 +99,13 @@ func publishedBump(result *autoupdate.ApplyResult) bool {
 // result's RecordWarning and logs a WARN naming the package.
 func applyRecorded(ctx context.Context, applier recordedApplier, g written.Git, pkg string) (*autoupdate.ApplyResult, error) {
 	session, startErr := startRecord(ctx, g, written.Scope(pkg))
+	return applyRecordedIn(ctx, session, startErr, applier, g, pkg)
+}
+
+// applyRecordedIn is applyRecorded under a session the caller began, so
+// writes made before the Apply in the same run (the cooldown sweep) are
+// recorded with the bump.
+func applyRecordedIn(ctx context.Context, session *recordSession, startErr error, applier recordedApplier, g written.Git, pkg string) (*autoupdate.ApplyResult, error) {
 	result, err := applier.Apply(ctx, pkg)
 	if err != nil || !publishedBump(result) {
 		return result, err
@@ -110,17 +127,41 @@ func applyRecorded(ctx context.Context, applier recordedApplier, g written.Git, 
 // every candidate's scope is taken before the batch and one after, and each
 // published package is given the changes inside its own scope.
 func applyAllRecorded(ctx context.Context, applier recordedBatchApplier, g written.Git, updates []autoupdate.PendingUpdate, concurrency int) ([]*autoupdate.ApplyResult, int) {
-	var scope []string
-	seen := map[string]bool{}
+	session, startErr := startRecord(ctx, g, batchScope(updates))
+	return applyAllRecordedIn(ctx, session, startErr, applier, g, updates, concurrency)
+}
+
+// batchScope is the union of every update's scope.
+func batchScope(updates []autoupdate.PendingUpdate) []string {
+	pkgs := make([]string, 0, len(updates))
 	for _, u := range updates {
-		for _, spec := range written.Scope(u.Package) {
+		pkgs = append(pkgs, u.Package)
+	}
+	return packagesScope(pkgs)
+}
+
+// packagesScope is the union of the scopes of pkgs, always holding the shared
+// files (written.SharedScope), so a session begun before anything is known
+// to publish still sees the cooldown block change.
+func packagesScope(pkgs []string) []string {
+	scope := written.SharedScope()
+	seen := map[string]bool{}
+	for _, spec := range scope {
+		seen[spec] = true
+	}
+	for _, pkg := range pkgs {
+		for _, spec := range written.Scope(pkg) {
 			if !seen[spec] {
 				seen[spec] = true
 				scope = append(scope, spec)
 			}
 		}
 	}
-	session, startErr := startRecord(ctx, g, scope)
+	return scope
+}
+
+// applyAllRecordedIn is applyAllRecorded under a session the caller began.
+func applyAllRecordedIn(ctx context.Context, session *recordSession, startErr error, applier recordedBatchApplier, g written.Git, updates []autoupdate.PendingUpdate, concurrency int) ([]*autoupdate.ApplyResult, int) {
 	results, failures := applier.ApplyAll(ctx, updates, concurrency)
 	var published []*autoupdate.ApplyResult
 	for _, r := range results {
@@ -149,6 +190,25 @@ func noteNotRecorded(ctx context.Context, results []*autoupdate.ApplyResult, err
 		r.RecordWarning = err.Error()
 		logging.FromContext(ctx).Warn("autoupdate record not written; overlay add --autoupdate will not stage this bump",
 			"package", r.Package, "err", fmt.Sprintf("%v", err))
+	}
+}
+
+// recordOwners closes a session for writers that are not a published bump:
+// the cooldown sweep at the start of an apply (owners are the packages whose
+// mask it lifted) and the standalone `--clean` sweep (owners are the swept
+// directories). A failure is a WARN: the writes stand, they are only not
+// staged by `overlay add --autoupdate`.
+func recordOwners(ctx context.Context, session *recordSession, startErr error, g written.Git, owners []string) {
+	if len(owners) == 0 {
+		return
+	}
+	err := startErr
+	if err == nil {
+		err = session.finishFor(ctx, g, owners)
+	}
+	if err != nil {
+		logging.FromContext(ctx).Warn("autoupdate record not written; overlay add --autoupdate will not stage these writes",
+			"packages", owners, "err", fmt.Sprintf("%v", err))
 	}
 }
 

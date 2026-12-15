@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate"
@@ -117,6 +118,18 @@ func (ar *autoupdateRun) cooldownApplyStart(ctx context.Context, overlayPath str
 		return cooldownRun{}, failWith(1, fmt.Errorf("cooldown: saving the swept block before the apply: %w", err))
 	}
 	return cooldownRun{enabled: true, lifts: lifts, option: autoupdate.WithApplierCooldown(block, nil)}, nil
+}
+
+// liftedPackages are the packages whose cooldown mask the start-of-apply
+// sweep lifted: the owners its writes to the block are recorded under.
+func liftedPackages(run cooldownRun) []string {
+	var pkgs []string
+	for _, l := range run.lifts {
+		if !slices.Contains(pkgs, l.Package) {
+			pkgs = append(pkgs, l.Package)
+		}
+	}
+	return pkgs
 }
 
 // displayCooldownSummary prints the run's Cooldown section: the

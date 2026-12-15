@@ -50,6 +50,15 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   --no-review is passed" now says the N comparisons were not sent to review
   because it reads only undeclared differences, and nothing is sent under
   `--no-review` or without the claude CLI.
+- **`overlay add --autoupdate` stages what `--clean` and `--cooldown` wrote.**
+  A standalone `--clean` recorded nothing, so its deletions stayed unstaged
+  and the apply after it saw those directories as dirty and refused its own
+  Manifests (`dirty-before-apply`); the cooldown block
+  (`profiles/package.mask`, `.autoupdate/cooldown.unmask`) was outside every
+  recorded scope, and the cooldown release at the start of an apply ran before
+  the record began. The sweep is now recorded per swept directory, the block's
+  files belong to every package's scope, and the record begins before the
+  cooldown release.
 
 ### Security
 
