@@ -24,6 +24,20 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   indirect `golang.org/x` modules (`mod`, `text`, `tools`, `vuln`,
   `telemetry`), `mattn/go-runewidth` and the test-only `teatest`.
 
+### Fixed
+
+- **The mirror sweep finds records keyed by series.** An overtaken mirror
+  whose record is `atom@label` with a `series` (the LLVM records,
+  `llvm-core/clang@23`) was reported as having no registry record, with
+  "re-mirror it by hand"; the record and its `hold = true` were hidden. The
+  lookup is now the per-slot key, then the `@label` record whose series
+  matches our version, then the bare atom. `patched` texts of `@label`
+  records also count when deciding whether a copy is a declared mirror.
+- **A `_pN` version matches an upstream `-N` archive.** The options gate
+  declined `librewolf-162.0.1-1.source.tar.gz` as "not version
+  162.0.1_p1" and skipped the build-declaration review; `_pN` is now also
+  spelled `-N`.
+
 ## [0.57.0] - 2026-12-14
 
 ### Added

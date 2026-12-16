@@ -270,7 +270,7 @@ func carriesVersion(name, version string) bool {
 // mesa-27.0.0-pre20261112.tar.gz, 1.0_rc1 as 1.0.rc1 or 1.0rc1. Last, every
 // dot as an underscore: dev-libs/boost 1.93.0 is published as
 // boost_1_93_0.tar.bz2, and without this spelling its repair's options gate
-// declined its own archive on 2026-12-12.
+// declined its own archive on 2026-12-12. Last, _pN as -N (patchLevelSuffix).
 func versionSpellings(version string) []string {
 	spellings := []string{version}
 	if strings.Contains(version, "_") {
@@ -281,8 +281,17 @@ func versionSpellings(version string) []string {
 	if strings.Contains(version, ".") {
 		spellings = append(spellings, strings.ReplaceAll(version, ".", "_"))
 	}
+	if m := patchLevelSuffix.FindStringSubmatch(version); m != nil {
+		spellings = append(spellings, m[1]+"-"+m[2])
+	}
 	return spellings
 }
+
+// patchLevelSuffix is Gentoo's _pN where upstream publishes a release number
+// after a dash: www-client/librewolf 162.0.1_p1 is
+// librewolf-162.0.1-1.source.tar.gz. Without this spelling the options gate
+// of the 2026-12-16 librewolf bump declined its own archive, sitting on disk.
+var patchLevelSuffix = regexp.MustCompile(`^(.+)_p([0-9]+)$`)
 
 // namesMatchingVersion returns the names carrying version as a whole token.
 func namesMatchingVersion(names []string, version string) []string {
