@@ -634,6 +634,25 @@ someone has built it:
   that only widens `PYTHON_COMPAT` adds no release its users do not already
   get; a copy carried forward from our previous version is masked as usual), or when
   its ebuild assigns no `KEYWORDS` (Portage already refuses it without `**`).
+- **Security fixes skip it.** Before writing an entry, `--apply` asks the
+  record's upstream whether the version fixes a published advisory, and
+  promotes one that does unmasked, with the ids as the reason
+  (`security advisory CVE-…, GHSA-…`) in the log and the Cooldown summary.
+  Only identifiers count, so every skip names something to look up. What is
+  read depends on the record's `url`: on GitHub, the repository's published
+  security advisories whose patched version lies between the current version
+  (exclusive) and the candidate (inclusive), then the candidate's release
+  notes; on GitLab (`/api/v4/projects/` urls), the candidate's release notes;
+  on download.gnome.org, the candidate's `.news` file; on PyPI, npm and
+  crates.io, the [OSV](https://osv.dev) advisories that affect the current
+  version and not the candidate. Any other upstream, and a commit-tracked line,
+  gets no lookup. The lookup runs only when an entry would be written (the
+  block exists and nothing above exempted the version), takes at most 30 s, and
+  a failure masks the version as usual with a WARN (`cooldown: security
+  advisory lookup incomplete`): an unreachable upstream must not decide that a
+  release skips the users' protection. `BENTOO_ADVISORY_LOOKUP=off` turns it
+  off for a run without network. `--urgent` remains the manual path for a fix
+  no upstream document names.
 - **`--clean` and `sweep` keep what is held**: every masked version, the highest
   unmasked version below the oldest masked one, and — for each release line
   (`:slot`, `series`) holding a masked version — that line's own predecessor, so

@@ -48,6 +48,12 @@ func runTests(m *testing.M) int {
 		fmt.Fprintf(os.Stderr, "TestMain: unsetting %s: %v\n", logLevelEnv, err)
 		return 1
 	}
+	// The cooldown's advisory lookup queries GitHub, GitLab and OSV; a test
+	// --apply must not depend on the network (overlay_autoupdate_advisory.go).
+	if err := os.Setenv(advisoryLookupEnv, "off"); err != nil {
+		fmt.Fprintf(os.Stderr, "TestMain: setting %s: %v\n", advisoryLookupEnv, err)
+		return 1
+	}
 	if err := os.Setenv(testStateIsolatedEnv, "1"); err != nil {
 		fmt.Fprintf(os.Stderr, "TestMain: setting %s: %v\n", testStateIsolatedEnv, err)
 		return 1
