@@ -69,6 +69,11 @@ type BuildRequest struct {
 	// that resolved no directory of its own.
 	Distdir string
 
+	// TargetEnv are USE_EXPAND assignments the build runs with, the same ones
+	// the dependency resolve answered for (ResolveScope.TargetEnv). A PASS
+	// then says which implementation it proved (TargetEnvNote).
+	TargetEnv []string
+
 	// HostSandbox runs `ebuild` inside the bubblewrap sandbox (see sandbox.go).
 	// Set it when the build runs on this host; a container or VM backend is
 	// already a separate machine. The zero value runs `ebuild` as it is, for
@@ -363,6 +368,7 @@ func RunBuildGates(ctx context.Context, req BuildRequest, deps BuildDeps) ([]Gat
 	// above, because secureboot_pkg_setup asks for the key in pkg_setup, before
 	// the shallowest gate's first marker.
 	cmd.Env = WithSigningDisabled(cmd.Env)
+	cmd.Env = append(cmd.Env, req.TargetEnv...)
 
 	// The resolved distdir is ASSIGNED, not allow-listed, and the two are
 	// different mechanisms on purpose: the filter above exists so the parent's
@@ -424,6 +430,7 @@ func RunBuildGates(ctx context.Context, req BuildRequest, deps BuildDeps) ([]Gat
 		fidelityNote: IsolationFidelityNote(isolated, isolationReason),
 		distdirNote:  DistdirEvidenceNote(req.Distdir),
 		signingNote:  SigningDisabledNote(),
+		targetNote:   TargetEnvNote(req.TargetEnv),
 	}
 	if runErr != nil {
 		run.logNote = retainedLogNote(req.LogDir, atom, version, output)
@@ -559,6 +566,18 @@ func WithSigningDisabled(env []string) []string {
 func SigningDisabledNote() string {
 	return fmt.Sprintf("; signing was disabled for this proof (USE=%q), so no Secure Boot or module signing ran and the pass says nothing about signed artifacts",
 		"-"+strings.Join(SigningDisabledUSE, " -"))
+}
+
+// TargetEnvNote is the sentence a PASS carries when the build ran with
+// USE_EXPAND assignments of its own (BuildRequest.TargetEnv), so a READY never
+// reads as proof for the implementation the host would have picked. Empty when
+// env is empty.
+func TargetEnvNote(env []string) string {
+	if len(env) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("; built with %s, the newest implementation the candidate offers, because the overlay's target policy requires one that neither it nor any published version offers, so the pass covers that implementation only",
+		strings.Join(env, " "))
 }
 
 // withIncrementalSubtracted returns env with each token subtracted from the
@@ -927,6 +946,10 @@ type buildRun struct {
 	// signingNote is the sentence a PASS carries saying signing was off for
 	// this run (SigningDisabledUSE); like distdirNote it is never empty.
 	signingNote string
+
+	// targetNote names the USE_EXPAND assignments the build ran with, empty
+	// when it ran with none (TargetEnvNote).
+	targetNote string
 }
 
 // gateFor derives one gate's outcome from the run's markers, and is the ONE
@@ -950,6 +973,7 @@ func (r buildRun) gateFor(gate string, phase buildPhase) GateResult {
 		result.Reason += r.distdirNote
 		result.Reason += r.fidelityNote
 		result.Reason += r.signingNote
+		result.Reason += r.targetNote
 	}
 
 	result.Reason = r.label.clean(result.Reason)

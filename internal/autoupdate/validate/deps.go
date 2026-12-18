@@ -193,6 +193,13 @@ type ResolveScope struct {
 	// that failed only because one of them is masked is an answer — the host
 	// lacks it — rather than an undetermined failure.
 	CooldownHeld map[string]bool
+
+	// TargetEnv are USE_EXPAND assignments (PYTHON_SINGLE_TARGET=python3_14)
+	// the resolve runs with, appended after everything else so they win. Set
+	// only when the overlay's target policy refused the candidate on a gap its
+	// published versions share: the resolve then answers for the newest
+	// implementation the candidate does offer, the one the build will use.
+	TargetEnv []string
 }
 
 // DependenciesSatisfiedIn is DependenciesSatisfied with the resolve widened by
@@ -294,6 +301,7 @@ func unsatisfiedDependencies(ctx context.Context, stagedRoot, atom, version stri
 	// The build's own signing opt-out, so the resolve answers for the USE the
 	// build will use (see WithSigningDisabled).
 	cmd.Env = WithSigningDisabled(append(os.Environ(), portageRepositoriesVar+"="+repositories))
+	cmd.Env = append(cmd.Env, scope.TargetEnv...)
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

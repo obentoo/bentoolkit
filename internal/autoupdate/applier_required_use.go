@@ -1,12 +1,15 @@
 package autoupdate
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate/targets"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/validate"
@@ -272,4 +275,123 @@ func (a *Applier) anyCompatGapGates(cand candidatePaths, pkg, version string, de
 		Findings: []validate.Finding{{Gate: validate.GateRequiredUse, Severity: validate.SeverityError, Detail: gap.String()}},
 		Declined: validate.DeclineCandidate,
 	}), true
+}
+
+// requiredUseFallbackEnv returns the USE_EXPAND assignments that let a
+// REQUIRED_USE refusal requiredUseResolveFailure reads as tolerated be
+// resolved and built anyway: each tolerated gap's group set to the newest
+// implementation the candidate offers (PYTHON_SINGLE_TARGET=python3_14). It
+// returns nil for any other refusal, which keeps its old reading.
+//
+// Declining a tolerated gap as the host's left the bump waiting until upstream
+// widened its *_COMPAT, and the published version, with the very same gap,
+// stayed what users got: dev-python/conda 26.11.0 waited on python3_15 on
+// 2026-12-18 while 26.10.0 offered no python3_15 either. Proving the candidate
+// on what it does offer is the proof the published version was held to.
+func (a *Applier) requiredUseFallbackEnv(cand candidatePaths, pkg string, err error) []string {
+	var rue *validate.RequiredUseError
+	if !errors.As(err, &rue) {
+		return nil
+	}
+	policy, perr := targets.LoadPolicy(a.overlayPath)
+	if perr != nil {
+		return nil
+	}
+	var refused []validate.Finding
+	for _, c := range rue.Constraints {
+		if policy.MentionsRequiredGroup(c) {
+			refused = append(refused, validate.Finding{Gate: validate.GateRequiredUse, Detail: c})
+		}
+	}
+	if len(refused) == 0 {
+		return nil
+	}
+	tolerated := a.toleratedGaps(policy, cand, PackageAtom(pkg))
+	if !explainsAll(tolerated, refused) {
+		return nil
+	}
+	return targetFallbackEnv(tolerated)
+}
+
+// fallbackDependencyGates asks the resolve again with env (see
+// requiredUseFallbackEnv). ok is false when that resolve cannot answer either,
+// so the caller keeps the original refusal's reading. Otherwise stop reports
+// whether the build is declined, with gates naming what this host lacks for
+// the fallback implementation.
+func (a *Applier) fallbackDependencyGates(ctx context.Context, cand candidatePaths, pkg, version string, depth validate.Depth, deps validate.BuildDeps, scope validate.ResolveScope, env []string) (gates []validate.GateResult, stop, ok bool) {
+	scope.TargetEnv = env
+	satisfied, missing, err := validate.DependenciesSatisfiedIn(ctx, cand.repoRoot, pkg, version, scope, deps)
+	if err != nil {
+		a.logger().Info("build gates: the resolve on the candidate's newest implementation failed too; the REQUIRED_USE refusal stands",
+			"package", pkg, "version", version, "env", env, "err", err)
+		return nil, false, false
+	}
+	if !satisfied {
+		return hostDeclinedGates(depth, fmt.Sprintf(
+			"this host does not hold the build dependencies of %s-%s built with %s, the newest implementation it offers "+
+				"(%s requires one that neither it nor any published version offers), so no build phase was run; %s to validate it here",
+			pkg, version, strings.Join(env, " "), targets.PolicyFile, validate.DependencyAction(missing))), true, true
+	}
+	a.logger().Info("build gates: REQUIRED_USE refused on a gap the published versions share; building on the newest implementation the candidate offers",
+		"package", pkg, "version", version, "env", env)
+	return nil, false, true
+}
+
+// targetFallbackEnv returns one assignment per group of gaps, the group's
+// variable (python_single_target -> PYTHON_SINGLE_TARGET) set to the newest
+// implementation the gap's package offers. A gap offering nothing adds none.
+func targetFallbackEnv(gaps []targets.Gap) []string {
+	seen := map[string]bool{}
+	var env []string
+	for _, g := range gaps {
+		impl := newestImpl(g.Offered)
+		if impl == "" || seen[g.Group] {
+			continue
+		}
+		seen[g.Group] = true
+		env = append(env, strings.ToUpper(g.Group)+"="+impl)
+	}
+	return env
+}
+
+// newestImpl returns the highest of impls by their numeric parts, so
+// python3_10 outranks python3_9 (a lexical sort says otherwise). Empty when
+// impls is.
+func newestImpl(impls []string) string {
+	newest := ""
+	for _, impl := range impls {
+		if newest == "" || compareImpl(impl, newest) > 0 {
+			newest = impl
+		}
+	}
+	return newest
+}
+
+// compareImpl orders two implementation names: their non-numeric prefixes
+// first, then each run of digits as a number.
+func compareImpl(a, b string) int {
+	pa, na := splitImpl(a)
+	pb, nb := splitImpl(b)
+	if c := strings.Compare(pa, pb); c != 0 {
+		return c
+	}
+	return slices.Compare(na, nb)
+}
+
+// splitImpl splits python3_14 into "python" and [3 14], lua5-4 into "lua" and
+// [5 4].
+func splitImpl(impl string) (string, []int) {
+	i := strings.IndexFunc(impl, unicode.IsDigit)
+	if i < 0 {
+		return impl, nil
+	}
+	var nums []int
+	for _, f := range strings.FieldsFunc(impl[i:], func(r rune) bool { return !unicode.IsDigit(r) }) {
+		n, err := strconv.Atoi(f)
+		if err != nil {
+			continue
+		}
+		nums = append(nums, n)
+	}
+	return impl[:i], nums
 }

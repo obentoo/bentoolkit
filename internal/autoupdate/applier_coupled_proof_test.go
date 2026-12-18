@@ -149,14 +149,14 @@ func TestHostDependencyGates_ACoupledSiblingAloneDoesNotStopTheBuild(t *testing.
 	out := "[ebuild  N    ] " + clcCPV + "::" + repo.Name() + "\n" +
 		"[ebuild  N    ] media-libs/mesa-27.0.0_pre20261126\n"
 	cand := stagedCandidateTree(t, "bentoolkit-staging-mesa-27_0_0_pre20261126")
-	gates, stop, partners := a.hostDependencyGates(context.Background(), cand,
+	gates, stop, partners, _ := a.hostDependencyGates(context.Background(), cand,
 		"media-libs/mesa", "27.0.0_pre20261126", validate.DepthCompile, fakeEmerge(out))
 	if stop || len(gates) != 0 || partners == nil || !slices.Equal(partners.cpvs, []string{clcCPV}) {
 		t.Fatalf("stop=%v gates=%v partners=%+v, want the build allowed without %s", stop, gates, partners, clcCPV)
 	}
 
 	withOther := out + "[ebuild  N    ] dev-libs/libfoo-1.0::gentoo\n"
-	gates, stop, partners = a.hostDependencyGates(context.Background(), cand,
+	gates, stop, partners, _ = a.hostDependencyGates(context.Background(), cand,
 		"media-libs/mesa", "27.0.0_pre20261126", validate.DepthCompile, fakeEmerge(withOther))
 	if !stop || len(gates) == 0 || partners != nil {
 		t.Fatalf("stop=%v gates=%v partners=%+v, want the build declined: a dependency that is not the coupled sibling is missing", stop, gates, partners)

@@ -28,6 +28,15 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 - **An annotated highest tag is dereferenced to its commit.** The tag listing
   carries the tag object's SHA for annotated tags; the base resolver now fetches
   the commit it points at before comparing it with the tracked commit.
+- **A target-policy gap the published version shares no longer waits for
+  upstream.** When emerge refused a candidate's REQUIRED_USE only on an
+  implementation `.autoupdate/targets.toml` requires and no published version
+  offers either (`dev-python/conda` 26.11.0 on `python3_15`, 2026-12-18), the
+  bump waited until upstream widened its `*_COMPAT`, while the published version
+  with the same gap stayed what users got. The resolve and the build now run
+  again with the group set to the newest implementation the candidate offers
+  (`PYTHON_SINGLE_TARGET=python3_14`), and the PASS names that assignment. A
+  regression (an implementation a published version offers) still fails.
 - **The dependency check asks for build dependencies only.** `emerge -p
   --onlydeps` without `--onlydeps-with-rdeps=n` refused a candidate over a
   runtime dependency the build never needs (obscura, typescript-bin).
