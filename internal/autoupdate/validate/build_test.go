@@ -557,6 +557,42 @@ func TestRunBuildGates_FailureBeforePreparedAttributesToUnpack(t *testing.T) {
 	}
 }
 
+// goModuleUnpackLog is net-proxy/snowflake-2.15.5 on 2026-12-17: no vendor/,
+// no EGO_SUM, so go-module ran `go mod verify` in src_unpack and the sandbox
+// had no network.
+const goModuleUnpackLog = ">>> Unpacking source...\n" +
+	">>> Unpacking 'snowflake-v2.15.5.tar.gz' to /var/tmp/portage/net-proxy/snowflake-2.15.5/work\n" +
+	"go mod verify\n" +
+	"go: github.com/andybalholm/brotli@v1.2.7: Get \"https://proxy.golang.org/...\": dial tcp: network is unreachable\n" +
+	" * ERROR: net-proxy/snowflake-2.15.5::bentoo-staging failed (unpack phase):\n" +
+	" *   go mod verify failed\n"
+
+// TestRunBuildGates_GoModuleUnpackIsTheEbuilds: an early death is normally the
+// host's or the distfile's, but go-module fetching modules at unpack is the
+// ebuild's — no retry fixes it — so the patches gate is FAILED with the cause.
+func TestRunBuildGates_GoModuleUnpackIsTheEbuilds(t *testing.T) {
+	spy := &buildSpy{}
+	gates, err := RunBuildGates(context.Background(), buildRequestFor(t, DepthConfigure),
+		buildSeam(spy, goModuleUnpackLog, errors.New("exit status 1")))
+	if err != nil {
+		t.Fatalf("RunBuildGates: %v", err)
+	}
+	patches := gateNamed(t, gates, GatePatches)
+	if patches.Outcome != OutcomeFailed || !strings.Contains(patches.Reason, "vendor tarball") {
+		t.Fatalf("patches = %s %q, want FAILED naming the vendor tarball", patches.Outcome, patches.Reason)
+	}
+	quoted := false
+	for _, f := range patches.Findings {
+		quoted = quoted || strings.Contains(f.Detail, "network is unreachable")
+	}
+	if !quoted {
+		t.Errorf("findings %+v do not quote the transcript's cause", patches.Findings)
+	}
+	if cfg := gateNamed(t, gates, GateConfigure); cfg.Outcome != OutcomeSkipped {
+		t.Errorf("configure = %s, want SKIPPED: it never started", cfg.Outcome)
+	}
+}
+
 // TestRunBuildGates_CompileDepthRunsTheCompilePhaseAndNamesItsReach is R6.4.
 func TestRunBuildGates_CompileDepthRunsTheCompilePhaseAndNamesItsReach(t *testing.T) {
 	spy := &buildSpy{}

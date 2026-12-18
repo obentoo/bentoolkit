@@ -232,3 +232,17 @@ func TestBuildEnvironment_ALostEnvironmentIsTheMachines(t *testing.T) {
 		t.Error("the host backend reported a lost environment")
 	}
 }
+
+// TestBuildFaultVerdict_GoModuleUnpackIsTheEbuilds: a death before src_prepare
+// is the machine's, except go-module fetching modules at unpack, which is the
+// ebuild's (net-proxy/snowflake-2.15.5, 2026-12-17).
+func TestBuildFaultVerdict_GoModuleUnpackIsTheEbuilds(t *testing.T) {
+	early := ">>> Unpacking source...\ntar: Unexpected EOF in archive\n * ERROR: x/y-1::s failed (unpack phase):\n"
+	if v := buildFaultVerdict(buildFaultEvidence{transcript: early}); !errors.Is(v, errBuildBeforePrepare) {
+		t.Fatalf("a truncated archive: verdict = %v, want errBuildBeforePrepare", v)
+	}
+	gomod := ">>> Unpacking source...\ngo mod verify\n * ERROR: x/y-1::s failed (unpack phase):\n *   go mod verify failed\n"
+	if v := buildFaultVerdict(buildFaultEvidence{transcript: gomod}); v != nil {
+		t.Errorf("go mod verify at unpack: verdict = %v, want nil (the ebuild's)", v)
+	}
+}
