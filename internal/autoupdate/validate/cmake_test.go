@@ -145,7 +145,9 @@ func TestLearnCMakePatches(t *testing.T) {
 // line is a preprocessor define, not a build system option.
 func TestOptionsFromEbuild_CompilerDefinesAreNotOptions(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "x-1.ebuild")
-	body := "src_configure() {\n\tappend-cppflags -DSKCMS_HAS_MUSTTAIL=0\n\tlocal mycmakeargs=( -DENABLE_GUI=ON )\n}\n"
+	body := "src_configure() {\n\tappend-cppflags -DSKCMS_HAS_MUSTTAIL=0\n" +
+		"\tfilter-flags -D_FORTIFY_SOURCE=3\n\treplace-flags -DA=1 -DA=2\n" +
+		"\tis-flagq -DB=1 && :\n\tlocal mycmakeargs=( -DENABLE_GUI=ON )\n}\n"
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}

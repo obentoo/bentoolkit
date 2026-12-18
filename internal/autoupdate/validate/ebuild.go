@@ -175,8 +175,11 @@ func isArgBoundary(c byte) bool {
 
 // compilerFlagWords mark a line whose -DNAME=value is a C preprocessor define
 // for the compiler (append-cppflags -DSKCMS_HAS_MUSTTAIL=0), not an option of
-// the build system.
+// the build system. The flag-o-matic helpers that remove, replace or probe a
+// flag carry the same defines: systemd's `filter-flags -D_FORTIFY_SOURCE=3`
+// read as an option made a clean 263 bump FAILED.
 var compilerFlagWords = []string{"append-cppflags", "append-cflags", "append-cxxflags", "append-flags",
+	"filter-flags", "replace-flags", "is-flag", "test-flag",
 	"CPPFLAGS", "CFLAGS", "CXXFLAGS"}
 
 func setsCompilerFlags(line string) bool {
