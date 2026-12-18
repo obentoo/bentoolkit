@@ -11,11 +11,18 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ### Added
 
+- **More security fixes skip the cooldown automatically.** The advisory lookup
+  also reads the vendor pages of PHP, Wireshark, Chrome (for chromium), Mozilla
+  (for LibreWolf) and GStreamer, whose records point at urls it did not read.
+
+## [0.58.0] - 2026-12-18
+
+### Added
+
 - **Security fixes skip the cooldown automatically.** `--apply` looks up, before
   masking a version, whether it fixes a published CVE/GHSA — GitHub repository
   advisories and release notes, GitLab release notes, GNOME `.news` files, OSV
-  for PyPI/npm/crates.io, and the vendor pages of PHP, Wireshark, Chrome (for
-  chromium), Mozilla (for LibreWolf) and GStreamer — and promotes one that does unmasked, naming the ids
+  for PyPI/npm/crates.io — and promotes one that does unmasked, naming the ids
   in the log and the Cooldown summary. A failed lookup masks as before.
   `BENTOO_ADVISORY_LOOKUP=off` disables it; `--urgent` stays the manual path.
 
@@ -3426,7 +3433,8 @@ below for why that is a measurement rather than a hope.
   existing fixer messages are byte for byte what they were, because a review
   told "claude fixer aborted" would be told about an operation it never ran.
 
-[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.57.0...HEAD
+[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.58.0...HEAD
+[0.58.0]: https://github.com/obentoo/bentoolkit/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/obentoo/bentoolkit/compare/v0.56.4...v0.57.0
 [0.56.4]: https://github.com/obentoo/bentoolkit/compare/v0.56.3...v0.56.4
 [0.56.3]: https://github.com/obentoo/bentoolkit/compare/v0.56.2...v0.56.3
