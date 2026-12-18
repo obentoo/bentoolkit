@@ -13,7 +13,12 @@
 //   - GitLab (any /api/v4/projects/ url): the candidate's release notes;
 //   - download.gnome.org: the candidate's .news file (one release per file);
 //   - PyPI, npm and crates.io: OSV.dev, the advisories that affect the current
-//     version and no longer affect the candidate.
+//     version and no longer affect the candidate;
+//   - php.net: the ChangeLog sections of the releases in (current, candidate];
+//   - wireshark.org: the candidate's release notes;
+//   - the chromium tarballs repository: the Chrome Releases blog;
+//   - LibreWolf: Mozilla's advisories for the Firefox release it is built from;
+//   - the GStreamer monorepo: GStreamer's security advisories.
 //
 // Any other upstream yields no evidence, and the cooldown applies as usual.
 package advisory
@@ -47,6 +52,11 @@ type Finder struct {
 	// them at a local server; production uses the public endpoints.
 	githubAPI string
 	osvAPI    string
+	// chromeBlog, mozilla and gstreamer are the vendor sites read for records
+	// whose url points elsewhere; overridable for the same reason.
+	chromeBlog string
+	mozilla    string
+	gstreamer  string
 }
 
 // Option configures a Finder.
@@ -62,9 +72,25 @@ func WithOSVAPI(root string) Option {
 	return func(f *Finder) { f.osvAPI = strings.TrimSuffix(root, "/") }
 }
 
+// WithVendorSites overrides the Chrome Releases, Mozilla and GStreamer roots
+// with one server (tests).
+func WithVendorSites(root string) Option {
+	return func(f *Finder) {
+		root = strings.TrimSuffix(root, "/")
+		f.chromeBlog, f.mozilla, f.gstreamer = root, root, root
+	}
+}
+
 // New returns a Finder that sends its requests through client.
 func New(client Doer, opts ...Option) *Finder {
-	f := &Finder{http: client, githubAPI: "https://api.github.com", osvAPI: "https://api.osv.dev"}
+	f := &Finder{
+		http:       client,
+		githubAPI:  "https://api.github.com",
+		osvAPI:     "https://api.osv.dev",
+		chromeBlog: "https://chromereleases.googleblog.com",
+		mozilla:    "https://www.mozilla.org",
+		gstreamer:  "https://gstreamer.freedesktop.org",
+	}
 	for _, o := range opts {
 		o(f)
 	}
@@ -87,6 +113,16 @@ func (f *Finder) Fixed(ctx context.Context, recordURL, current, candidate string
 	}
 	var sources []func(context.Context, *url.URL, string, string) ([]string, error)
 	switch {
+	case isChromiumTarballs(u):
+		sources = append(sources, f.chromeReleases)
+	case isLibreWolf(u):
+		sources = append(sources, f.firefoxAdvisories)
+	case isGStreamer(u):
+		sources = append(sources, f.gstreamerAdvisories)
+	case u.Host == "www.php.net" || u.Host == "php.net":
+		sources = append(sources, f.phpChangelog)
+	case u.Host == "www.wireshark.org":
+		sources = append(sources, f.wiresharkNotes)
 	case u.Host == "api.github.com" || u.Host == "github.com":
 		sources = append(sources, f.githubAdvisories, f.githubReleaseNotes)
 	case strings.Contains(u.Path, "/api/v4/projects/"):

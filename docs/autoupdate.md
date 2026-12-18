@@ -645,7 +645,10 @@ someone has built it:
   notes; on GitLab (`/api/v4/projects/` urls), the candidate's release notes;
   on download.gnome.org, the candidate's `.news` file; on PyPI, npm and
   crates.io, the [OSV](https://osv.dev) advisories that affect the current
-  version and not the candidate. Any other upstream, and a commit-tracked line,
+  version and not the candidate. Five vendors are read on their own
+  pages: php.net's ChangeLog, Wireshark's release notes, the Chrome Releases
+  blog for the chromium tarballs, Mozilla's Firefox advisories for LibreWolf,
+  and GStreamer's security advisories. Any other upstream, and a commit-tracked line,
   gets no lookup. The lookup runs only when an entry would be written (the
   block exists and nothing above exempted the version), takes at most 30 s, and
   a failure masks the version as usual with a WARN (`cooldown: security

@@ -9,6 +9,12 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Added
+
+- **More security fixes skip the cooldown automatically.** The advisory lookup
+  also reads the vendor pages of PHP, Wireshark, Chrome (for chromium), Mozilla
+  (for LibreWolf) and GStreamer, whose records point at urls it did not read.
+
 ## [0.58.0] - 2026-12-18
 
 ### Added
