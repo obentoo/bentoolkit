@@ -52,7 +52,7 @@ var CanonicalFieldOrder = []string{
 	"headers", "timeout", "meta", "type", "patched", "series",
 	"aux_var", "aux_pattern", "aux_url", "requires", "revision", "version",
 	"fallback_url", "fallback_parser", "fallback_pattern", "llm_prompt",
-	"versions_path", "versions_selector",
+	"versions_path", "versions_selector", "vendor_subdir",
 	"comments",
 }
 

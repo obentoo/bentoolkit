@@ -517,6 +517,7 @@ from https to http is refused too, with or without a credential. Only loopback
 | `cooldown_with` | Packages (bare `category/package`, sorted, never the record itself) masked and released **together** with this one by the [cooldown](#the-autoupdate-cooldown): a pair that cannot be installed apart, such as `sys-apps/ai-jail` and `sys-apps/ai-jail-bin`. `--apply` also **publishes** the group together or not at all: a bump whose partner has a pending candidate this run does not publish stays WAIT, naming that partner, and `--clean` keeps a version the partner's newest ebuild shares. Every target needs a record, and the relation is a clique — each member lists every other member — so the load and `--lint` fail naming both records of the first missing link. |
 | `cooldown_days` | The [cooldown](#the-autoupdate-cooldown)'s delay for this record's release line, overriding the block's `days=`: `0` takes the package out of the cooldown (its promotions land unmasked), `1` to `3650` sizes the wait. Written on each entry as `days=N`. Members of one `cooldown_with` group must share the same value, and `0` cannot be combined with `cooldown_with` (a group is released whole). Set it with `bentoo overlay cooldown set` and drop it with `unset` instead of editing the file (see the cooldown commands below). It replaced `cooldown_exempt`, which now fails the load naming its replacement. |
 | `cooldown_reason` | Why the record does not wait the block's days. Required with any `cooldown_days`, and refused without one — a shorter wait trades away the users' protection, so the registry records why. |
+| `vendor_subdir` | Directory, relative to the source archive's top directory, holding `go.mod`, for a Go module below its repository root. The generated vendor tarball holds `<top>/<vendor_subdir>/vendor`. A clean relative path; absent means `go.mod` is at the top. |
 | `comments` | The record's documentation, as its last field — see [The record model](#the-record-model). |
 | `revision` | The `-rN` suffix to write on a freshly bumped ebuild. Only for multi-slot packages that use the revision to tell their SLOTs apart — see [Multi-slot packages](#multi-slot-packages). Absent/`0` writes a plain PV, which is what an ordinary package wants. |
 
@@ -1838,7 +1839,10 @@ A HEAD request to the vendor URL then decides what happens:
 **How the tarball is built.** The source archive is downloaded into the
 distdir when it is not there yet (each distfile download has its own 30-minute
 limit), unpacked, and `go mod vendor` runs in it with
-`GOFLAGS=-modcacherw GOTOOLCHAIN=local`. The vendor tree is packed with the
+`GOFLAGS=-modcacherw GOTOOLCHAIN=local`. A module whose `go.mod` is not at the
+archive's top directory (`dev-lang/typescript` keeps it in `tsc/`) sets
+`vendor_subdir = "tsc"` in its record: `go mod vendor` then runs in
+`<top>/tsc` and the tarball holds `<top>/tsc/vendor`. The vendor tree is packed with the
 recipe of the overlay's `scripts/go-vendor.sh`: entries sorted by name, owner
 and group `0`, mtime `0`, `XZ_OPT=-9T0`. The same source and the same host
 tools give the same bytes. It needs network access to the Go module proxy and

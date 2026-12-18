@@ -217,6 +217,7 @@ func (s *sweeper) generateVendor(ctx context.Context, c vendor.Candidate, pkg, v
 		OutDir:     distdir,
 		WorkRoot:   fixSandboxRoot(ctx),
 		Timeout:    vendorGenerateTimeout,
+		Subdir:     s.configs[pkg].VendorSubdir,
 	})
 	if err != nil {
 		return VendorOutcome{}, vendorError(pkg, version, c.VendorFile, err)
@@ -259,6 +260,7 @@ func (s *sweeper) checkPinnedVendor(ctx context.Context, c vendor.Candidate, pkg
 		SourcePath: src,
 		WorkRoot:   fixSandboxRoot(ctx),
 		Timeout:    vendorGenerateTimeout,
+		Subdir:     s.configs[pkg].VendorSubdir,
 	})
 	if err != nil {
 		return vendorError(pkg, version, c.VendorFile, err)
