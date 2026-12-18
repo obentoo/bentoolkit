@@ -13,8 +13,8 @@ type AdvisoryFinder interface {
 	Fixed(ctx context.Context, recordURL, current, candidate string) ([]string, error)
 }
 
-// advisoryLookupTimeout bounds one package's lookup (at most three upstream
-// requests). A slow upstream must not stall the promotion: on timeout the
+// advisoryLookupTimeout bounds one package's lookup (a few upstream
+// requests; GStreamer may take up to 21). A slow upstream must not stall the promotion: on timeout the
 // version is masked as usual, which is the safe outcome.
 const advisoryLookupTimeout = 30 * time.Second
 

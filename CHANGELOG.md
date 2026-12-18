@@ -14,7 +14,8 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 - **Security fixes skip the cooldown automatically.** `--apply` looks up, before
   masking a version, whether it fixes a published CVE/GHSA — GitHub repository
   advisories and release notes, GitLab release notes, GNOME `.news` files, OSV
-  for PyPI/npm/crates.io — and promotes one that does unmasked, naming the ids
+  for PyPI/npm/crates.io, and the vendor pages of PHP, Wireshark, Chrome (for
+  chromium), Mozilla (for LibreWolf) and GStreamer — and promotes one that does unmasked, naming the ids
   in the log and the Cooldown summary. A failed lookup masks as before.
   `BENTOO_ADVISORY_LOOKUP=off` disables it; `--urgent` stays the manual path.
 
