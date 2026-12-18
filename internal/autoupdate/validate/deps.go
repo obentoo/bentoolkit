@@ -279,7 +279,18 @@ func unsatisfiedDependencies(ctx context.Context, stagedRoot, atom, version stri
 	// --color=n because the merge list is PARSED here: escape sequences around
 	// the atoms would make the answer depend on whether stdout looked like a
 	// terminal to Portage.
-	cmd := deps.commandFactory()(ctx, "emerge", "-p", "--quiet", "--color=n", spec)
+	//
+	// --onlydeps --onlydeps-with-rdeps=n because the gates this answers for run
+	// build phases, which need DEPEND and BDEPEND and never RDEPEND/PDEPEND.
+	// A plain `emerge -p` also pulled the runtime side in, so a run-time-only
+	// atom blocked the proof of a package that builds fine: net-vpn/obscura
+	// waited on acct-group/obscura, sci-ml/lemonade on its acct-* pair, and
+	// dev-lang/typescript-bin on its RDEPEND blocker of dev-lang/typescript
+	// (2026-12-15 and 2026-12-18). The candidate's own REQUIRED_USE is still
+	// evaluated with --onlydeps, so that refusal keeps reaching
+	// requiredUseFailure below.
+	cmd := deps.commandFactory()(ctx, "emerge", "-p", "--quiet", "--color=n",
+		"--onlydeps", "--onlydeps-with-rdeps=n", spec)
 	// The build's own signing opt-out, so the resolve answers for the USE the
 	// build will use (see WithSigningDisabled).
 	cmd.Env = WithSigningDisabled(append(os.Environ(), portageRepositoriesVar+"="+repositories))

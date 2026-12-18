@@ -357,3 +357,25 @@ func TestUnsatisfiedFrom_AReinstallIsNotMissing(t *testing.T) {
 		t.Errorf("unsatisfied = %v, want only dev-libs/really-missing-2.0::gentoo", got)
 	}
 }
+
+// TestDependenciesSatisfied_AsksForBuildDependenciesOnly pins the resolve to
+// DEPEND/BDEPEND. Without --onlydeps-with-rdeps=n a run-time-only atom
+// (acct-group/obscura in net-vpn/obscura's RDEPEND, 2026-12-18) blocked the
+// build gates of a package whose build dependencies were all present.
+func TestDependenciesSatisfied_AsksForBuildDependenciesOnly(t *testing.T) {
+	spy := &depsSeam{}
+
+	if _, _, err := DependenciesSatisfied(context.Background(),
+		t.TempDir(), "net-vpn/obscura", "1.189_p20261216", newDepsSeam(spy, "", false)); err != nil {
+		t.Fatalf("DependenciesSatisfied: %v", err)
+	}
+	if len(spy.args) != 1 {
+		t.Fatalf("spawned %d pretend runs, want 1", len(spy.args))
+	}
+	args := strings.Join(spy.args[0], " ")
+	for _, want := range []string{"-p", "--onlydeps", "--onlydeps-with-rdeps=n"} {
+		if !strings.Contains(" "+args+" ", " "+want+" ") {
+			t.Errorf("emerge %s: missing %s", args, want)
+		}
+	}
+}

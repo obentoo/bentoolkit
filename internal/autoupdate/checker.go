@@ -1888,12 +1888,12 @@ func (c *Checker) resolveBaseFromTag(ctx context.Context, cfg *registry.PackageC
 		return "", false, fmt.Errorf("invalid base_tag_pattern %q: %w", cfg.BaseTagPattern, err)
 	}
 
-	names, shas, err := parseTagListing(content)
+	names, shas, annotated, err := parseTagListing(content)
 	if err != nil {
 		return "", false, fmt.Errorf("%w: %w (%s)", ErrBaseVersionUnresolved, err, cfg.BaseURL)
 	}
 
-	var best, bestSHA string
+	var best, bestSHA, bestTagObject string
 	exact := false
 	for i, name := range names {
 		m := re.FindStringSubmatch(name)
@@ -1911,7 +1911,7 @@ func (c *Checker) resolveBaseFromTag(ctx context.Context, cfg *registry.PackageC
 			exact = true
 		}
 		if best == "" || ebuild.CompareVersions(v, best) > 0 {
-			best, bestSHA = v, shas[i]
+			best, bestSHA, bestTagObject = v, shas[i], annotated[i]
 		}
 	}
 
@@ -1925,14 +1925,53 @@ func (c *Checker) resolveBaseFromTag(ctx context.Context, cfg *registry.PackageC
 	if exact && !strings.EqualFold(bestSHA, headSHA) {
 		exact = false
 	}
+	// The highest tag is annotated: the listing names the tag object, not the
+	// commit. Ask for that one object, so a release tagged the way Khronos tags
+	// Vulkan-Headers is recognised as the release (v1.4.372's commit shipped as
+	// 1.4.372_p20261218 on 2026-12-18 while Vulkan-Utility-Libraries, tagged
+	// lightweight, shipped the same day as 1.4.372). A lookup that fails only
+	// leaves the snapshot form, which is the safe side.
+	if !exact && headSHA != "" && bestSHA == "" && bestTagObject != "" {
+		if commit := c.annotatedTagCommit(ctx, cfg, bestTagObject); commit != "" && strings.EqualFold(commit, headSHA) {
+			exact = true
+		}
+	}
 	return best, exact, nil
+}
+
+// annotatedTagCommit returns the commit an annotated tag object points at, or
+// "" when cfg.BaseURL is not a GitHub /git/refs/tags listing or the lookup
+// fails (logged at debug). The object URL is derived from BaseURL, never taken
+// from the response, so the request stays on the host the record names.
+func (c *Checker) annotatedTagCommit(ctx context.Context, cfg *registry.PackageConfig, tagObject string) string {
+	u, err := url.Parse(cfg.BaseURL)
+	if err != nil || !strings.HasSuffix(strings.TrimSuffix(u.Path, "/"), "/git/refs/tags") || strings.Trim(tagObject, "0123456789abcdefABCDEF") != "" {
+		return ""
+	}
+	u.Path = strings.TrimSuffix(strings.TrimSuffix(u.Path, "/"), "/refs/tags") + "/tags/" + tagObject
+	u.RawQuery = ""
+	content, err := c.fetchContent(ctx, u.String(), cfg.Headers, packageCredentialScope(cfg), c.operationTimeout(cfg))
+	if err != nil {
+		c.logger().Debug("base_from=tag: annotated tag lookup failed; keeping the snapshot form", "url", u.String(), "err", err)
+		return ""
+	}
+	var obj struct {
+		Object struct {
+			SHA  string `json:"sha"`
+			Type string `json:"type"`
+		} `json:"object"`
+	}
+	if err := json.Unmarshal(content, &obj); err != nil || obj.Object.Type != "commit" {
+		return ""
+	}
+	return obj.Object.SHA
 }
 
 // parseTagListing accepts either shape of tag listing the registry points at:
 // GitHub's /git/refs/tags (a list of refs) and GitLab's repository/tags. It
 // returns parallel name/SHA slices; a SHA is "" when the listing does not
 // expose a usable one.
-func parseTagListing(content []byte) (names, shas []string, err error) {
+func parseTagListing(content []byte) (names, shas, annotated []string, err error) {
 	var refs []gitRef
 	if e := json.Unmarshal(content, &refs); e == nil && len(refs) > 0 && refs[0].Ref != "" {
 		for _, r := range refs {
@@ -1940,14 +1979,17 @@ func parseTagListing(content []byte) (names, shas []string, err error) {
 			sha := r.Object.SHA
 			// An annotated tag's object is the tag, not the commit; there is no
 			// commit SHA in this listing, so drop it rather than compare the
-			// wrong thing and call a snapshot a release.
+			// wrong thing and call a snapshot a release. The tag object's SHA
+			// is kept apart, for resolveBaseFromTag to dereference.
+			tagObject := ""
 			if r.Object.Type == "tag" {
-				sha = ""
+				sha, tagObject = "", r.Object.SHA
 			}
 			names = append(names, name)
 			shas = append(shas, sha)
+			annotated = append(annotated, tagObject)
 		}
-		return names, shas, nil
+		return names, shas, annotated, nil
 	}
 
 	var tags []gitLabTag
@@ -1955,11 +1997,12 @@ func parseTagListing(content []byte) (names, shas []string, err error) {
 		for _, t := range tags {
 			names = append(names, t.Name)
 			shas = append(shas, t.Commit.ID)
+			annotated = append(annotated, "")
 		}
-		return names, shas, nil
+		return names, shas, annotated, nil
 	}
 
-	return nil, nil, errors.New("tag listing is neither a GitHub refs array nor a GitLab tags array")
+	return nil, nil, nil, errors.New("tag listing is neither a GitHub refs array nor a GitLab tags array")
 }
 
 // fetchCommitInfo fetches cfg.URL once (expected to be a JSON array of commits)

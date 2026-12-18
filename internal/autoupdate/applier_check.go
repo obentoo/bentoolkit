@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate/parse"
@@ -281,13 +282,30 @@ func appendBuildGates(gates, buildGates []validate.GateResult, buildErr error, p
 		// path that fails the bump; here there is no bump to fail, so it is
 		// reported as the failing gate it belongs to — the operator asked what
 		// would survive an apply, and "this would not have" is the answer.
+		//
+		// Only when no build gate already says where it failed: qemu 11.2.0 on
+		// 2026-12-18 printed "patches FAILED", "configure SKIPPED" and then a
+		// second, synthetic "configure FAILED" for the same broken patch. A
+		// failure the gates attributed is reported once; a SKIPPED entry for
+		// the gate this one stands for is replaced, never listed beside it.
+		first := len(gates)
 		gates = append(gates, buildGates...)
-		return append(gates, validate.GateResult{
+		if slices.ContainsFunc(buildGates, func(g validate.GateResult) bool { return g.Outcome == validate.OutcomeFailed }) {
+			return gates
+		}
+		failed := validate.GateResult{
 			Gate:     gateForDepth(depth),
 			Outcome:  validate.OutcomeFailed,
 			Reason:   reason,
 			Findings: []validate.Finding{{Gate: gateForDepth(depth), Severity: validate.SeverityError, Detail: buildErr.Error()}},
-		})
+		}
+		for i := first; i < len(gates); i++ {
+			if gates[i].Gate == failed.Gate {
+				gates[i] = failed
+				return gates
+			}
+		}
+		return append(gates, failed)
 	default:
 		return append(gates, buildGates...)
 	}
