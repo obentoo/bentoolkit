@@ -19,6 +19,32 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ### Fixed
 
+- **Graduation never moves backwards or relabels an older commit.** A
+  commit-tracked package whose upstream tagged a release after the installable
+  snapshot (`vulkan-headers`, 2026-12-18) graduated its older commit as
+  `1.4.372_p20261210`, which Portage ranks above the `1.4.372` release. The
+  graduation keeps the snapshot's own base unless the commit is the tag itself,
+  and refuses a target whose commit date is not later than the installable one.
+- **An annotated highest tag is dereferenced to its commit.** The tag listing
+  carries the tag object's SHA for annotated tags; the base resolver now fetches
+  the commit it points at before comparing it with the tracked commit.
+- **A target-policy gap the published version shares no longer waits for
+  upstream.** When emerge refused a candidate's REQUIRED_USE only on an
+  implementation `.autoupdate/targets.toml` requires and no published version
+  offers either (`dev-python/conda` 26.11.0 on `python3_15`, 2026-12-18), the
+  bump waited until upstream widened its `*_COMPAT`, while the published version
+  with the same gap stayed what users got. The resolve and the build now run
+  again with the group set to the newest implementation the candidate offers
+  (`PYTHON_SINGLE_TARGET=python3_14`), and the PASS names that assignment. A
+  regression (an implementation a published version offers) still fails.
+- **The dependency check asks for build dependencies only.** `emerge -p
+  --onlydeps` without `--onlydeps-with-rdeps=n` refused a candidate over a
+  runtime dependency the build never needs (obscura, typescript-bin).
+- **A build failure the gates attributed is reported once.** A broken patch
+  printed `patches FAILED`, `configure SKIPPED` and a second, synthetic
+  `configure FAILED` (qemu 11.2.0's repair re-validation). The synthetic gate
+  is added only when no gate failed, and it replaces a SKIPPED entry for the
+  same gate.
 - **Option gate: flag-o-matic lines carry C defines, not options.**
   `filter-flags`, `replace-flags`, `is-flagq` and `test-flags` lines are skipped
   like `append-cppflags`: systemd 263's `filter-flags -D_FORTIFY_SOURCE=3` failed

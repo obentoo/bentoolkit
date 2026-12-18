@@ -780,12 +780,17 @@ func (a *Applier) runBuildGates(ctx context.Context, cand candidatePaths, pkg, v
 	// Set when the only dependencies this host lacks are coupled candidates of
 	// this same run: the phases up to patches then run without them.
 	var partners *coupledPartnersMissing
+	// Set when the target policy refused the candidate on a gap its published
+	// versions share and the resolve passed on the newest implementation it
+	// offers: the build runs with the same assignments.
+	var targetEnv []string
 	if a.environment() == nil {
-		declined, stop, missing := a.hostDependencyGates(ctx, cand, pkg, version, depth, deps)
+		declined, stop, missing, env := a.hostDependencyGates(ctx, cand, pkg, version, depth, deps)
 		if stop {
 			return declined, nil
 		}
 		partners = missing
+		targetEnv = env
 	}
 
 	// The child's own failure, captured through the runner seam. RunBuildGates
@@ -812,7 +817,8 @@ func (a *Applier) runBuildGates(ctx context.Context, cand candidatePaths, pkg, v
 		// Two resolvers here would be the same decision made twice, and the first
 		// run where they disagreed would gate a tarball the option gate never
 		// read.
-		Distdir: a.staticGateDistdir(cand),
+		Distdir:   a.staticGateDistdir(cand),
+		TargetEnv: targetEnv,
 	}
 	if partners != nil {
 		req.Depth = validate.DepthPatches
@@ -1194,18 +1200,31 @@ func skippedBuildReasons(gates []validate.GateResult) []string {
 // The third value is set, with the build allowed, when everything this host
 // lacks is a coupled candidate of this same run (missingCoupledPartners): the
 // caller then runs the phases that do not need it installed.
-func (a *Applier) hostDependencyGates(ctx context.Context, cand candidatePaths, pkg, version string, depth validate.Depth, deps validate.BuildDeps) ([]validate.GateResult, bool, *coupledPartnersMissing) {
+//
+// The fourth is set, with the build allowed, when the resolve refused the
+// candidate's REQUIRED_USE on a gap its published versions share and passed
+// again on the newest implementation the candidate offers
+// (requiredUseFallbackEnv): the caller builds with the same assignments.
+func (a *Applier) hostDependencyGates(ctx context.Context, cand candidatePaths, pkg, version string, depth validate.Depth, deps validate.BuildDeps) ([]validate.GateResult, bool, *coupledPartnersMissing, []string) {
 	scope := a.resolveScope()
 	satisfied, missing, err := validate.DependenciesSatisfiedIn(ctx, cand.repoRoot, pkg, version, scope, deps)
 	switch {
 	case err != nil:
+		if env := a.requiredUseFallbackEnv(cand, pkg, err); env != nil {
+			if gates, stop, ok := a.fallbackDependencyGates(ctx, cand, pkg, version, depth, deps, scope, env); ok {
+				if stop {
+					return gates, true, nil, nil
+				}
+				return nil, false, nil, env
+			}
+		}
 		if gates, ok := a.requiredUseResolveFailure(cand, pkg, version, depth, err); ok {
-			return gates, true, nil
+			return gates, true, nil, nil
 		}
 		if res, ok := unsatisfiableDependencyFailure(pkg, version, err); ok {
 			return append(candidateDeclinedGates(depth, fmt.Sprintf(
 				"no build phase was run for %s-%s: one of its dependencies matches no ebuild (see the %s gate)",
-				pkg, version, validate.GateDependencies)), res), true, nil
+				pkg, version, validate.GateDependencies)), res), true, nil, nil
 		}
 		// UNDETERMINED. The caller still skips, but must NOT name a missing
 		// dependency, because it does not know of one.
@@ -1216,15 +1235,15 @@ func (a *Applier) hostDependencyGates(ctx context.Context, cand candidatePaths, 
 		// answer is this machine's problem, not the ebuild's.
 		// A REQUIRED_USE refusal the policy does not explain lands here too: it
 		// is this host's USE, and the reason names the package and constraint.
-		return hostDeclinedGates(depth, validate.UndeterminedDependenciesReason(pkg, version, err)), true, nil
+		return hostDeclinedGates(depth, validate.UndeterminedDependenciesReason(pkg, version, err)), true, nil, nil
 	case !satisfied:
 		if partners := missingCoupledPartners(a.coupledPartners(pkg), missing, scope.Siblings.CPVs); partners != nil {
 			a.logger().Info("build gates: only coupled candidates of this run are missing; running the phases up to patches without them",
 				"package", pkg, "version", version, "missing_partners", partners.cpvs, "relation", "cooldown_with")
-			return nil, false, partners
+			return nil, false, partners, nil
 		}
 		if gates, ok := a.anyCompatGapGates(cand, pkg, version, depth, missing); ok {
-			return gates, true, nil
+			return gates, true, nil, nil
 		}
 		// Determined and unsatisfied. The atoms are named because
 		// they are the operator's next action, and the promotion report says the
@@ -1236,9 +1255,9 @@ func (a *Applier) hostDependencyGates(ctx context.Context, cand candidatePaths, 
 		// already hold the bump's build dependencies, which is most of them.
 		return hostDeclinedGates(depth, fmt.Sprintf(
 			"this host does not hold the build dependencies of %s-%s, so no build phase was run; %s to validate it here",
-			pkg, version, validate.DependencyAction(missing))), true, nil
+			pkg, version, validate.DependencyAction(missing))), true, nil, nil
 	}
-	return nil, false, nil
+	return nil, false, nil, nil
 }
 
 // unsatisfiableDependencyFailure turns a pretend resolve that found no ebuild
