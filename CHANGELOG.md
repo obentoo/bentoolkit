@@ -9,6 +9,32 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Added
+
+- **`vendor_subdir` registry field.** A Go module whose `go.mod` is below the
+  source archive's top directory (`dev-lang/typescript`'s `tsc/`) can have its
+  vendor tarball generated: `go mod vendor` runs in `<top>/<vendor_subdir>` and
+  the tarball holds `<top>/<vendor_subdir>/vendor`. Before, generation stopped
+  with "expected a single top directory holding go.mod".
+
+### Fixed
+
+- **Option gate: flag-o-matic lines carry C defines, not options.**
+  `filter-flags`, `replace-flags`, `is-flagq` and `test-flags` lines are skipped
+  like `append-cppflags`: systemd 263's `filter-flags -D_FORTIFY_SOURCE=3` failed
+  an otherwise clean bump.
+- **An ambiguous archive is undetermined only when the ebuild passes options.**
+  With no `-D` option passed, no archive can fail the option gate, so two npm
+  tarballs of one version (`dev-util/playwright`) no longer turn HUMAN.
+- **A Gentoo mirror's 4xx does not make an upstream 5xx repairable.** Portage
+  tries `GENTOO_MIRRORS` first; a mirror 404 beside the upstream's 502 sent
+  `www-client/chromium` to the LLM fixer, which removed a `SRC_URI` block.
+- **go-module fetching modules in `src_unpack` is the ebuild's fault.** A Go
+  ebuild with neither a vendor tarball nor `EGO_SUM` dies on `go mod verify`
+  offline; it was reported as WAIT "environment". The patches gate now fails
+  with the transcript's cause and the build fault classifier no longer blames
+  the host.
+
 ### Security
 
 - **`golang.org/x/net` v0.63.0 → v0.65.0** closes GO-2026-7051 (excessive CPU

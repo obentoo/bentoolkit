@@ -294,3 +294,15 @@ func TestValidatePublishedPathSyntax(t *testing.T) {
 		}
 	}
 }
+
+// TestValidateVendorSubdir pins that vendor_subdir must stay inside the source
+// tree: it becomes the directory `go mod vendor` runs in and a tarball member.
+func TestValidateVendorSubdir(t *testing.T) {
+	for d, ok := range map[string]bool{"tsc": true, "cmd/tool": true, "../x": false, "/abs": false, "a/../b": false, ".": false} {
+		cfg := PackageConfig{URL: "https://example.com/api", Parser: "json", Path: "tag_name", VendorSubdir: d}
+		err := ValidatePackageConfig(nil, "dev-lang/x", &cfg)
+		if (err == nil) != ok {
+			t.Errorf("vendor_subdir %q: err = %v, want ok=%v", d, err, ok)
+		}
+	}
+}

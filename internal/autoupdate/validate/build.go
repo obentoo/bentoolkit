@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -973,6 +974,11 @@ func (r buildRun) derive(gate string, phase buildPhase) GateResult {
 		// the bump died.
 		return r.failure(gate, phase)
 
+	case r.runErr != nil && gate == GatePatches && r.unpackFetchesModules():
+		// The one death before `>>> Source prepared.` that IS the ebuild's:
+		// see unpackFetchesModules.
+		return r.unpackNetworkFailure(gate)
+
 	case r.runErr != nil:
 		// The run died before this phase began, so this gate measured nothing.
 		//
@@ -1098,6 +1104,45 @@ func (r buildRun) failReason(gate string) string {
 	default:
 		return fmt.Sprintf("the %s gate failed for %s%s", gate, r.label.pv, r.logNote)
 	}
+}
+
+// goModuleUnpackDie matches go-module.eclass dying in src_unpack because
+// `go mod verify` (or `go mod download`) could not run: with no ${S}/vendor and
+// no EGO_SUM the eclass asks the module proxy, which a sandboxed build cannot
+// reach.
+var goModuleUnpackDie = regexp.MustCompile(`\bgo mod (?:verify|download) failed\b`)
+
+// unpackFetchesModules reports whether the run died in src_unpack because a Go
+// ebuild needs the network to unpack. That is a defect of the ebuild, not of the
+// host or the distfile: Portage builds offline, so the ebuild must carry its
+// module tree (a vendor tarball or EGO_SUM). Reading it as the host's, as
+// notReachedReason does for every other early death, kept net-proxy/snowflake
+// on WAIT "environment" for a fault no retry could clear.
+func (r buildRun) unpackFetchesModules() bool {
+	return UnpackFetchesGoModules(r.transcript)
+}
+
+// UnpackFetchesGoModules is unpackFetchesModules over a bare transcript, for the
+// applier's fault classifier: the same early death must not be read there as
+// the host's either.
+func UnpackFetchesGoModules(transcript string) bool {
+	return strings.Contains(transcript, "failed (unpack phase)") && goModuleUnpackDie.MatchString(transcript)
+}
+
+// unpackNetworkFailure is the FAILED result for unpackFetchesModules, quoting
+// the transcript's cause like any other failure.
+func (r buildRun) unpackNetworkFailure(gate string) GateResult {
+	findings := []Finding{{
+		Gate:     gate,
+		Severity: SeverityError,
+		Detail:   fmt.Sprintf("src_unpack of %s needs the network: go-module ran `go mod verify` because the ebuild ships neither a vendor tarball nor EGO_SUM: %v", r.label.pv, r.runErr),
+	}}
+	for _, line := range r.failureExcerpt() {
+		findings = append(findings, Finding{Gate: gate, Severity: SeverityError, Detail: line})
+	}
+	reason := fmt.Sprintf("src_unpack failed for %s because the ebuild fetches Go modules at unpack time, which an offline build cannot do; "+
+		"add a vendor tarball (autoupdate.vendor) or EGO_SUM%s", r.label.pv, r.logNote)
+	return GateResult{Gate: gate, Outcome: OutcomeFailed, Reason: reason, Findings: findings}
 }
 
 // notReachedReason explains a gate whose phase never began because the run died

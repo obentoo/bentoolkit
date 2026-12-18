@@ -1441,8 +1441,13 @@ func validateOptions(ctx context.Context, target ebuildTarget, distdir string, h
 		res := skippedResult(target.atom, target.version, err.Error())
 		// Several archives of this version are on disk and none could be chosen:
 		// the gate's question stands unanswered, which no deeper pass settles.
+		// Unless the ebuild passes no -D option at all: then no archive could
+		// make the gate fail (an option upstream declares and the ebuild does
+		// not pass is only ever info), so the question is moot and a plain skip
+		// is the honest answer. dev-util/playwright, two npm tarballs of one
+		// version and no build system, went HUMAN on every check otherwise.
 		var ambiguous *ambiguousArchiveError
-		res.Gates[0].Undetermined = errors.As(err, &ambiguous)
+		res.Gates[0].Undetermined = errors.As(err, &ambiguous) && passesAnyOption(passed)
 		return res
 	}
 
@@ -1643,6 +1648,12 @@ func selectDistfile(names []string, source distNameSource, distdir, pn, version 
 type ambiguousArchiveError struct{ msg string }
 
 func (e *ambiguousArchiveError) Error() string { return e.msg }
+
+// passesAnyOption reports whether the ebuild hands the build system any -D
+// option, written out or assembled at runtime.
+func passesAnyOption(p Passed) bool {
+	return len(p.Project) > 0 || len(p.BuiltIn) > 0 || len(p.Unresolved) > 0
+}
 
 // attachQA adds the package's pkgcheck findings to a result.
 //

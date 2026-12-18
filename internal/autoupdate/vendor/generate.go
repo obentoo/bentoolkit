@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -30,6 +31,11 @@ type GenerateRequest struct {
 	OutDir     string // where the tarball is written (the staged distdir)
 	WorkRoot   string // parent for the private work dir (PORTAGE_TMPDIR)
 	Timeout    time.Duration
+	// Subdir is where go.mod sits below the source's top directory, for a
+	// module that is not at its repository root (registry vendor_subdir).
+	// Empty means the top directory itself. The tarball then holds
+	// <top>/<Subdir>/vendor.
+	Subdir string
 }
 
 // outputTailSize bounds how much of a failed child's output an error carries:
@@ -78,7 +84,7 @@ func (req GenerateRequest) validate() error {
 	if req.Timeout <= 0 {
 		return fmt.Errorf("vendor %s: timeout %s is not positive", req.VendorFile, req.Timeout)
 	}
-	return nil
+	return validSubdir(req.Subdir)
 }
 
 // withWorkDir runs fn in a fresh directory under root and removes that
@@ -157,9 +163,22 @@ func makeOwnerWritable(root *os.Root) error {
 	return firstErr
 }
 
+// validSubdir accepts an empty Subdir or a clean relative slash path that
+// stays inside the top directory.
+func validSubdir(d string) error {
+	if d == "" {
+		return nil
+	}
+	if path.IsAbs(d) || path.Clean(d) != d || d == "." || d == ".." || strings.HasPrefix(d, "../") || strings.Contains(d, "\\") {
+		return fmt.Errorf("vendor subdir %q is not a clean relative path", d)
+	}
+	return nil
+}
+
 // vendorTree unpacks the source into <work>/src, checks it is one top
-// directory holding go.mod and runs `go mod vendor` there. It returns the top
-// directory's name.
+// directory holding go.mod (at req.Subdir below it, when set) and runs
+// `go mod vendor` there. It returns the module directory relative to
+// <work>/src, slash-separated: "<top>" or "<top>/<Subdir>".
 func vendorTree(ctx context.Context, r Runner, work string, req GenerateRequest) (string, error) {
 	distfile := filepath.Base(req.SourcePath)
 	src := filepath.Join(work, srcSubdir)
@@ -169,14 +188,14 @@ func vendorTree(ctx context.Context, r Runner, work string, req GenerateRequest)
 	if out, err := r.Run(ctx, work, childEnv(), "tar", "-xf", req.SourcePath, "-C", src); err != nil {
 		return "", fmt.Errorf("unpack %s: %w%s", distfile, err, outputTail(out))
 	}
-	top, err := singleGoModTop(src)
+	top, err := singleGoModTop(src, req.Subdir)
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", distfile, err)
 	}
 
 	vctx, cancel := context.WithTimeout(ctx, req.Timeout)
 	defer cancel()
-	out, err := r.Run(vctx, filepath.Join(src, top), childEnv("GOFLAGS=-modcacherw", "GOTOOLCHAIN=local"), "go", "mod", "vendor")
+	out, err := r.Run(vctx, filepath.Join(src, filepath.FromSlash(top)), childEnv("GOFLAGS=-modcacherw", "GOTOOLCHAIN=local"), "go", "mod", "vendor")
 	if err != nil {
 		if ctx.Err() == nil && errors.Is(vctx.Err(), context.DeadlineExceeded) {
 			err = timedOut(req.Timeout, err)
@@ -186,9 +205,11 @@ func vendorTree(ctx context.Context, r Runner, work string, req GenerateRequest)
 	return top, nil
 }
 
-// singleGoModTop returns the name of the only entry of src, which must be a
-// directory (not a symlink) holding a regular go.mod file.
-func singleGoModTop(src string) (string, error) {
+// singleGoModTop returns the module directory: the only entry of src, which
+// must be a directory (not a symlink), joined with subdir, holding a regular
+// go.mod file. Lstat on every component keeps a symlinked subdir from pointing
+// the generator outside the unpacked tree.
+func singleGoModTop(src, subdir string) (string, error) {
 	entries, err := os.ReadDir(src)
 	if err != nil {
 		return "", fmt.Errorf("list unpacked source: %w", err)
@@ -201,9 +222,24 @@ func singleGoModTop(src string) (string, error) {
 		return "", fmt.Errorf("expected a single top directory holding go.mod, found %d entr(ies): %q", len(entries), names)
 	}
 	top := entries[0].Name()
-	info, err := os.Lstat(filepath.Join(src, top, "go.mod"))
+	if subdir != "" {
+		dir := top
+		for _, part := range strings.Split(subdir, "/") {
+			dir = path.Join(dir, part)
+			info, err := os.Lstat(filepath.Join(src, filepath.FromSlash(dir)))
+			if err != nil || !info.IsDir() {
+				return "", fmt.Errorf("vendor subdir %s: %s is not a directory in the unpacked source", subdir, dir)
+			}
+		}
+		top = dir
+	}
+	info, err := os.Lstat(filepath.Join(src, filepath.FromSlash(top), "go.mod"))
 	if err != nil || !info.Mode().IsRegular() {
-		return "", fmt.Errorf("expected a single top directory holding go.mod, but %s has no go.mod file", top)
+		hint := ""
+		if subdir == "" {
+			hint = "; a module below the top directory needs vendor_subdir in its registry record"
+		}
+		return "", fmt.Errorf("expected a single top directory holding go.mod, but %s has no go.mod file%s", top, hint)
 	}
 	return top, nil
 }

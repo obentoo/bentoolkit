@@ -33,7 +33,10 @@ func ModulesTxtDiffers(ctx context.Context, r Runner, fetched string, req Genera
 		return false, fmt.Errorf("vendor %s: timeout %s is not positive", filepath.Base(req.SourcePath), req.Timeout)
 	}
 	err = withWorkDir(req.WorkRoot, func(work string) error {
-		pinned, err := extractModulesTxt(ctx, r, work, fetched)
+		if err := validSubdir(req.Subdir); err != nil {
+			return err
+		}
+		pinned, err := extractModulesTxt(ctx, r, work, fetched, req.Subdir)
 		if err != nil {
 			return err
 		}
@@ -57,7 +60,7 @@ func ModulesTxtDiffers(ctx context.Context, r Runner, fetched string, req Genera
 // extractModulesTxt extracts every member of fetched ending in
 // vendor/modules.txt into <work>/pinned and returns the content of the single
 // one that sits at vendor/modules.txt or <top>/vendor/modules.txt.
-func extractModulesTxt(ctx context.Context, r Runner, work, fetched string) ([]byte, error) {
+func extractModulesTxt(ctx context.Context, r Runner, work, fetched, subdir string) ([]byte, error) {
 	name := filepath.Base(fetched)
 	dir := filepath.Join(work, pinnedSubdir)
 	if err := os.Mkdir(dir, 0o700); err != nil {
@@ -70,7 +73,7 @@ func extractModulesTxt(ctx context.Context, r Runner, work, fetched string) ([]b
 		}
 		return nil, fmt.Errorf("extract %s from %s: %w%s", modulesTxt, name, err, outputTail(out))
 	}
-	found, err := modulesTxtCandidates(dir)
+	found, err := modulesTxtCandidates(dir, subdir)
 	if err != nil {
 		return nil, fmt.Errorf("extract %s from %s: %w", modulesTxt, name, err)
 	}
@@ -89,10 +92,11 @@ func extractModulesTxt(ctx context.Context, r Runner, work, fetched string) ([]b
 }
 
 // modulesTxtCandidates lists, relative to dir, the regular files at
-// vendor/modules.txt and at <top>/vendor/modules.txt for every top directory.
+// vendor/modules.txt and at <top>/vendor/modules.txt for every top directory,
+// plus <top>/<subdir>/vendor/modules.txt when subdir is set.
 // Deeper matches of the extraction pattern, such as a vendored module's own
 // files or a look-alike "foo-vendor/modules.txt", are not candidates.
-func modulesTxtCandidates(dir string) ([]string, error) {
+func modulesTxtCandidates(dir, subdir string) ([]string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
@@ -101,6 +105,9 @@ func modulesTxtCandidates(dir string) ([]string, error) {
 	for _, e := range entries {
 		if e.IsDir() {
 			paths = append(paths, path.Join(e.Name(), modulesTxt))
+			if subdir != "" {
+				paths = append(paths, path.Join(e.Name(), subdir, modulesTxt))
+			}
 		}
 	}
 	var found []string

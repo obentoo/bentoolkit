@@ -61,3 +61,40 @@ func TestValidateOptionsNoopConfigureIsNotApplicable(t *testing.T) {
 		t.Fatalf("gate = %+v, want a not-applicable skip", g)
 	}
 }
+
+// Two archives of one version and an ebuild that passes no -D option: the
+// ambiguity cannot change the verdict, so the gate is a plain skip, not an
+// Undetermined one (which refuses the bump as HUMAN). The same ambiguity with
+// an option passed stays Undetermined.
+func TestValidateOptionsAmbiguousArchiveUndeterminedOnlyWithOptions(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		body             string
+		wantUndetermined bool
+	}{
+		"no option":  {"EAPI=8\nsrc_configure() {\n\tdefault\n}\n", false},
+		"one option": {"EAPI=8\nsrc_configure() {\n\tlocal emesonargs=( -Dfoo=true )\n}\n", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			distdir := t.TempDir()
+			path := filepath.Join(dir, "playwright-1.0.ebuild")
+			if err := os.WriteFile(path, []byte(tc.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			names := []string{"playwright-1.0.npm.tgz", "playwright-core-1.0.npm.tgz"}
+			for _, n := range names {
+				if err := os.WriteFile(filepath.Join(distdir, n), []byte("x"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			lookup := func(string) ([]string, distNameSource, error) { return names, suppliedSource, nil }
+			target := ebuildTarget{atom: "dev-util/playwright", version: "1.0", dir: dir, path: path}
+			g := validateOptions(t.Context(), target, distdir, true, lookup).Gates[0]
+			if g.Outcome != OutcomeSkipped || g.Undetermined != tc.wantUndetermined {
+				t.Fatalf("gate = %+v, want skipped with Undetermined=%v", g, tc.wantUndetermined)
+			}
+		})
+	}
+}

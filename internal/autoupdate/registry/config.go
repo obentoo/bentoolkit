@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -209,6 +210,14 @@ type PackageConfig struct {
 	VersionsPath string `toml:"versions_path,omitempty"`
 	// VersionsSelector is the CSS selector for extracting version list
 	VersionsSelector string `toml:"versions_selector,omitempty"`
+
+	// VendorSubdir is the directory, relative to the source archive's top
+	// directory, that holds go.mod, for a Go module that is not at the root of
+	// its repository (dev-lang/typescript keeps it in tsc/). The generated
+	// vendor tarball then carries <top>/<vendor_subdir>/vendor, which lands in
+	// an ebuild's S of ${WORKDIR}/<top>/<vendor_subdir>. Empty means go.mod is
+	// at the top directory.
+	VendorSubdir string `toml:"vendor_subdir,omitempty"`
 
 	// Transform applies ordered regex substitutions to the extracted version,
 	// e.g. [["-", "."]] turns "7.1.2-24" into "7.1.2.24". Each rule is
@@ -1373,6 +1382,9 @@ func ValidatePackageConfig(log *slog.Logger, pkg string, cfg *PackageConfig) err
 	if err := validateMinAge(pkg, cfg); err != nil {
 		return err
 	}
+	if err := validateVendorSubdir(pkg, cfg); err != nil {
+		return err
+	}
 	if err := validateCooldownFields(pkg, cfg); err != nil {
 		return err
 	}
@@ -1921,6 +1933,21 @@ func (cfg PackageConfig) UpstreamURLs() []string {
 		}
 	}
 	return urls
+}
+
+// validateVendorSubdir accepts only a clean relative path that stays inside the
+// unpacked source: the value becomes part of a path the generator runs
+// `go mod vendor` in and a member name of the tarball it packs.
+func validateVendorSubdir(pkg string, cfg *PackageConfig) error {
+	d := cfg.VendorSubdir
+	if d == "" {
+		return nil
+	}
+	if path.IsAbs(d) || path.Clean(d) != d || d == "." || d == ".." || strings.HasPrefix(d, "../") ||
+		strings.Contains(d, "\\") {
+		return fmt.Errorf("package %s: vendor_subdir %q must be a clean relative path inside the source tree", pkg, d)
+	}
+	return nil
 }
 
 // validateMinAge checks the age gate's two fields, which only work as a pair:
