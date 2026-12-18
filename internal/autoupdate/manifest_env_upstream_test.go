@@ -29,6 +29,12 @@ func TestEnvironmentVerdict_UpstreamTroubleIsNotTheEbuilds(t *testing.T) {
 		{"curl 503", staged("curl: (22) The requested URL returned error: 503\n"), true},
 		{"wget 404", staged("ERROR 404: Not Found.\n"), false},
 		{"404 beside a 502", staged("ERROR 502: Bad Gateway.\nERROR 404: Not Found.\n"), false},
+		// Portage tries the Gentoo mirrors first; a mirror that never had the
+		// file is not a wrong URI (www-client/chromium, 2026-12-17).
+		{"mirror 404 then upstream 502", staged("--2026-12-17 21:57:36--  https://distfiles.gentoo.org/distfiles/cc/x.tar.gz\nERROR 404: Not Found.\n" +
+			"--2026-12-17 21:57:37--  https://upstream.example.org/x.tar.gz\nERROR 502: Bad Gateway.\n"), true},
+		{"upstream 404 beside a 502", staged("--2026-12-17 21:57:36--  https://distfiles.obentoo.org/x-vendor.tar.xz\nERROR 404: Not Found.\n" +
+			"--2026-12-17 21:57:37--  https://upstream.example.org/x.tar.gz\nERROR 502: Bad Gateway.\n"), false},
 		{"no server word", staged("!!! digest verification failed\n"), false},
 	}
 	for _, tc := range cases {

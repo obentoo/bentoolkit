@@ -3101,20 +3101,44 @@ func (a *Applier) refuseFixOnEnvironmentFailure(pkg, version string, firstErr er
 // wget's "ERROR 502: Bad Gateway." and curl's "returned error: 503".
 var fetchStatus = regexp.MustCompile(`(?:ERROR|returned error:) ([1-5][0-9][0-9])\b`)
 
+// fetchURL matches the line wget prints before each download attempt:
+// "--2026-12-17 21:57:36--  https://host/path".
+var fetchURL = regexp.MustCompile(`^--[^-].*--\s+(\S+)`)
+
+// gentooMirrorPath matches a GENTOO_MIRRORS URL: <mirror>/distfiles/<file>,
+// with or without the filename-hash directory. SRC_URI entries of this overlay
+// (distfiles.obentoo.org/<file>) do not have the /distfiles/ path.
+var gentooMirrorPath = regexp.MustCompile(`/distfiles/(?:[0-9a-f]{2}/)?[^/]+$`)
+
 // upstreamServerError reports the 5xx a failed manifest run's output names,
 // when it names one and no 4xx. The fetcher's own status line is the only
 // record of what the server said; a 4xx beside it means a URI is wrong, which
 // the ebuild can fix, so it keeps the run repairable.
+//
+// A 4xx from a Gentoo mirror is the exception: Portage tries the mirrors before
+// SRC_URI, and a mirror that never carried the file says nothing about the URI.
+// Counting it sent www-client/chromium's raptorengineering 502 to the LLM
+// fixer, which deleted a SRC_URI block to make the manifest pass.
 func upstreamServerError(err error) (string, bool) {
 	var run *ChildRunError
 	if !errors.As(err, &run) {
 		return "", false
 	}
-	server := ""
-	for _, m := range fetchStatus.FindAllStringSubmatch(run.Output, -1) {
+	server, url := "", ""
+	for _, line := range strings.Split(run.Output, "\n") {
+		if m := fetchURL.FindStringSubmatch(line); m != nil {
+			url = m[1]
+			continue
+		}
+		m := fetchStatus.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
 		switch m[1][0] {
 		case '4':
-			return "", false
+			if !gentooMirrorPath.MatchString(url) {
+				return "", false
+			}
 		case '5':
 			server = m[1]
 		}
