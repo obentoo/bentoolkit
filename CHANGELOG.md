@@ -46,9 +46,11 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 - **Dependencies updated.** `golang.org/x/sys` v0.50.0 → v0.51.0,
   `chromedp/chromedp` v0.24.6 → v0.24.8 and `chromedp/cdproto` v0.161.3 →
-  v0.161.8 (both linked only into the `chromedp`-tagged build), plus the
-  indirect `golang.org/x` modules (`mod`, `text`, `tools`, `vuln`,
-  `telemetry`), `mattn/go-runewidth` and the test-only `teatest`.
+  v0.162.2 (both linked only into the `chromedp`-tagged build),
+  `antchfx/htmlquery` v1.3.7 → v1.4.0, `antchfx/xpath` v1.3.9 → v1.4.1,
+  `charmbracelet/x/ansi` v0.12.0 → v0.12.1, plus the indirect `golang.org/x`
+  modules (`mod`, `text`, `tools`, `vuln`, `telemetry`), `mattn/go-runewidth`
+  and the test-only `teatest`.
 
 ## [0.57.0] - 2026-12-14
 
