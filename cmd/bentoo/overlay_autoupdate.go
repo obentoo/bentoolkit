@@ -2043,7 +2043,7 @@ func (ar *autoupdateRun) newSingleApplier(overlayPath, configDir string, llmCfg 
 		autoupdate.WithApplierPackagesConfig(loadPackagesConfigForApply(ar.log(), overlayPath)),
 		applierFixerOption(ar.log(), llmCfg),
 	}
-	opts = append(opts, applierGentooPathOption(), autoupdate.WithApplierUrgent(ar.opts.urgent))
+	opts = append(opts, applierGentooPathOption(), autoupdate.WithApplierUrgent(ar.opts.urgent), ar.applierAdvisoryOption())
 	opts = append(opts, ar.applierDistfileOptions()...)
 	opts = append(opts, ar.applierVendorOptions()...)
 	opts = append(opts, ar.applierValidateOptions(configDir)...)
@@ -2117,7 +2117,7 @@ func (ar *autoupdateRun) runApplyAll(ctx context.Context, overlayPath, configDir
 		autoupdate.WithApplierPendingList(pending),
 		applierFixerOption(ar.log(), llmCfg),
 	}
-	opts = append(opts, applierGentooPathOption(), autoupdate.WithApplierUrgent(ar.opts.urgent))
+	opts = append(opts, applierGentooPathOption(), autoupdate.WithApplierUrgent(ar.opts.urgent), ar.applierAdvisoryOption())
 	opts = append(opts, ar.applierDistfileOptions()...)
 	opts = append(opts, ar.applierVendorOptions()...)
 	opts = append(opts, ar.applierValidateOptions(configDir)...)
@@ -2638,7 +2638,7 @@ func (ar *autoupdateRun) reviveApplierOptions(overlayPath, configDir string, pen
 	reviveOpts = append(reviveOpts, ar.applierVendorOptions()...)
 	// The ::gentoo tree too, as on the apply paths: a revived package whose
 	// `requires` is met only by ::gentoo would otherwise always read as waiting.
-	reviveOpts = append(reviveOpts, applierGentooPathOption(), autoupdate.WithApplierUrgent(ar.opts.urgent))
+	reviveOpts = append(reviveOpts, applierGentooPathOption(), autoupdate.WithApplierUrgent(ar.opts.urgent), ar.applierAdvisoryOption())
 	// R3 reaches the revive path through the same option block as the two apply
 	// paths, which is what keeps a second entry point from growing a second,
 	// gate-free way into the published overlay.
