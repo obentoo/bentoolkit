@@ -58,6 +58,11 @@ const (
 	// candidate's own dependencies matches no ebuild anywhere, so no system
 	// could install it.
 	GateDependencies = "dependencies"
+	// GateCrates is outside the ladder and decides, like GateRequiredUse: it
+	// FAILS when the release's Cargo.lock requires a crate the candidate does
+	// not fetch, which the default depth, configure, builds past without
+	// noticing.
+	GateCrates = "crates"
 	// GateFetch is the one deciding gate a binary record has. There is no
 	// source to unpack, patch or build, so the question a check can answer is
 	// narrower: did the candidate's archives download, digest into a Manifest

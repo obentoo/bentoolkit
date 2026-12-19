@@ -63,10 +63,9 @@ func safeZipName(name string) bool {
 	return validMemberName(name) == nil
 }
 
-// listZipMembers is listArchiveMembers for a zip: the same relevance filter
-// and the same cap on the names kept. The central directory is read, never a
-// member's data.
-func listZipMembers(ctx context.Context, archive string) ([]string, error) {
+// listZipMembers is listMembers for a zip: the same filter and the same cap
+// on the names kept. The central directory is read, never a member's data.
+func listZipMembers(ctx context.Context, archive string, keep func(name string) bool) ([]string, error) {
 	r, err := openZip(archive)
 	if err != nil {
 		return nil, fmt.Errorf("listing %s: %w", archive, err)
@@ -75,12 +74,11 @@ func listZipMembers(ctx context.Context, archive string) ([]string, error) {
 
 	var members []string
 	kept := 0
-	heads := map[string]bool{}
 	for _, f := range r.File {
 		if err := ctx.Err(); err != nil {
 			return nil, fmt.Errorf("listing %s: %w", archive, err)
 		}
-		if !safeZipName(f.Name) || !listingRelevant(f.Name, heads) {
+		if !safeZipName(f.Name) || !keep(f.Name) {
 			continue
 		}
 		if kept += len(f.Name) + 1; kept > maxArchiveBytes {

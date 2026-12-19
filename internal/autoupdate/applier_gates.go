@@ -150,6 +150,9 @@ func (a *Applier) runStaticGates(ctx context.Context, cand candidatePaths, pkg, 
 		return nil
 	}
 	gates := a.scanStaticGates(ctx, cand, pkg, version)
+	if res, ok := a.cratesGate(ctx, cand, pkg, version); ok {
+		gates = append(gates, res)
+	}
 	if res, ok := a.requiredUseGate(cand, pkg, version); ok {
 		gates = append(gates, res)
 	}
