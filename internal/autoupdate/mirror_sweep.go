@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/obentoo/bentoolkit/internal/autoupdate/ebuilds"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/registry"
 	"github.com/obentoo/bentoolkit/internal/gentoo/mirror"
 	"github.com/obentoo/bentoolkit/internal/gentoo/repo"
@@ -83,7 +84,7 @@ func SweepMirrors(overlay, gentoo string, cfg *registry.PackagesConfig) (MirrorS
 			}
 			for _, a := range assessments {
 				f := MirrorFinding{Assessment: a}
-				f.Record, f.Refused = recordFor(records, atom, a.Slot)
+				f.Record, f.Refused = recordFor(records, atom, a.Slot, a.Ours)
 				switch a.State {
 				case mirror.StateOvertaken:
 					sweep.Overtaken = append(sweep.Overtaken, f)
@@ -102,11 +103,12 @@ func SweepMirrors(overlay, gentoo string, cfg *registry.PackagesConfig) (MirrorS
 }
 
 // patchedText joins the `patched` texts of every record of atom, its
-// per-slot records included.
+// per-slot and "@label" records included: llvm-core/clang@22 and @23 are two
+// series of one directory, and each declares its own mirror.
 func patchedText(records map[string]registry.PackageConfig, atom string) string {
 	var texts []string
 	for key, record := range records {
-		if key == atom || strings.HasPrefix(key, atom+":") {
+		if recordAtom, _ := ebuilds.SplitPkgSlot(key); recordAtom == atom {
 			texts = append(texts, record.Patched)
 		}
 	}
@@ -114,15 +116,56 @@ func patchedText(records map[string]registry.PackageConfig, atom string) string 
 	return strings.Join(texts, "\n")
 }
 
-// recordFor names the record owning atom's slot — the per-slot key first —
-// and why a check of it would not queue a re-mirror.
-func recordFor(records map[string]registry.PackageConfig, atom, slot string) (key, refused string) {
-	for _, k := range []string{atom + ":" + slot, atom} {
-		if _, ok := records[k]; ok {
-			return k, registry.RefusedBy(records, k)
-		}
+// recordFor names the record owning our version of atom in slot, and why a
+// check of it would not queue a re-mirror. The per-slot key wins, then an
+// "@label" record whose series matches version, then the bare atom.
+//
+// The series step exists because the LLVM records are keyed by series
+// (llvm-core/clang@23, series '^23\.'), not by slot: on 2026-12-16 the
+// 23.1.8 sweep reported nine of them as having no record at all and told the
+// maintainer to re-mirror by hand, hiding that each one is held.
+func recordFor(records map[string]registry.PackageConfig, atom, slot, version string) (key, refused string) {
+	if k := atom + ":" + slot; hasRecord(records, k) {
+		return k, registry.RefusedBy(records, k)
+	}
+	if k := seriesRecordFor(records, atom, slot, version); k != "" {
+		return k, registry.RefusedBy(records, k)
+	}
+	if hasRecord(records, atom) {
+		return atom, registry.RefusedBy(records, atom)
 	}
 	return "", MirrorNoRecord
+}
+
+func hasRecord(records map[string]registry.PackageConfig, key string) bool {
+	_, ok := records[key]
+	return ok
+}
+
+// seriesRecordFor returns the "@label" record of atom whose series matches
+// version and whose slot, when the key names one, is slot. Keys are walked
+// sorted so two matching records always resolve the same way; the registry
+// validation already rejects two that select the same ebuilds.
+func seriesRecordFor(records map[string]registry.PackageConfig, atom, slot, version string) string {
+	keys := make([]string, 0, len(records))
+	for k := range records {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
+		if _, label := ebuilds.SplitPkgLabel(k); label == "" {
+			continue
+		}
+		recordAtom, recordSlot := ebuilds.SplitPkgSlot(k)
+		series := records[k].Series
+		if recordAtom != atom || series == "" || (recordSlot != "" && recordSlot != slot) {
+			continue
+		}
+		if ebuilds.NewSeriesMatcher(nil, series).Matches(version) {
+			return k
+		}
+	}
+	return ""
 }
 
 // MirrorNoRecord is MirrorFinding.Refused for a slot no registry record owns.
