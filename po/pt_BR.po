@@ -4932,10 +4932,10 @@ msgid "The failed reviews, by cause: %s."
 msgstr "As revisões com falha, por causa: %s."
 
 #: internal/common/report/compare_run_unread.go
-msgid "Content review not requested for %d comparison(s): it reads only undeclared differences, and runs unless --no-review is passed or the claude CLI is missing from PATH."
-msgid_plural "Content review not requested for %d comparison(s): it reads only undeclared differences, and runs unless --no-review is passed or the claude CLI is missing from PATH."
-msgstr[0] "Revisão de conteúdo não solicitada para %d comparação: ela lê apenas diferenças não declaradas e roda a menos que --no-review seja passado ou a CLI claude não esteja no PATH."
-msgstr[1] "Revisão de conteúdo não solicitada para %d comparações: ela lê apenas diferenças não declaradas e roda a menos que --no-review seja passado ou a CLI claude não esteja no PATH."
+msgid "%d comparison(s) were not sent to content review: it reads only undeclared differences, and nothing is sent under --no-review or when the claude CLI is not on PATH."
+msgid_plural "%d comparison(s) were not sent to content review: it reads only undeclared differences, and nothing is sent under --no-review or when the claude CLI is not on PATH."
+msgstr[0] "%d comparação não foi enviada à revisão de conteúdo: ela lê apenas diferenças não declaradas, e nada é enviado com --no-review ou quando a CLI claude não está no PATH."
+msgstr[1] "%d comparações não foram enviadas à revisão de conteúdo: ela lê apenas diferenças não declaradas, e nada é enviado com --no-review ou quando a CLI claude não está no PATH."
 
 #: internal/common/report/compare_run_unread.go
 msgid "%d comparison(s) have differing versions, which the content check never compares."

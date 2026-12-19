@@ -1066,7 +1066,9 @@ func RunPreparedBuild(ctx context.Context, req PreparedBuildRequest) PreparedBui
 // test on a host that does have Portage — the same reasoning BuildDeps.LookPath
 // is separate from ExecCommand for.
 func unbuildableHereReason(ctx context.Context, stagedRoot string, target ebuildTarget, explain dependencyExplainer, deps BuildDeps) string {
-	satisfied, missing, err := DependenciesSatisfied(ctx, stagedRoot, target.atom, target.version, deps)
+	answer, err := ResolveDependenciesIn(ctx, stagedRoot, target.atom, target.version, ResolveScope{}, deps)
+	missing := answer.Build
+	satisfied := err == nil && len(missing) == 0
 	if explain != nil && (err != nil || !satisfied) {
 		if reason, ok := explain(missing, err); ok {
 			return reason
@@ -1077,8 +1079,8 @@ func unbuildableHereReason(ctx context.Context, stagedRoot string, target ebuild
 		return UndeterminedDependenciesReason(target.atom, target.version, err)
 	case !satisfied:
 		return fmt.Sprintf(
-			"this host does not hold the build dependencies of %s-%s, so no build phase was run; %s to validate it here",
-			target.atom, target.version, DependencyAction(missing))
+			"this host does not hold the build dependencies of %s-%s, so no build phase was run; %s to validate it here%s",
+			target.atom, target.version, DependencyAction(missing), RuntimeOnlyNote(answer.Runtime))
 	}
 	return ""
 }

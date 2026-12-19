@@ -85,6 +85,10 @@ func SweepMirrors(overlay, gentoo string, cfg *registry.PackagesConfig) (MirrorS
 			for _, a := range assessments {
 				f := MirrorFinding{Assessment: a}
 				f.Record, f.Refused = recordFor(records, atom, a.Slot, a.Ours)
+				if f.Refused == registry.RefusedHold && a.State == mirror.StateOvertaken && HoldAllowsRemirror(a.Ours, a.Gentoo) {
+					// A revision-only overtake is re-mirrored despite the hold.
+					f.Refused = ""
+				}
 				switch a.State {
 				case mirror.StateOvertaken:
 					sweep.Overtaken = append(sweep.Overtaken, f)

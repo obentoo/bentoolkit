@@ -880,9 +880,21 @@ mechanical half:
 - a single-line `KEYWORDS="…"` becomes `KEYWORDS="~amd64"`, the overlay
   baseline;
 - a `# BENTOO-DIVERGENCE: KEYWORDS - ~amd64 only: …` tag is added beside the
-  other divergence tags, unless a KEYWORDS tag is already there.
+  other divergence tags, unless a KEYWORDS tag is already there;
+- the overlay's template header, exactly `# Mirrored from ::gentoo only to add
+  python3_15: no code change is needed` / `# for it. Drop this copy once
+  ::gentoo lists python3_15.`, becomes `# Based on ::gentoo's <old> ebuild,
+  bumped ahead of ::gentoo to <new> with python3_15 added to PYTHON_COMPAT.`;
+- the template `patched` text, exactly `Mirrored from ::gentoo at the same
+  version only to widen PYTHON_COMPAT to python3_15 (BENTOO-DIVERGENCE tags in
+  the ebuild); no code change. Set enabled = false and remove the copy once
+  ::gentoo lists python3_15.`, becomes `Based on ::gentoo's <old> ebuild,
+  bumped ahead of ::gentoo to <new> with python3_15 added to PYTHON_COMPAT and
+  KEYWORDS reduced to ~amd64 (…)` (the KEYWORDS clause only when the tag was
+  added).
 
-The prose half is left to you, and the apply summary says so — naming only
+Any other wording was written by hand and may say something a rewrite would
+lose, so it is left to you, and the apply summary says so — naming only
 the prose that exists (a header comment that says "Mirrored from ::gentoo",
 a registry `patched` text that does), and staying silent for a bump of a
 package that has neither:
@@ -916,8 +928,13 @@ KEYWORDS):
 - **overtaken** — ::gentoo is higher and lacks `python3_15`. The check queues a
   **re-mirror** at ::gentoo's exact version, revision included, unless
   upstream's own candidate is already above ::gentoo's (that bump overtakes it
-  back). A record with `hold = true` or `enabled = false` is not queued; the
-  report still lists it and says why.
+  back). A record with `enabled = false` is not queued, nor one with
+  `hold = true` that ::gentoo overtook by a version; the report still lists
+  it and says why. A held record overtaken by a **revision only**
+  (sys-libs/glibc 2.44-r6 → -r7, which changes only `PATCH_VER`) is queued
+  and applied anyway: `hold` guards upstream bumps, and a re-mirror copies
+  ::gentoo's own ebuild of the same version, still refused (HUMAN) when our
+  copy diverges beyond the python target.
 - **redundant** — a declared mirror (header or `patched` text) whose ::gentoo
   version lists `python3_15` at ours or above, and whose ebuild does not
   diverge from ::gentoo's beyond `PYTHON_COMPAT`, `KEYWORDS` and comments:
@@ -1158,8 +1175,20 @@ through `PORTAGE_REPOSITORIES` next to this host's repositories. Nothing is
 written to `/etc/portage`. Whatever the resolve lists beyond the candidate is a
 dependency this host lacks, and the build gates are declined (WAIT) naming it.
 
-- **A missing account alone does not stop the build phases.** When everything
-  the resolve lists is an `acct-group/*` or `acct-user/*` package, the gates
+- **Only build dependencies block a build gate.** No gate merges or runs the
+  package, so only `DEPEND` and `BDEPEND` have to be installed. When the full
+  resolve lists something, a second one with `--onlydeps
+  --onlydeps-with-rdeps=n` separates the build-time closure; what only the
+  full resolve lists (`RDEPEND`, `PDEPEND`) is runtime-only, does not decline
+  any gate, and is named after the build ones (`also missing, but needed only
+  at run time …`) when the build is declined anyway. A second resolve that
+  cannot answer keeps the old reading: everything listed blocks. When the full
+  resolve itself fails for a run-time cause, the build-time one decides alone
+  and the log says so. The same-run check for bumps without build gates still
+  reads both classes, because it asks whether the published bump could be
+  installed.
+- **A missing account alone does not stop the build phases.** When every
+  build dependency missing is an `acct-group/*` or `acct-user/*` package, the gates
   below `install` (patches, configure, compile) still run: an account is only
   needed once files are installed with its owner. The `install` depth is still
   declined naming the account, and the log says the build phases ran anyway.
@@ -2000,8 +2029,10 @@ bentoo overlay commit
 bentoo overlay push
 ```
 
-`add --autoupdate` covers what `--apply` recorded; stage anything else a run
-changed (a standalone `--clean`, a repaired `packages.toml`) by path with
+`add --autoupdate` covers what `--apply` and a standalone `--clean` recorded,
+including the cooldown block (`profiles/package.mask`,
+`.autoupdate/cooldown.unmask`) that `--cooldown` rewrites; stage anything else
+a run changed (a repaired `packages.toml`) by path with
 `bentoo overlay add <path>`. Every command says so when it ends: `Written to
 the working tree only: nothing was committed or pushed`, with these steps.
 Where this page says a bump is "published", it means written into the overlay

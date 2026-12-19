@@ -4787,9 +4787,9 @@ msgid "The failed reviews, by cause: %s."
 msgstr "失败的审核，按原因列出：%s。"
 
 #: internal/common/report/compare_run_unread.go
-msgid "Content review not requested for %d comparison(s): it reads only undeclared differences, and runs unless --no-review is passed or the claude CLI is missing from PATH."
-msgid_plural "Content review not requested for %d comparison(s): it reads only undeclared differences, and runs unless --no-review is passed or the claude CLI is missing from PATH."
-msgstr[0] "未对 %d 次比较请求内容审核：它只读取未声明的差异，除非传入 --no-review 或 PATH 中没有 claude CLI，否则都会运行。"
+msgid "%d comparison(s) were not sent to content review: it reads only undeclared differences, and nothing is sent under --no-review or when the claude CLI is not on PATH."
+msgid_plural "%d comparison(s) were not sent to content review: it reads only undeclared differences, and nothing is sent under --no-review or when the claude CLI is not on PATH."
+msgstr[0] "有 %d 次比较未送交内容审核：它只读取未声明的差异；使用 --no-review 或 PATH 中没有 claude CLI 时不会送交任何比较。"
 
 #: internal/common/report/compare_run_unread.go
 msgid "%d comparison(s) have differing versions, which the content check never compares."

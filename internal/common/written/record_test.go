@@ -361,6 +361,26 @@ func TestMergeDirtyBeforeIsSticky(t *testing.T) {
 	}
 }
 
+// A later Apply that found the path clean drops the earlier sticky dirt: the
+// dirt was committed or discarded in between (a registry left dirty-before by
+// an old run blocked every later single-package apply, 2026-12-15).
+func TestMergeCleanBeforeResetsStaleDirtyBefore(t *testing.T) {
+	dir := t.TempDir()
+	path := ".autoupdate/packages.toml"
+	old := recEntry(t, map[string]any{"path": path, "package": recPkg, "sha256": recSHA1, "dirty_before": true})
+	recMerge(t, dir, old)
+	later := recEntry(t, map[string]any{"path": path, "package": recPkg, "sha256": recSHA2, "dirty_before": false})
+	later.CleanBefore = true
+	recMerge(t, dir, later)
+	got := recLoad(t, dir)
+	if got[path]["dirtybefore"] != false {
+		t.Errorf("dirty_before = %v after a clean-before apply, want false", got[path]["dirtybefore"])
+	}
+	if got[path]["sha256"] != recSHA2 {
+		t.Errorf("sha256 = %v, want %s", got[path]["sha256"], recSHA2)
+	}
+}
+
 // The later run's existence wins in both directions.
 func TestMergeLatestDeletionStateWins(t *testing.T) {
 	dir := t.TempDir()

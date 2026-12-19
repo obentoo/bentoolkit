@@ -1207,7 +1207,17 @@ func skippedBuildReasons(gates []validate.GateResult) []string {
 // (requiredUseFallbackEnv): the caller builds with the same assignments.
 func (a *Applier) hostDependencyGates(ctx context.Context, cand candidatePaths, pkg, version string, depth validate.Depth, deps validate.BuildDeps) ([]validate.GateResult, bool, *coupledPartnersMissing, []string) {
 	scope := a.resolveScope()
-	satisfied, missing, err := validate.DependenciesSatisfiedIn(ctx, cand.repoRoot, pkg, version, scope, deps)
+	answer, err := validate.ResolveDependenciesIn(ctx, cand.repoRoot, pkg, version, scope, deps)
+	missing := answer.Build
+	satisfied := len(missing) == 0
+	if err == nil && satisfied && len(answer.Runtime) > 0 {
+		a.logger().Info("build gates: only runtime dependencies are missing on this host; the build phases run without them",
+			"package", pkg, "version", version, "missing_runtime", answer.Runtime)
+	}
+	if answer.RuntimeErr != nil {
+		a.logger().Warn("build gates: the resolve with runtime dependencies failed; the build phases run on the build dependencies alone",
+			"package", pkg, "version", version, "err", answer.RuntimeErr)
+	}
 	switch {
 	case err != nil:
 		if env := a.requiredUseFallbackEnv(cand, pkg, err); env != nil {
@@ -1261,8 +1271,8 @@ func (a *Applier) hostDependencyGates(ctx context.Context, cand candidatePaths, 
 		// `overlay autoupdate --apply` inert on any workstation that does not
 		// already hold the bump's build dependencies, which is most of them.
 		return hostDeclinedGates(depth, fmt.Sprintf(
-			"this host does not hold the build dependencies of %s-%s, so no build phase was run; %s to validate it here",
-			pkg, version, validate.DependencyAction(missing))), true, nil, nil
+			"this host does not hold the build dependencies of %s-%s, so no build phase was run; %s to validate it here%s",
+			pkg, version, validate.DependencyAction(missing), validate.RuntimeOnlyNote(answer.Runtime))), true, nil, nil
 	}
 	return nil, false, nil, nil
 }

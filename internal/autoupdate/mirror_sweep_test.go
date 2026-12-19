@@ -13,7 +13,7 @@ import (
 func TestSweepMirrors_SeriesRecordOwnsTheMirror(t *testing.T) {
 	w := newRemirrorWorld(t, "1")
 	w.write(t, w.overlay, gdbPkg, "18.1-r2", remirrorOurs(remirrorGentoo("0", "x")))
-	w.write(t, w.gentoo, gdbPkg, "18.1-r3", remirrorGentoo("0", "y"))
+	w.write(t, w.gentoo, gdbPkg, "18.2", remirrorGentoo("0", "y"))
 
 	sweep, err := SweepMirrors(w.overlay, w.gentoo, &registry.PackagesConfig{Packages: map[string]registry.PackageConfig{
 		gdbPkg + "@17": {Series: `^17\.`},

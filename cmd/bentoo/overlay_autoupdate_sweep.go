@@ -77,6 +77,20 @@ func (ar *autoupdateRun) runSweep(ctx context.Context, overlayPath string, args 
 		return nil
 	}
 
+	// Recorded like an apply, so `overlay add --autoupdate` stages the
+	// removals and the regenerated Manifests (2026-12-15: a standalone sweep
+	// left every deletion unstaged, and the apply after it saw those package
+	// directories as dirty before it and refused its own writes).
+	owners := make([]string, 0, len(batch.Dirs))
+	for _, dir := range batch.Dirs {
+		if len(dir.Remove) > 0 {
+			owners = append(owners, dir.Atom)
+		}
+	}
+	recGit := ar.recordGit(overlayPath)
+	session, startErr := startRecord(ctx, recGit, packagesScope(owners))
+	defer recordOwners(ctx, session, startErr, recGit, owners)
+
 	report := ar.deps.sweepExecutor(ctx, overlayPath, batch,
 		autoupdate.WithSweepConcurrency(concurrency),
 		autoupdate.WithSweepPackagesConfig(cfg.Packages),

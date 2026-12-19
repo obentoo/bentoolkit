@@ -40,7 +40,11 @@ func (a *Applier) sameRunDependencyGate(ctx context.Context, cand candidatePaths
 	if !cand.staged || len(scope.Siblings.CPVs) < 2 {
 		return validate.GateResult{}, false
 	}
-	_, missing, err := validate.DependenciesSatisfiedIn(ctx, cand.repoRoot, pkg, version, scope, deps)
+	// Build AND runtime: the question is whether the bump could be installed
+	// once published, and a run-time dependency on an unpublished candidate
+	// makes it uninstallable just as a build one does.
+	answer, err := validate.ResolveDependenciesIn(ctx, cand.repoRoot, pkg, version, scope, deps)
+	missing := answer.All()
 	if err != nil {
 		a.logger().Debug("same-run dependency check: the resolve could not answer; the bump is decided by its other gates",
 			"package", pkg, "version", version, "err", err)

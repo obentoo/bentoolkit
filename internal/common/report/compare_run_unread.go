@@ -74,8 +74,8 @@ func compareUnreadByDesign(u UnreadCauses, opts SectionOptions) string {
 	var note string
 	if u.NotRequested > 0 {
 		note = fmt.Sprintf(opts.count(i18n.NPlural(
-			"Content review not requested for %d comparison(s): it reads only undeclared differences, and runs unless --no-review is passed or the claude CLI is missing from PATH.",
-			"Content review not requested for %d comparison(s): it reads only undeclared differences, and runs unless --no-review is passed or the claude CLI is missing from PATH."), u.NotRequested), u.NotRequested)
+			"%d comparison(s) were not sent to content review: it reads only undeclared differences, and nothing is sent under --no-review or when the claude CLI is not on PATH.",
+			"%d comparison(s) were not sent to content review: it reads only undeclared differences, and nothing is sent under --no-review or when the claude CLI is not on PATH."), u.NotRequested), u.NotRequested)
 	}
 	if u.VersionsDiffer > 0 {
 		differ := fmt.Sprintf(opts.count(i18n.NPlural(

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate/ebuilds"
+	"github.com/obentoo/bentoolkit/internal/autoupdate/registry"
 	"github.com/obentoo/bentoolkit/internal/common/fileutil"
 	"github.com/obentoo/bentoolkit/internal/gentoo/keywords"
 	"github.com/obentoo/bentoolkit/internal/gentoo/mirror"
@@ -137,6 +138,9 @@ func (a *Applier) convertMirrorBump(ebuildPath, pkg string, update *PendingUpdat
 		return fmt.Errorf("reading %s to convert its mirror KEYWORDS: %w", ebuildPath, err)
 	}
 	converted, changed := convertMirrorKeywords(body)
+	if header, ok := rewriteMirrorHeader(converted, update.CurrentVersion, update.NewVersion); ok {
+		converted, changed = header, true
+	}
 	if !changed {
 		return nil
 	}
@@ -144,6 +148,76 @@ func (a *Applier) convertMirrorBump(ebuildPath, pkg string, update *PendingUpdat
 		return fmt.Errorf("writing the converted KEYWORDS of %s: %w", ebuildPath, err)
 	}
 	return nil
+}
+
+// mirrorHeaderTemplate is the header comment of a pure python3_15 mirror,
+// exactly as the overlay writes it (117 ebuilds on 2026-12-15). Only this
+// exact text is rewritten: any other wording was written by hand and may say
+// something a mechanical rewrite would lose, so it keeps the warning.
+var mirrorHeaderTemplate = []string{
+	"# Mirrored from ::gentoo only to add python3_15: no code change is needed",
+	"# for it. Drop this copy once ::gentoo lists python3_15.",
+}
+
+// mirrorPatchedTemplate is the registry `patched` text of the same mirrors.
+const mirrorPatchedTemplate = "Mirrored from ::gentoo at the same version only to widen PYTHON_COMPAT to python3_15 " +
+	"(BENTOO-DIVERGENCE tags in the ebuild); no code change. " +
+	"Set enabled = false and remove the copy once ::gentoo lists python3_15."
+
+// headerWidth is the column the rewritten header wraps at.
+const headerWidth = 80
+
+// rewriteMirrorHeader replaces mirrorHeaderTemplate, when body carries it
+// exactly on two consecutive lines, with the "Based on ::gentoo's" form the
+// overlay uses for a copy bumped ahead of ::gentoo. ok is false, and body is
+// returned unchanged, when the template is not there.
+func rewriteMirrorHeader(body []byte, oldVersion, newVersion string) ([]byte, bool) {
+	lines := strings.SplitAfter(string(body), "\n")
+	for i := 0; i+1 < len(lines); i++ {
+		if strings.TrimRight(lines[i], "\n") != mirrorHeaderTemplate[0] || strings.TrimRight(lines[i+1], "\n") != mirrorHeaderTemplate[1] {
+			continue
+		}
+		sentence := fmt.Sprintf("Based on ::gentoo's %s ebuild, bumped ahead of ::gentoo to %s with python3_15 added to PYTHON_COMPAT.",
+			oldVersion, newVersion)
+		out := make([]string, 0, len(lines)+1)
+		out = append(out, lines[:i]...)
+		for _, l := range wrapComment(sentence, headerWidth) {
+			out = append(out, l+"\n")
+		}
+		out = append(out, lines[i+2:]...)
+		return []byte(strings.Join(out, "")), true
+	}
+	return body, false
+}
+
+// wrapComment word-wraps text into "# "-prefixed lines of at most width
+// columns (a single word longer than that gets a line of its own).
+func wrapComment(text string, width int) []string {
+	var lines []string
+	line := "#"
+	for _, word := range strings.Fields(text) {
+		if len(line) > 1 && len(line)+1+len(word) > width {
+			lines = append(lines, line)
+			line = "#"
+		}
+		line += " " + word
+	}
+	return append(lines, line)
+}
+
+// mirrorPatchedRewrite is the `patched` text that replaces
+// mirrorPatchedTemplate on a bump past ::gentoo, in the form the overlay's
+// hand-converted records use. keywordsTagged adds the KEYWORDS clause when
+// the published ebuild carries keywordsDivergenceTag.
+func mirrorPatchedRewrite(oldVersion, newVersion string, keywordsTagged bool) string {
+	keywordsClause := ""
+	if keywordsTagged {
+		keywordsClause = " and KEYWORDS reduced to " + overlayBaselineKeywords
+	}
+	return fmt.Sprintf("Based on ::gentoo's %s ebuild, bumped ahead of ::gentoo to %s with python3_15 added to PYTHON_COMPAT%s "+
+		"(BENTOO-DIVERGENCE tags in the ebuild). "+
+		"Set enabled = false and remove the copy once ::gentoo ships the current version with python3_15.",
+		oldVersion, newVersion, keywordsClause)
 }
 
 // MirrorConversion describes a published bump that left ::gentoo behind.
@@ -190,7 +264,19 @@ func (a *Applier) noteMirrorConversion(pkg string, result *ApplyResult) {
 		}
 		conv.HeaderDescribesMirror = commentMentions(body, mirror.MirroredMarker)
 	}
-	conv.PatchedDescribesMirror = strings.Contains(a.configs[pkg].Patched, mirror.MirroredMarker)
+	patched := a.configs[pkg].Patched
+	if strings.TrimSpace(patched) == mirrorPatchedTemplate {
+		// The record's text is the mechanical template, so it is rewritten
+		// like the header was; any other wording is left for the maintainer.
+		rewritten := mirrorPatchedRewrite(result.OldVersion, result.NewVersion, strings.Contains(string(body), keywordsDivergenceTag))
+		if err := registry.ReplacePatchedText(a.overlayPath, pkg, mirrorPatchedTemplate, rewritten); err != nil {
+			a.logger().Warn("mirror conversion: could not rewrite the record's patched text",
+				"package", pkg, "err", err)
+		} else {
+			patched = rewritten
+		}
+	}
+	conv.PatchedDescribesMirror = strings.Contains(patched, mirror.MirroredMarker)
 	result.MirrorConversion = conv
 }
 
