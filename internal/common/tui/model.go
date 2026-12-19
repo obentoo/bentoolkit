@@ -238,14 +238,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if _, ok := m.index[msg.ID]; ok {
 			return m, nil
 		}
-		t := &task{id: msg.ID, label: msg.Label, frac: -1}
+		t := &task{id: msg.ID, label: frameSafe(msg.Label), frac: -1}
 		m.tasks = append(m.tasks, t)
 		m.index[msg.ID] = t
 		return m, nil
 
 	case TaskStageMsg:
 		if t := m.index[msg.ID]; t != nil {
-			t.stage = msg.Stage
+			t.stage = frameSafe(msg.Stage)
 		}
 		return m, nil
 
@@ -260,12 +260,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if t := m.index[msg.ID]; t != nil {
 			if msg.EOL {
 				// COMMIT: push into the bounded ring, then clear the live line.
-				t.commit(msg.Text)
+				t.commit(frameSafe(msg.Text))
 				t.live = ""
 				t.hasLive = false
 			} else {
 				// In-place update: REPLACE the live line; superseded value is lost.
-				t.live = msg.Text
+				t.live = frameSafe(msg.Text)
 				t.hasLive = true
 			}
 		}
@@ -276,12 +276,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case LogMsg:
-		m.logs = append(m.logs, formatLog(msg.Level, msg.Text))
+		m.logs = append(m.logs, formatLog(msg.Level, frameSafe(msg.Text)))
 		return m, nil
 
 	case BatchDoneMsg:
 		m.batchDone = true
-		m.batchSummary = msg.Summary
+		m.batchSummary = frameSafe(msg.Summary)
 		return m, nil
 
 	case releaseMsg:
@@ -328,8 +328,8 @@ func (m *model) answerConfirm(v bool) {
 // the summary's first line is kept: an error that embeds a child's output would
 // otherwise turn one history row into a screenful.
 func (m *model) finishTask(msg TaskDoneMsg) {
-	summary, _, _ := strings.Cut(msg.Summary, "\n")
-	entry := historyEntry{ok: msg.OK, skipped: msg.Skipped, label: msg.ID, summary: summary, hint: msg.Hint}
+	summary, _, _ := strings.Cut(frameSafe(msg.Summary), "\n")
+	entry := historyEntry{ok: msg.OK, skipped: msg.Skipped, label: msg.ID, summary: summary, hint: frameSafe(msg.Hint)}
 	t := m.index[msg.ID]
 	if t == nil {
 		// Done for an unknown task: still count it and record the summary so the

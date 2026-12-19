@@ -1245,6 +1245,13 @@ func (a *Applier) hostDependencyGates(ctx context.Context, cand candidatePaths, 
 		if gates, ok := a.anyCompatGapGates(cand, pkg, version, depth, missing); ok {
 			return gates, true, nil, nil
 		}
+		// A missing system account matters from src_install on, so the phases
+		// below it run without it (validate.OnlyAccountsMissing).
+		if depth < validate.DepthInstall && validate.OnlyAccountsMissing(missing) {
+			a.logger().Info("build gates: only acct-group/acct-user packages are missing, which no phase before src_install reads; running the build phases without them",
+				"package", pkg, "version", version, "missing", missing, "depth", depth.String())
+			return nil, false, nil, nil
+		}
 		// Determined and unsatisfied. The atoms are named because
 		// they are the operator's next action, and the promotion report says the
 		// depth this bump therefore did not reach.

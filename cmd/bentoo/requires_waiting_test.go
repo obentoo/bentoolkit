@@ -110,3 +110,26 @@ func TestUploadPendingCountedApartFromFailed(t *testing.T) {
 		t.Errorf("summary reports a failure although the only stopped bump waits for an upload:\n%s", summary)
 	}
 }
+
+// A bump whose staged tree holds a kept --repair session (scrcpy 5.1 on
+// 2026-12-14) is refused by the apply on purpose; the summary gives it its
+// own line and keeps it out of Failed, and its row names --repair.
+func TestRepairPendingCountedApartFromFailed(t *testing.T) {
+	kept := fmt.Errorf("%w: app-misc/rep-2.0: staged tree kept for repair", autoupdate.ErrRepairPending)
+	results := []*autoupdate.ApplyResult{
+		{Package: "app-misc/rep", OldVersion: "1.0", NewVersion: "2.0", Error: kept},
+		{Package: "app-misc/broken", OldVersion: "1.0", NewVersion: "1.1", Error: errors.New("manifest failed")},
+	}
+
+	out := captureStdout(t, func() { testAutoupdateRun(testAutoupdateOptions()).displayApplyAllResults(results, 2) })
+	rows, summary := rwaitSplitSummary(t, out)
+	if !regexp.MustCompile(`(?m)^\s*Repair pending:\s+1\b`).MatchString(summary) {
+		t.Errorf("summary has no \"Repair pending: 1\" line:\n%s", summary)
+	}
+	if !regexp.MustCompile(`(?m)^\s*Failed:\s+1\b`).MatchString(summary) {
+		t.Errorf("summary Failed count is not 1 (a kept repair is not a failure):\n%s", summary)
+	}
+	if !strings.Contains(rows, "--repair app-misc/rep") {
+		t.Errorf("the row does not name the --repair command:\n%s", rows)
+	}
+}

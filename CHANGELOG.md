@@ -14,6 +14,107 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 - **More security fixes skip the cooldown automatically.** The advisory lookup
   also reads the vendor pages of PHP, Wireshark, Chrome (for chromium), Mozilla
   (for LibreWolf) and GStreamer, whose records point at urls it did not read.
+- **`--lint` reports a gitweb.gentoo.org probe with no fallback.** gitweb
+  answered 502 on 2026-12-13 and 2026-12-14, and every enabled record that
+  probed only it became a check ERROR (catalyst, then java-config). The new
+  `gitweb-without-fallback` rule names each such record; it offers no
+  `--fix`, because the GitHub mirror's tag names differ per repository and
+  the pattern has to be measured.
+- **A check that falls back logs a WARN.** When the primary `url` fails and
+  the `fallback_url` answers, the run logs `version check: primary url
+  failed, fallback_url answered` with both URLs, the version and the
+  primary's error (never a header). The check used to stay silent, so a
+  primary that died for good hid behind a green row.
+
+### Fixed
+
+- **A missing runtime dependency no longer blocks a build proof.** The
+  host's dependency resolve declined every build gate when only an `RDEPEND`
+  was absent (net-vpn/obscura on acct-group/obscura, app-mobilephone/scrcpy on
+  android-tools, dev-vcs/gitkraken on trash-cli, 2026-12-15). A second
+  `emerge -p --onlydeps --onlydeps-with-rdeps=n` now separates build from
+  runtime dependencies; only build ones decline a gate, and the skip names the
+  runtime ones separately.
+  0.58.0 stopped the block by asking for build dependencies alone, which also
+  hid a runtime dependency on another unpublished candidate of the same run.
+- **`--apply all` no longer queues held records.** A record with
+  `hold = true` was shown as a failed (`✗ … held`) row and counted in the
+  live region's `N/N`. It is now left out of the batch; the summary still
+  reports it under `Held`.
+- **`overlay compare` no longer contradicts itself about content review.**
+  The note "Content review not requested for N comparison(s) … runs unless
+  --no-review is passed" now says the N comparisons were not sent to review
+  because it reads only undeclared differences, and nothing is sent under
+  `--no-review` or without the claude CLI.
+- **`overlay add --autoupdate` stages what `--clean` and `--cooldown` wrote.**
+  A standalone `--clean` recorded nothing, so its deletions stayed unstaged
+  and the apply after it saw those directories as dirty and refused its own
+  Manifests (`dirty-before-apply`); the cooldown block
+  (`profiles/package.mask`, `.autoupdate/cooldown.unmask`) was outside every
+  recorded scope, and the cooldown release at the start of an apply ran before
+  the record began. The sweep is now recorded per swept directory, the block's
+  files belong to every package's scope, and the record begins before the
+  cooldown release.
+- **A python3_15 mirror bumped past ::gentoo gets its template prose
+  rewritten.** The apply added the KEYWORDS divergence tag but left the
+  "Mirrored from ::gentoo only to add python3_15" header and the record's
+  `patched` text, then warned about them (dev-libs/libinput 1.32.0 → 1.33.0).
+  When either is exactly the overlay's template it is now rewritten to the
+  "Based on ::gentoo's <old> ebuild, bumped ahead of ::gentoo to <new>" form;
+  hand-written text still gets the warning.
+- **`hold = true` no longer blocks a revision-only re-mirror.** sys-libs/glibc
+  is held because a PV bump cannot follow ::gentoo's patchset, and when
+  ::gentoo moved 2.44-r6 to -r7 the overtaken mirror was reported
+  `refused="hold = true"`. A re-mirror copies ::gentoo's own ebuild, so when
+  ::gentoo overtakes a held mirror by a revision only it is queued and applied
+  like any other; a version overtake stays held.
+- **The mirror guard no longer warns about a sibling SLOT's line its own bump
+  moves.** `--apply all` of net-libs/webkit-gtk:4.1 warned that the `:6`
+  guard line was stale, and the `:6` apply moved it a moment later. A line
+  whose only fault is a bound below our mirror in another SLOT is left to that
+  SLOT's publish; a line nobody else fixes is still reported, and `--lint`
+  sees every one.
+- **A failed manifest step writes its error once per row.** The validation
+  table showed the whole download transcript twice for
+  net-im/telegram-desktop-bin 7.5.3, once under `patches` and again under
+  `options`; the build gates now point at the `options` gate instead.
+- **`--apply` counts a kept `--repair` session apart from failures.** A bump
+  whose staged tree holds a repair session is refused on purpose; its row now
+  says "Repair pending" with the `--repair` command, and the summary gives it
+  its own line instead of "Failed" (app-mobilephone/scrcpy 5.1).
+- **A child's cursor movement no longer erases what was printed before the
+  live region.** A build or fetch whose output redraws itself with a cursor-up
+  sequence (`ESC [ n A`, used by multi-line progress bars) moved the cursor up
+  inside the region, and the next redraw started above it: the 2026-12-14
+  `--check --llm` lost the last lines of its validation plan and its
+  confirmation prompt. Text entering the region (tail and live lines, logs,
+  stages, summaries) keeps its colours and loses every other terminal
+  control; a tab becomes one space.
+- **"Re-validating the repair" is translated.** It was the one live-region
+  title passed to the reporter without `i18n.T`.
+- **The mirror sweep finds records keyed by series.** An overtaken mirror
+  whose record is `atom@label` with a `series` (the LLVM records,
+  `llvm-core/clang@23`) was reported as having no registry record, with
+  "re-mirror it by hand"; the record and its `hold = true` were hidden. The
+  lookup is now the per-slot key, then the `@label` record whose series
+  matches our version, then the bare atom. `patched` texts of `@label`
+  records also count when deciding whether a copy is a declared mirror.
+- **A `_pN` version matches an upstream `-N` archive.** The options gate
+  declined `librewolf-162.0.1-1.source.tar.gz` as "not version
+  162.0.1_p1" and skipped the build-declaration review; `_pN` is now also
+  spelled `-N`.
+
+### Changed
+
+- **Dependencies updated.** `antchfx/htmlquery` v1.3.7 → v1.4.0,
+  `antchfx/xpath` v1.3.9 → v1.4.1, `charmbracelet/x/ansi` v0.12.0 → v0.12.1,
+  `chromedp/cdproto` v0.161.8 → v0.162.2 (linked only into the
+  `chromedp`-tagged build) and the test-only `teatest`.
+- **A missing acct-group/acct-user no longer stops the build gates below
+  `install`.** Such a package only creates a system account, which no phase
+  before `src_install` reads, so net-vpn/obscura waited on every run for
+  `acct-group/obscura-0` although its configure phase never looks the group
+  up. At depth `install` the account is still required.
 
 ## [0.58.0] - 2026-12-18
 
@@ -87,25 +188,9 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 - **Dependencies updated.** `golang.org/x/sys` v0.50.0 → v0.51.0,
   `chromedp/chromedp` v0.24.6 → v0.24.8 and `chromedp/cdproto` v0.161.3 →
-  v0.162.2 (both linked only into the `chromedp`-tagged build),
-  `antchfx/htmlquery` v1.3.7 → v1.4.0, `antchfx/xpath` v1.3.9 → v1.4.1,
-  `charmbracelet/x/ansi` v0.12.0 → v0.12.1, plus the indirect `golang.org/x`
-  modules (`mod`, `text`, `tools`, `vuln`, `telemetry`), `mattn/go-runewidth`
-  and the test-only `teatest`.
-
-### Fixed
-
-- **The mirror sweep finds records keyed by series.** An overtaken mirror
-  whose record is `atom@label` with a `series` (the LLVM records,
-  `llvm-core/clang@23`) was reported as having no registry record, with
-  "re-mirror it by hand"; the record and its `hold = true` were hidden. The
-  lookup is now the per-slot key, then the `@label` record whose series
-  matches our version, then the bare atom. `patched` texts of `@label`
-  records also count when deciding whether a copy is a declared mirror.
-- **A `_pN` version matches an upstream `-N` archive.** The options gate
-  declined `librewolf-162.0.1-1.source.tar.gz` as "not version
-  162.0.1_p1" and skipped the build-declaration review; `_pN` is now also
-  spelled `-N`.
+  v0.161.8 (both linked only into the `chromedp`-tagged build), plus the
+  indirect `golang.org/x` modules (`mod`, `text`, `tools`, `vuln`,
+  `telemetry`), `mattn/go-runewidth` and the test-only `teatest`.
 
 ## [0.57.0] - 2026-12-14
 
