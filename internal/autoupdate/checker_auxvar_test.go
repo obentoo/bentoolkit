@@ -174,3 +174,40 @@ func TestCheckPackage_AuxValue_StoredInPending(t *testing.T) {
 		t.Errorf("pending AuxValue = %q, want esr-bb24", update.AuxValue)
 	}
 }
+
+// TestSubstituteAuxVarBare covers ::gentoo's unquoted form: reviving
+// app-containers/runc seeds RUNC_COMMIT=<sha>, and the bump died on 2026-12-19
+// claiming the variable was not there.
+func TestSubstituteAuxVarBare(t *testing.T) {
+	tests := []struct{ name, line, want string }{ // want empty: refused
+		{"plain", "RUNC_COMMIT=8445dfb", "RUNC_COMMIT=37b7bd4"},
+		{"indented, with a comment", "\tRUNC_COMMIT=8445dfb  # v1.6.0", "\tRUNC_COMMIT=37b7bd4  # v1.6.0"},
+		{"already correct", "RUNC_COMMIT=37b7bd4", "RUNC_COMMIT=37b7bd4"},
+		{"computed", "RUNC_COMMIT=${PV}", ""},
+		{"partly computed", "RUNC_COMMIT=v1${PV}", ""},
+		{"longer name", "OLD_RUNC_COMMIT=8445dfb", ""},
+		{"commented out", "#RUNC_COMMIT=8445dfb", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "runc-1.6.1.ebuild")
+			if err := os.WriteFile(path, []byte("EAPI=8\n"+tt.line+"\nSLOT=0\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			err := substituteAuxVar(path, "RUNC_COMMIT", "37b7bd4")
+			want := tt.want
+			if want == "" {
+				if err == nil {
+					t.Error("want the assignment refused")
+				}
+				want = tt.line
+			} else if err != nil {
+				t.Fatalf("substituteAuxVar: %v", err)
+			}
+			got, _ := os.ReadFile(path)
+			if string(got) != "EAPI=8\n"+want+"\nSLOT=0\n" {
+				t.Errorf("ebuild = %q, want the line %q", got, want)
+			}
+		})
+	}
+}

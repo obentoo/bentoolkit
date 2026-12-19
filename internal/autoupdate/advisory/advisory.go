@@ -10,13 +10,15 @@
 //
 //   - GitHub: the repository's published security advisories whose patched
 //     version lies in (current, candidate], then the candidate's release notes;
-//   - GitLab (any /api/v4/projects/ url): the candidate's release notes;
+//   - GitLab (any /api/v4/projects/ url): the candidate's release notes, or
+//     its tag message where the project publishes no releases;
 //   - download.gnome.org: the candidate's .news file (one release per file);
 //   - PyPI, npm and crates.io: OSV.dev, the advisories that affect the current
 //     version and no longer affect the candidate;
 //   - php.net: the ChangeLog sections of the releases in (current, candidate];
 //   - wireshark.org: the candidate's release notes;
 //   - the chromium tarballs repository: the Chrome Releases blog;
+//   - Brave: the Chrome Releases blog, for the Chromium each release carries;
 //   - LibreWolf: Mozilla's advisories for the Firefox release it is built from;
 //   - the GStreamer monorepo: GStreamer's security advisories.
 //
@@ -40,10 +42,11 @@ type Doer interface {
 	Do(req *http.Request) (*http.Response, error)
 }
 
-// maxBody bounds every response read: a release list or an advisory page is
-// far below it, and an upstream answering with something huge must not make
-// the apply hold it in memory.
-const maxBody = 4 << 20
+// maxBody bounds every response read, so an upstream answering with something
+// huge does not make the apply hold it in memory. It sits above the largest
+// release list measured over the overlay's GitHub records on 2026-12-19
+// (sherpa-onnx, 16.4 MB for 30 releases); the previous 4 MiB cut five of them.
+const maxBody = 32 << 20
 
 // Finder looks up advisories fixed by a candidate version.
 type Finder struct {
@@ -115,6 +118,8 @@ func (f *Finder) Fixed(ctx context.Context, recordURL, current, candidate string
 	switch {
 	case isChromiumTarballs(u):
 		sources = append(sources, f.chromeReleases)
+	case isBrave(u):
+		sources = append(sources, f.githubAdvisories, f.braveChromium)
 	case isLibreWolf(u):
 		sources = append(sources, f.firefoxAdvisories)
 	case isGStreamer(u):
@@ -177,12 +182,16 @@ func (f *Finder) getJSON(ctx context.Context, method, u string, body io.Reader, 
 		return nil, fmt.Errorf("advisory: fetching %s: %w", u, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	if err != nil {
 		return nil, fmt.Errorf("advisory: reading %s: %w", u, err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return nil, &statusError{url: u, code: resp.StatusCode}
+	}
+	// Said here, or the cut body fails later as malformed JSON.
+	if len(data) > maxBody {
+		return nil, fmt.Errorf("advisory: reading %s: the answer is over the %d MiB limit", u, maxBody>>20)
 	}
 	return data, nil
 }

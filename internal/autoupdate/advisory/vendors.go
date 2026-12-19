@@ -35,6 +35,12 @@ func isChromiumTarballs(u *url.URL) bool {
 	return ok && owner == "chromium-linux-tarballs" && repo == "chromium-tarballs"
 }
 
+// isBrave recognizes the repository Brave publishes its releases in.
+func isBrave(u *url.URL) bool {
+	owner, repo, ok := githubRepo(u)
+	return ok && owner == "brave" && repo == "brave-browser"
+}
+
 // isLibreWolf recognizes LibreWolf's Codeberg repositories.
 func isLibreWolf(u *url.URL) bool {
 	return u.Host == "codeberg.org" && strings.HasPrefix(u.Path, "/api/v1/repos/librewolf/")
@@ -134,6 +140,34 @@ func (f *Finder) chromeReleases(ctx context.Context, _ *url.URL, current, candid
 		}
 	}
 	return ids, nil
+}
+
+var braveChromiumRe = regexp.MustCompile(`\(Chromium ([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)\)`)
+
+// braveChromium credits a Brave release with the Chrome fixes its Chromium
+// brings. Brave's own notes name the Chromium version and no CVE: 1.101.67
+// (2026-12-19) moved 159.0.8154.107 to .113, 16 CVEs, and stayed masked.
+// An equal Chromium on both sides fixes nothing there.
+func (f *Finder) braveChromium(ctx context.Context, u *url.URL, current, candidate string) ([]string, error) {
+	if current == "" {
+		return nil, nil
+	}
+	var builds [2]string
+	for i, version := range []string{current, candidate} {
+		release, err := f.githubReleaseOf(ctx, u, version)
+		if err != nil {
+			return nil, err
+		}
+		if release == nil {
+			return nil, fmt.Errorf("advisory: Brave %s has no GitHub release to read its Chromium version from", version)
+		}
+		m := braveChromiumRe.FindStringSubmatch(release.Name + "\n" + release.Body)
+		if m == nil {
+			return nil, fmt.Errorf("advisory: the notes of Brave %s name no Chromium version, their layout may have changed", version)
+		}
+		builds[i] = m[1]
+	}
+	return f.chromeReleases(ctx, u, builds[0], builds[1])
 }
 
 var (

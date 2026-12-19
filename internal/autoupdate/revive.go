@@ -130,6 +130,8 @@ func (r *Reviver) isHeld(pkg string) (bool, error) {
 // version, seed it into the overlay, re-enable the entry in packages.toml
 // BEFORE checking (so the checker does not skip it), CheckPackage(force=true)
 // on a fresh Checker to populate pending with the upstream version, then Apply.
+// A failure after the seed puts the package directory and packages.toml back
+// (reviveUndo); a bump that is only waiting keeps both, to be applied later.
 func (r *Reviver) Revive(ctx context.Context, pkg string) ReviveOutcome {
 	failed := func(detail string) ReviveOutcome {
 		return ReviveOutcome{Package: pkg, Status: ReviveFailed, Detail: detail}
@@ -168,15 +170,31 @@ func (r *Reviver) Revive(ctx context.Context, pkg string) ReviveOutcome {
 		return failed("no comparable gentoo version found")
 	}
 
+	// From here on the overlay is written, so every failure undoes it.
+	undo, err := newReviveUndo(r.overlayPath, category, pkgName)
+	if err != nil {
+		return failed(fmt.Sprintf("recording the package directory failed, nothing seeded: %v", err))
+	}
+	failed = func(detail string) ReviveOutcome {
+		if err := undo.run(); err != nil {
+			detail = fmt.Sprintf("%s (the overlay was not fully restored: %v)", detail, err)
+		}
+		return ReviveOutcome{Package: pkg, Status: ReviveFailed, Detail: detail}
+	}
+
 	// Seed the ::gentoo ebuild (+ metadata.xml / files/) into the overlay.
 	// SeedFromGentoo takes the full "category/package" (it splits internally).
-	if err := r.applier.SeedFromGentoo(pkg, srcDir, gentooVersion); err != nil {
+	seedErr := r.applier.SeedFromGentoo(pkg, srcDir, gentooVersion)
+	markErr := undo.markSeeded()
+	if err := errors.Join(seedErr, markErr); err != nil {
 		return failed(fmt.Sprintf("seed from gentoo failed: %v", err))
 	}
 
 	// Re-enable the entry BEFORE checking: the checker skips disabled entries, so
 	// a still-disabled package would never produce a pending update.
-	if err := registry.EnablePackagesInConfig(r.overlayPath, []string{pkg}); err != nil {
+	if err := undo.reenable(func() error {
+		return registry.EnablePackagesInConfig(r.overlayPath, []string{pkg})
+	}); err != nil {
 		return failed(fmt.Sprintf("re-enable in packages.toml failed: %v", err))
 	}
 	// The shared Applier loaded packages.toml before this entry was enabled;
@@ -210,6 +228,23 @@ func (r *Reviver) Revive(ctx context.Context, pkg string) ReviveOutcome {
 	// there is no ceiling.
 	proof := r.applier.Validate(ctx, pkg, validate.DepthNone)
 	applyResult, err := r.applier.Apply(ctx, pkg)
+	if out := unpublishedOutcome(pkg, proof, applyResult, err); out != nil {
+		if out.Status == ReviveFailed {
+			return failed(out.Detail)
+		}
+		return *out
+	}
+
+	detail := fmt.Sprintf("%s → %s", gentooVersion, result.UpstreamVersion)
+	if err := undo.dropBase(gentooVersion); err != nil {
+		detail = fmt.Sprintf("%s (%v)", detail, err)
+	}
+	return ReviveOutcome{Package: pkg, Status: ReviveRevived, Detail: detail}
+}
+
+// unpublishedOutcome is the outcome of an apply that published nothing, or nil
+// when the bump reached the overlay.
+func unpublishedOutcome(pkg string, proof validate.EbuildResult, applyResult *ApplyResult, err error) *ReviveOutcome {
 	if err != nil {
 		detail := err.Error()
 		if applyResult != nil && applyResult.LogPath != "" {
@@ -221,25 +256,25 @@ func (r *Reviver) Revive(ctx context.Context, pkg string) ReviveOutcome {
 		if applyResult != nil && applyResult.StagedPath != "" {
 			detail = fmt.Sprintf("%s (staged tree kept at %s)", detail, applyResult.StagedPath)
 		}
-		return failed(detail)
+		return &ReviveOutcome{Package: pkg, Status: ReviveFailed, Detail: detail}
 	}
 	if applyResult != nil && applyResult.Held {
-		return ReviveOutcome{Package: pkg, Status: ReviveSkipped,
+		return &ReviveOutcome{Package: pkg, Status: ReviveSkipped,
 			Detail: "held (" + applyResult.HoldReason + "); the bump stays pending"}
 	}
 	if applyResult != nil && len(applyResult.Waiting) > 0 {
-		return ReviveOutcome{Package: pkg, Status: ReviveWaiting,
+		return &ReviveOutcome{Package: pkg, Status: ReviveWaiting,
 			Detail: "waiting for " + strings.Join(applyResult.Waiting, ", ")}
 	}
 	if applyResult != nil && applyResult.Obsolete {
-		return ReviveOutcome{Package: pkg, Status: ReviveSkipped, Detail: applyResult.ObsoleteReason}
+		return &ReviveOutcome{Package: pkg, Status: ReviveSkipped, Detail: applyResult.ObsoleteReason}
 	}
 	if applyResult != nil && applyResult.Unproven {
-		return failed(fmt.Sprintf("not published, the revived bump was not proven: %s (%s)",
-			proofSummary(proof), applyResult.UnprovenReason))
+		return &ReviveOutcome{Package: pkg, Status: ReviveFailed,
+			Detail: fmt.Sprintf("not published, the revived bump was not proven: %s (%s)",
+				proofSummary(proof), applyResult.UnprovenReason)}
 	}
-
-	return ReviveOutcome{Package: pkg, Status: ReviveRevived, Detail: fmt.Sprintf("%s → %s", gentooVersion, result.UpstreamVersion)}
+	return nil
 }
 
 // proofSummary names the gates of a revive's check that did not pass, or says

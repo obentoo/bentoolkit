@@ -2741,13 +2741,18 @@ func substituteCommitHash(ebuildPath, newHash string) error {
 	return nil
 }
 
-// substituteAuxVar replaces the quoted assignment of a free-text auxiliary
-// variable in an ebuild (e.g. MY_BUILD="esr-bb23" → MY_BUILD="esr-bb24"). It is
-// the sibling of substituteCommitHash but without the 40-hex-SHA lock, so it can
-// carry any value captured from a regex/html upstream page. The match is bounded
-// by the surrounding double quotes; the value is inserted literally and is not
-// checked here — applySubstitutions, its only caller, refuses one that could
-// close those quotes.
+// substituteAuxVar replaces the assignment of a free-text auxiliary variable in
+// an ebuild (e.g. MY_BUILD="esr-bb23" → MY_BUILD="esr-bb24"), quoted or bare.
+// It is the sibling of substituteCommitHash but without the 40-hex-SHA lock, so
+// it can carry any value captured from a regex/html upstream page. The value is
+// inserted literally and is not checked here — applySubstitutions, its only
+// caller, refuses one outside auxValueRe, which could close the quotes or split
+// a bare word.
+//
+// The bare form is ::gentoo's own for app-containers/{runc,containerd,docker}
+// (RUNC_COMMIT=8445…), and a revive seeds exactly that ebuild. It matches a
+// single plain word up to the end of the line or a comment, so an assignment
+// computed from other variables is never overwritten.
 func substituteAuxVar(ebuildPath, varName, newValue string) error {
 	if varName == "" {
 		return fmt.Errorf("empty aux_var name for %s", ebuildPath)
@@ -2762,7 +2767,9 @@ func substituteAuxVar(ebuildPath, varName, newValue string) error {
 	// position, so an unanchored match also fires on a longer name that merely
 	// ends in it (MY_BUILD inside VENDORED_MY_BUILD) and on a commented-out
 	// assignment -- and ReplaceAllString would rewrite every one of them.
-	re := regexp.MustCompile(`(?m)^([ \t]*` + regexp.QuoteMeta(varName) + `=")[^"]*(")`)
+	name := `(?m)^([ \t]*` + regexp.QuoteMeta(varName)
+	reQuoted := regexp.MustCompile(name + `=")[^"]*(")`)
+	reBare := regexp.MustCompile(name + `=)[A-Za-z0-9._+-]+([ \t]*(?:#.*)?)$`)
 
 	// "Nothing changed" has two very different causes, and conflating them
 	// reports a missing variable that is sitting right there. Decide on presence
@@ -2772,11 +2779,13 @@ func substituteAuxVar(ebuildPath, varName, newValue string) error {
 	// Reachable whenever an upstream keeps the auxiliary value across two
 	// releases -- net-misc/nxplayer shipped 10.0.59 and 10.0.60 both as build
 	// _1, and the bump died claiming MY_BUILD was absent.
-	if !re.Match(content) {
+	if !reQuoted.Match(content) && !reBare.Match(content) {
 		return fmt.Errorf("aux var %q not found in %s", varName, ebuildPath)
 	}
 
-	updated := re.ReplaceAllString(string(content), "${1}"+literalReplacement(newValue)+"${2}")
+	replacement := "${1}" + literalReplacement(newValue) + "${2}"
+	updated := reQuoted.ReplaceAllString(string(content), replacement)
+	updated = reBare.ReplaceAllString(updated, replacement)
 	if updated == string(content) {
 		return nil
 	}
