@@ -9,6 +9,8 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-12-18
+
 ### Added
 
 - **A Rust bump with a stale crate list is no longer published.** An apply
@@ -3547,7 +3549,8 @@ below for why that is a measurement rather than a hope.
   existing fixer messages are byte for byte what they were, because a review
   told "claude fixer aborted" would be told about an operation it never ran.
 
-[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.59.0...HEAD
+[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.60.0...HEAD
+[0.60.0]: https://github.com/obentoo/bentoolkit/compare/v0.59.0...v0.60.0
 [0.59.0]: https://github.com/obentoo/bentoolkit/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/obentoo/bentoolkit/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/obentoo/bentoolkit/compare/v0.56.4...v0.57.0
