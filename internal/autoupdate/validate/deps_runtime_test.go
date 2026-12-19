@@ -121,3 +121,56 @@ func TestResolveDependencies_NothingMissingRunsOneResolve(t *testing.T) {
 		t.Errorf("ran %d resolves, want 1", len(calls))
 	}
 }
+
+// failingFullSeam fails the full resolve with output and answers the
+// build-only one with build.
+func failingFullSeam(output, build string) BuildDeps {
+	return BuildDeps{
+		ExecCommand: func(ctx context.Context, _ string, arg ...string) *exec.Cmd {
+			if slices.Contains(arg, "--onlydeps") && slices.Contains(arg, "--onlydeps-with-rdeps=n") {
+				return exec.CommandContext(ctx, "printf", "%s", build)
+			}
+			return exec.CommandContext(ctx, "sh", "-c", `printf '%s' "$1" >&2; exit 1`, "sh", output)
+		},
+		LookPath: func(name string) (string, error) { return "/usr/bin/" + name, nil },
+	}
+}
+
+// A full resolve that fails on the run-time side does not block a build whose
+// own dependencies resolve; the cause is kept for the log.
+func TestResolveDependencies_FailedFullResolveFallsBackToBuildOnly(t *testing.T) {
+	answer, err := ResolveDependenciesIn(context.Background(), t.TempDir(),
+		"net-vpn/obscura", "1.189", ResolveScope{}, failingFullSeam("emerge: a run-time atom is masked", ""))
+	if err != nil {
+		t.Fatalf("ResolveDependenciesIn: %v", err)
+	}
+	if len(answer.Build) != 0 || answer.RuntimeErr == nil {
+		t.Errorf("answer = %+v, want no build dependency and the full resolve's cause", answer)
+	}
+}
+
+// A target-implementation override reaches both resolves.
+func TestResolveDependencies_TargetEnvReachesBothResolves(t *testing.T) {
+	var cmds []*exec.Cmd
+	deps := BuildDeps{
+		ExecCommand: func(ctx context.Context, _ string, _ ...string) *exec.Cmd {
+			cmd := exec.CommandContext(ctx, "printf", "%s", emergeFluidsynthFull)
+			cmds = append(cmds, cmd)
+			return cmd
+		},
+		LookPath: func(name string) (string, error) { return "/usr/bin/" + name, nil },
+	}
+	const target = "PYTHON_SINGLE_TARGET=python3_14"
+	if _, err := ResolveDependenciesIn(context.Background(), t.TempDir(),
+		"media-sound/fluidsynth", "2.6.4", ResolveScope{TargetEnv: []string{target}}, deps); err != nil {
+		t.Fatalf("ResolveDependenciesIn: %v", err)
+	}
+	if len(cmds) != 2 {
+		t.Fatalf("ran %d resolves, want 2", len(cmds))
+	}
+	for i, cmd := range cmds {
+		if !slices.Contains(cmd.Env, target) {
+			t.Errorf("resolve %d ran without %s", i, target)
+		}
+	}
+}

@@ -378,6 +378,10 @@ type Applier struct {
 	// urgent names the packages (cat/pkg or record key) whose promotion skips
 	// the cooldown this run: a security fix must not wait. WithApplierUrgent.
 	urgent map[string]bool
+	// advisories, when set, looks up whether a version about to be masked
+	// fixes a published security advisory; one that does is promoted unmasked
+	// like --urgent (applier_advisory.go). WithApplierAdvisories.
+	advisories AdvisoryFinder
 	// graduating marks the Applier view applyGraduation runs on: the current
 	// version is the line's newest UNMASKED one, and the promotion gets no
 	// cooldown entry.
@@ -1754,7 +1758,7 @@ func (r *applyRun) promoteRetained(ctx context.Context, reuse stagedReuse) (*App
 		}
 		return r.result, nil
 	}
-	if err := r.a.cooldownMask(r.pkg, r.newVersion, reuse.cand.ebuildPath, r.result); err != nil {
+	if err := r.a.cooldownMask(ctx, r.pkg, r.currentVersion, r.newVersion, reuse.cand.ebuildPath, r.result); err != nil {
 		return r.fail(err)
 	}
 	// The tarball the check generated and kept is published before the
@@ -1856,7 +1860,7 @@ func (r *applyRun) gateAndPromote(ctx context.Context) (*ApplyResult, error) {
 
 	// Masked before it is published; a failure refuses the promotion.
 	// See cooldownMask for why this is not warn-only like completeApply.
-	if err := a.cooldownMask(pkg, r.newVersion, r.cand.ebuildPath, result); err != nil {
+	if err := a.cooldownMask(ctx, pkg, r.currentVersion, r.newVersion, r.cand.ebuildPath, result); err != nil {
 		return r.fail(err)
 	}
 

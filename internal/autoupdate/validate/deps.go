@@ -194,6 +194,13 @@ type ResolveScope struct {
 	// that failed only because one of them is masked is an answer — the host
 	// lacks it — rather than an undetermined failure.
 	CooldownHeld map[string]bool
+
+	// TargetEnv are USE_EXPAND assignments (PYTHON_SINGLE_TARGET=python3_14)
+	// the resolve runs with, appended after everything else so they win. Set
+	// only when the overlay's target policy refused the candidate on a gap its
+	// published versions share: the resolve then answers for the newest
+	// implementation the candidate does offer, the one the build will use.
+	TargetEnv []string
 }
 
 // DependenciesSatisfiedIn is DependenciesSatisfied with the resolve widened by
@@ -228,6 +235,9 @@ type DependencyAnswer struct {
 	// Runtime is what only installing the candidate would add on top of Build:
 	// its RDEPEND/PDEPEND closure, and any account package.
 	Runtime []string
+	// RuntimeErr is set when only the build-time closure could be resolved:
+	// Runtime is then unknown, not empty.
+	RuntimeErr error
 }
 
 // All is every package an install of the candidate would pull, build ones
@@ -369,14 +379,38 @@ func unsatisfiedDependencies(ctx context.Context, stagedRoot, atom, version stri
 	spec := "=" + cleanAtom + "-" + version + "::" + repoName
 	r := pretendResolve{spec: spec, atom: cleanAtom, repositories: repositories, scope: scope, deps: deps}
 	full, err := r.run(ctx)
-	if err != nil || len(full) == 0 {
-		return DependencyAnswer{}, err
+	if err != nil {
+		return r.buildOnlyAnswer(ctx, err)
+	}
+	if len(full) == 0 {
+		return DependencyAnswer{}, nil
 	}
 	// Something is missing: ask again for the build-time closure alone, so a
 	// package only needed at run time can be told apart (DependencyAnswer).
 	// Only now, so a host that lacks nothing still costs one resolve.
 	build, buildErr := r.run(ctx, buildOnlyResolveArgs...)
 	return classifyDependencies(full, build, buildErr), nil
+}
+
+// buildOnlyAnswer is the answer when the full resolve failed with fullErr. Its
+// cause may lie on the run-time side alone (a masked RDEPEND), which must not
+// block a build phase, so the build-time closure is asked for on its own and
+// fullErr is kept as RuntimeErr. Two causes are the candidate's own defect,
+// whichever side they are on, and stay an error: a refused REQUIRED_USE and a
+// dependency no ebuild anywhere satisfies.
+func (r pretendResolve) buildOnlyAnswer(ctx context.Context, fullErr error) (DependencyAnswer, error) {
+	var requiredUse *RequiredUseError
+	var unsatisfiable *UnsatisfiableDependencyError
+	if errors.As(fullErr, &requiredUse) || errors.As(fullErr, &unsatisfiable) {
+		return DependencyAnswer{}, fullErr
+	}
+	build, err := r.run(ctx, buildOnlyResolveArgs...)
+	if err != nil {
+		return DependencyAnswer{}, fullErr
+	}
+	answer := classifyDependencies(build, build, nil)
+	answer.RuntimeErr = fullErr
+	return answer, nil
 }
 
 // pretendResolve is one candidate's `emerge -p` question, asked once for
@@ -403,6 +437,7 @@ func (r pretendResolve) run(ctx context.Context, extra ...string) ([]string, err
 	// The build's own signing opt-out, so the resolve answers for the USE the
 	// build will use (see WithSigningDisabled).
 	cmd.Env = WithSigningDisabled(append(os.Environ(), portageRepositoriesVar+"="+r.repositories))
+	cmd.Env = append(cmd.Env, scope.TargetEnv...)
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

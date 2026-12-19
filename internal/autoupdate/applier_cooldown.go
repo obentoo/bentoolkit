@@ -98,7 +98,7 @@ func CooldownGroup(pkg string, cfg registry.PackageConfig) string {
 // published unmasked because its cooldown entry could not be written is the
 // exact failure the cooldown exists to prevent, so here a write error or an
 // unreadable block fails closed.
-func (a *Applier) cooldownMask(key, version, ebuildPath string, result *ApplyResult) error {
+func (a *Applier) cooldownMask(ctx context.Context, key, currentVersion, version, ebuildPath string, result *ApplyResult) error {
 	cfg := a.configs[key]
 	if cfg.CooldownOff() {
 		return nil // even under a malformed block: no entry is needed
@@ -113,6 +113,11 @@ func (a *Applier) cooldownMask(key, version, ebuildPath string, result *ApplyRes
 		return nil // already the cooldown's days old upstream
 	}
 	if reason := a.cooldownAutoExempt(pkg, key, name, version, ebuildPath); reason != "" {
+		result.CooldownSkipped = reason
+		a.logger().Info("cooldown: promoted unmasked", "package", pkg, "version", version, "reason", reason)
+		return nil
+	}
+	if reason := a.advisoryExempt(ctx, key, pkg, currentVersion, version); reason != "" {
 		result.CooldownSkipped = reason
 		a.logger().Info("cooldown: promoted unmasked", "package", pkg, "version", version, "reason", reason)
 		return nil

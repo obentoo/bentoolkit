@@ -91,8 +91,50 @@ func (c *Checker) graduationTarget(ctx context.Context, pkg string, cfg *registr
 			"package", pkg, "err", fmt.Errorf("asking %s for a commit before %s: %w", pkg, until.Format(time.RFC3339), err))
 		return "", ""
 	}
+	info.NewBase = graduationBase(cfg, info)
 	version, _ = commitTrackedVersion(currentVersion, info)
 	return version, info.SHA
+}
+
+// graduationBase returns the base a graduation target may adopt from info, or
+// "" to keep the installable snapshot's own base.
+//
+// fetchCommitInfo resolves base_from = "file" and "tag" from upstream as it is
+// NOW -- the file on the default branch, the highest tag of the family -- not
+// as it was at the older commit a graduation asks for. Adopting that base
+// relabels the old commit as a snapshot of a release it predates: on
+// 2026-12-18 vulkan-headers' 27673755, one commit before v1.4.372, graduated as
+// 1.4.372_p20261210, which orders above the 1.4.372 release itself. Only an
+// exact tag is a fact about that very commit; a commit-title scan reads the
+// until-bounded list, so its titles are the commit's own ancestors.
+func graduationBase(cfg *registry.PackageConfig, info *commitInfo) string {
+	switch cfg.BaseFrom {
+	case "tag":
+		if info.BaseIsExactTag {
+			return info.NewBase
+		}
+		return ""
+	case "file":
+		return ""
+	}
+	return info.NewBase
+}
+
+// snapshotDate returns the YYYYMMDD a snapshot version carries after its _p or
+// _pre suffix, or "" when version is not a dated snapshot.
+func snapshotDate(version string) string {
+	i := strings.LastIndex(version, "_p")
+	if i < 0 {
+		return ""
+	}
+	rest := strings.TrimPrefix(version[i+2:], "re")
+	if j := strings.Index(rest, "-r"); j >= 0 {
+		rest = rest[:j]
+	}
+	if len(rest) != 8 || strings.Trim(rest, "0123456789") != "" {
+		return ""
+	}
+	return rest
 }
 
 // liberatedVersion returns the newest version of the record's release line
@@ -167,6 +209,14 @@ func graduationSkip(overlayPath, key, current string, upd PendingUpdate) string 
 		return "every version of the line is masked"
 	case ebuild.CompareVersions(upd.GraduateVersion, current) <= 0:
 		return fmt.Sprintf("the installable snapshot %s is already at or past the target %s", current, upd.GraduateVersion)
+	}
+	// A higher version is not a newer commit when only the base moved: the
+	// target must be a later snapshot than the one users install, or the
+	// graduation republishes the same commit (or an older one) under a new
+	// name. Seen 2026-12-18: vulkan-loader 1.4.371_p20261215 -> 1.4.372_p20261210.
+	if cd, td := snapshotDate(current), snapshotDate(upd.GraduateVersion); cd != "" && td != "" && td <= cd {
+		return fmt.Sprintf("the target %s is not a later snapshot than the installable %s (commit date %s, not after %s)",
+			upd.GraduateVersion, current, td, cd)
 	}
 	if cand, err := publishedCandidate(overlayPath, key, upd.GraduateVersion); err == nil {
 		if _, statErr := os.Stat(cand.ebuildPath); statErr == nil {

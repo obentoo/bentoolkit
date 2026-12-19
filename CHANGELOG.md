@@ -11,29 +11,12 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ### Added
 
-- **`vendor_subdir` registry field.** A Go module whose `go.mod` is below the
-  source archive's top directory (`dev-lang/typescript`'s `tsc/`) can have its
-  vendor tarball generated: `go mod vendor` runs in `<top>/<vendor_subdir>` and
-  the tarball holds `<top>/<vendor_subdir>/vendor`. Before, generation stopped
-  with "expected a single top directory holding go.mod".
+- **More security fixes skip the cooldown automatically.** The advisory lookup
+  also reads the vendor pages of PHP, Wireshark, Chrome (for chromium), Mozilla
+  (for LibreWolf) and GStreamer, whose records point at urls it did not read.
 
 ### Fixed
 
-- **Option gate: flag-o-matic lines carry C defines, not options.**
-  `filter-flags`, `replace-flags`, `is-flagq` and `test-flags` lines are skipped
-  like `append-cppflags`: systemd 263's `filter-flags -D_FORTIFY_SOURCE=3` failed
-  an otherwise clean bump.
-- **An ambiguous archive is undetermined only when the ebuild passes options.**
-  With no `-D` option passed, no archive can fail the option gate, so two npm
-  tarballs of one version (`dev-util/playwright`) no longer turn HUMAN.
-- **A Gentoo mirror's 4xx does not make an upstream 5xx repairable.** Portage
-  tries `GENTOO_MIRRORS` first; a mirror 404 beside the upstream's 502 sent
-  `www-client/chromium` to the LLM fixer, which removed a `SRC_URI` block.
-- **go-module fetching modules in `src_unpack` is the ebuild's fault.** A Go
-  ebuild with neither a vendor tarball nor `EGO_SUM` dies on `go mod verify`
-  offline; it was reported as WAIT "environment". The patches gate now fails
-  with the transcript's cause and the build fault classifier no longer blames
-  the host.
 - **A missing runtime dependency no longer blocks a build proof.** The
   host's dependency resolve declined every build gate when only an `RDEPEND`
   was absent (net-vpn/obscura on acct-group/obscura, app-mobilephone/scrcpy on
@@ -41,6 +24,8 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   `emerge -p --onlydeps --onlydeps-with-rdeps=n` now separates build from
   runtime dependencies; only build ones decline a gate, `acct-group/*` and
   `acct-user/*` never do, and the skip names the runtime ones separately.
+  0.58.0 stopped the block by asking for build dependencies alone, which also
+  hid a runtime dependency on another unpublished candidate of the same run.
 - **`--apply all` no longer queues held records.** A record with
   `hold = true` was shown as a failed (`✗ … held`) row and counted in the
   live region's `N/N`. It is now left out of the batch; the summary still
@@ -72,6 +57,67 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   `refused="hold = true"`. A re-mirror copies ::gentoo's own ebuild, so when
   ::gentoo overtakes a held mirror by a revision only it is queued and applied
   like any other; a version overtake stays held.
+
+## [0.58.0] - 2026-12-18
+
+### Added
+
+- **Security fixes skip the cooldown automatically.** `--apply` looks up, before
+  masking a version, whether it fixes a published CVE/GHSA — GitHub repository
+  advisories and release notes, GitLab release notes, GNOME `.news` files, OSV
+  for PyPI/npm/crates.io — and promotes one that does unmasked, naming the ids
+  in the log and the Cooldown summary. A failed lookup masks as before.
+  `BENTOO_ADVISORY_LOOKUP=off` disables it; `--urgent` stays the manual path.
+
+- **`vendor_subdir` registry field.** A Go module whose `go.mod` is below the
+  source archive's top directory (`dev-lang/typescript`'s `tsc/`) can have its
+  vendor tarball generated: `go mod vendor` runs in `<top>/<vendor_subdir>` and
+  the tarball holds `<top>/<vendor_subdir>/vendor`. Before, generation stopped
+  with "expected a single top directory holding go.mod".
+
+### Fixed
+
+- **Graduation never moves backwards or relabels an older commit.** A
+  commit-tracked package whose upstream tagged a release after the installable
+  snapshot (`vulkan-headers`, 2026-12-18) graduated its older commit as
+  `1.4.372_p20261210`, which Portage ranks above the `1.4.372` release. The
+  graduation keeps the snapshot's own base unless the commit is the tag itself,
+  and refuses a target whose commit date is not later than the installable one.
+- **An annotated highest tag is dereferenced to its commit.** The tag listing
+  carries the tag object's SHA for annotated tags; the base resolver now fetches
+  the commit it points at before comparing it with the tracked commit.
+- **A target-policy gap the published version shares no longer waits for
+  upstream.** When emerge refused a candidate's REQUIRED_USE only on an
+  implementation `.autoupdate/targets.toml` requires and no published version
+  offers either (`dev-python/conda` 26.11.0 on `python3_15`, 2026-12-18), the
+  bump waited until upstream widened its `*_COMPAT`, while the published version
+  with the same gap stayed what users got. The resolve and the build now run
+  again with the group set to the newest implementation the candidate offers
+  (`PYTHON_SINGLE_TARGET=python3_14`), and the PASS names that assignment. A
+  regression (an implementation a published version offers) still fails.
+- **The dependency check asks for build dependencies only.** `emerge -p
+  --onlydeps` without `--onlydeps-with-rdeps=n` refused a candidate over a
+  runtime dependency the build never needs (obscura, typescript-bin).
+- **A build failure the gates attributed is reported once.** A broken patch
+  printed `patches FAILED`, `configure SKIPPED` and a second, synthetic
+  `configure FAILED` (qemu 11.2.0's repair re-validation). The synthetic gate
+  is added only when no gate failed, and it replaces a SKIPPED entry for the
+  same gate.
+- **Option gate: flag-o-matic lines carry C defines, not options.**
+  `filter-flags`, `replace-flags`, `is-flagq` and `test-flags` lines are skipped
+  like `append-cppflags`: systemd 263's `filter-flags -D_FORTIFY_SOURCE=3` failed
+  an otherwise clean bump.
+- **An ambiguous archive is undetermined only when the ebuild passes options.**
+  With no `-D` option passed, no archive can fail the option gate, so two npm
+  tarballs of one version (`dev-util/playwright`) no longer turn HUMAN.
+- **A Gentoo mirror's 4xx does not make an upstream 5xx repairable.** Portage
+  tries `GENTOO_MIRRORS` first; a mirror 404 beside the upstream's 502 sent
+  `www-client/chromium` to the LLM fixer, which removed a `SRC_URI` block.
+- **go-module fetching modules in `src_unpack` is the ebuild's fault.** A Go
+  ebuild with neither a vendor tarball nor `EGO_SUM` dies on `go mod verify`
+  offline; it was reported as WAIT "environment". The patches gate now fails
+  with the transcript's cause and the build fault classifier no longer blames
+  the host.
 
 ### Security
 
@@ -3430,7 +3476,8 @@ below for why that is a measurement rather than a hope.
   existing fixer messages are byte for byte what they were, because a review
   told "claude fixer aborted" would be told about an operation it never ran.
 
-[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.57.0...HEAD
+[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.58.0...HEAD
+[0.58.0]: https://github.com/obentoo/bentoolkit/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/obentoo/bentoolkit/compare/v0.56.4...v0.57.0
 [0.56.4]: https://github.com/obentoo/bentoolkit/compare/v0.56.3...v0.56.4
 [0.56.3]: https://github.com/obentoo/bentoolkit/compare/v0.56.2...v0.56.3
