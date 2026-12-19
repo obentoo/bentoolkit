@@ -94,27 +94,63 @@ func patchedWithin(patched, current, candidate string) bool {
 	return false
 }
 
+// githubRelease is the part of a GitHub release the lookups read.
+type githubRelease struct {
+	Tag  string `json:"tag_name"`
+	Name string `json:"name"`
+	Body string `json:"body"`
+}
+
 // githubReleaseNotes scans the notes of the release tagged with candidate.
 func (f *Finder) githubReleaseNotes(ctx context.Context, u *url.URL, _, candidate string) ([]string, error) {
+	release, err := f.githubReleaseOf(ctx, u, candidate)
+	if err != nil || release == nil {
+		return nil, err
+	}
+	return ScanIDs(release.Body), nil
+}
+
+// githubReleaseOf returns the release of version, or nil when there is none.
+//
+// It asks for the tag by name first, as "vX" and then "X": one small answer,
+// and it finds a stable release however many nightlies came after it, where
+// the list holds only the newest 30 and weighs megabytes (openai/codex: 12 MB).
+// The list is read for the other tag spellings (tagMatches).
+func (f *Finder) githubReleaseOf(ctx context.Context, u *url.URL, version string) (*githubRelease, error) {
 	owner, repo, ok := githubRepo(u)
-	if !ok {
+	if !ok || version == "" {
 		return nil, nil
 	}
-	endpoint := fmt.Sprintf("%s/repos/%s/%s/releases?per_page=30", f.githubAPI, owner, repo)
+	base := fmt.Sprintf("%s/repos/%s/%s/releases", f.githubAPI, owner, repo)
+	for _, tag := range []string{"v" + version, version} {
+		endpoint := base + "/tags/" + url.PathEscape(tag)
+		data, err := f.getJSON(ctx, http.MethodGet, endpoint, nil, githubAccept)
+		var status *statusError
+		if errors.As(err, &status) && status.code == http.StatusNotFound {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		var release githubRelease
+		if err := json.Unmarshal(data, &release); err != nil {
+			return nil, fmt.Errorf("advisory: decoding %s: %w", endpoint, err)
+		}
+		return &release, nil
+	}
+
+	endpoint := base + "?per_page=30"
 	data, err := f.getJSON(ctx, http.MethodGet, endpoint, nil, githubAccept)
 	if err != nil {
 		return nil, err
 	}
-	var releases []struct {
-		Tag  string `json:"tag_name"`
-		Body string `json:"body"`
-	}
+	var releases []githubRelease
 	if err := json.Unmarshal(data, &releases); err != nil {
 		return nil, fmt.Errorf("advisory: decoding %s: %w", endpoint, err)
 	}
-	for _, r := range releases {
-		if tagMatches(r.Tag, candidate) {
-			return ScanIDs(r.Body), nil
+	for i := range releases {
+		if tagMatches(releases[i].Tag, version) {
+			return &releases[i], nil
 		}
 	}
 	return nil, nil
@@ -129,8 +165,13 @@ func (f *Finder) gitlabReleaseNotes(ctx context.Context, u *url.URL, _, candidat
 	if project == "" {
 		return nil, nil
 	}
-	endpoint := fmt.Sprintf("%s://%s/api/v4/projects/%s/releases?per_page=30", u.Scheme, u.Host, project)
+	root := fmt.Sprintf("%s://%s/api/v4/projects/%s", u.Scheme, u.Host, project)
+	endpoint := root + "/releases?per_page=30"
 	data, err := f.getJSON(ctx, http.MethodGet, endpoint, nil, nil)
+	var status *statusError
+	if errors.As(err, &status) && (status.code == http.StatusForbidden || status.code == http.StatusNotFound) {
+		return f.gitlabTagMessage(ctx, root, candidate)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -144,6 +185,31 @@ func (f *Finder) gitlabReleaseNotes(ctx context.Context, u *url.URL, _, candidat
 	for _, r := range releases {
 		if tagMatches(r.Tag, candidate) {
 			return ScanIDs(r.Description), nil
+		}
+	}
+	return nil, nil
+}
+
+// gitlabTagMessage scans the message of the tag naming candidate. GitLab
+// answers 403 for the releases of a project that has the feature turned off,
+// while its tags stay public (wine/wine-staging on gitlab.winehq.org,
+// 2026-12-19). When the tags are refused too, that error is the answer.
+func (f *Finder) gitlabTagMessage(ctx context.Context, root, candidate string) ([]string, error) {
+	endpoint := root + "/repository/tags?per_page=30"
+	data, err := f.getJSON(ctx, http.MethodGet, endpoint, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	var tags []struct {
+		Name    string `json:"name"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(data, &tags); err != nil {
+		return nil, fmt.Errorf("advisory: decoding %s: %w", endpoint, err)
+	}
+	for _, t := range tags {
+		if tagMatches(t.Name, candidate) {
+			return ScanIDs(t.Message), nil
 		}
 	}
 	return nil, nil

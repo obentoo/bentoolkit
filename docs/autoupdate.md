@@ -337,7 +337,9 @@ package, not just for the maintainer's sweep.
   says so. `--revive all` revives orphans only: for each retirement it prints
   the exact `bentoo overlay autoupdate --revive <pkg>` command instead.
   `--revive <pkg>` revives either kind, since naming the package is the
-  decision, and logs the reason it reverses.
+  decision, and logs the reason it reverses. A revive that fails puts the
+  package directory and `packages.toml` back as they were; one that succeeds
+  keeps the new version only, not the ::gentoo ebuild it was bumped from.
 - **`min_age_days` is a minimum release age, not a hold.** The record is still
   fetched and compared; a candidate younger than `min_age_days` is reported
   `held` with its publication and eligibility times, and nothing is queued. It
@@ -642,12 +644,14 @@ someone has built it:
   read depends on the record's `url`: on GitHub, the repository's published
   security advisories whose patched version lies between the current version
   (exclusive) and the candidate (inclusive), then the candidate's release
-  notes; on GitLab (`/api/v4/projects/` urls), the candidate's release notes;
+  notes; on GitLab (`/api/v4/projects/` urls), the candidate's release notes,
+  or its tag message where the project has releases turned off;
   on download.gnome.org, the candidate's `.news` file; on PyPI, npm and
   crates.io, the [OSV](https://osv.dev) advisories that affect the current
-  version and not the candidate. Five vendors are read on their own
+  version and not the candidate. Six vendors are read on their own
   pages: php.net's ChangeLog, Wireshark's release notes, the Chrome Releases
-  blog for the chromium tarballs, Mozilla's Firefox advisories for LibreWolf,
+  blog for the chromium tarballs and for Brave (through the Chromium version its
+  notes name), Mozilla's Firefox advisories for LibreWolf,
   and GStreamer's security advisories. Any other upstream, and a commit-tracked line,
   gets no lookup. The lookup runs only when an entry would be written (the
   block exists and nothing above exempted the version), takes at most 30 s, and
@@ -1090,6 +1094,21 @@ never published. Its reason also says what the candidate it waits on ended as
 in this run: `[dev-python/openai-3.68.0 is itself WAIT in this run, so --apply
 does not publish it either: <openai's reason>]`, or, when that candidate is
 READY, that `--apply` publishes it and it then has to be installed.
+
+#### When another overlay package refuses the bump
+
+The host resolve asks what the candidate needs, not who refuses it. So every
+check also reads the newest ebuild of each other package from the overlay's
+`metadata/md5-cache` and looks for a `<` or `<=` bound on the candidate. A bump
+that breaks one is WAIT, with the `dependencies` gate naming it:
+
+    sci-ml/onnx-1.24.0 is refused by another package of this overlay:
+    sci-libs/onnxruntime-1.32.0 needs <sci-ml/onnx-1.24; …
+
+Only an unconditional bound counts, and only when the version being replaced
+meets it and no ebuild of another slot does. `=` and `~` pins are left to
+`cooldown_with` and `requires`. Bump the other package first, or set
+`hold = true` until it moves. An overlay without an md5-cache is not checked.
 
 #### What the crates gate reads
 

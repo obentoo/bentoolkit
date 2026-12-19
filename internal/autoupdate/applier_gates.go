@@ -156,6 +156,9 @@ func (a *Applier) runStaticGates(ctx context.Context, cand candidatePaths, pkg, 
 	if res, ok := a.requiredUseGate(cand, pkg, version); ok {
 		gates = append(gates, res)
 	}
+	if res, ok := a.reverseBoundsGate(pkg, version); ok {
+		gates = append(gates, res)
+	}
 	return gates
 }
 

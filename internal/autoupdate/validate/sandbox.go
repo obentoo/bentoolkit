@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -72,15 +73,16 @@ func sandboxArgs(readOnly []string, tmpdir, dir, name string, arg []string) []st
 
 // sandboxEnv returns env adapted to the sandbox: the private PORTAGE_TMPDIR,
 // Portage's own user and group set to the invoking user's (the sandbox's user
-// namespace maps no other, so Portage's chown to `portage` would fail), and
-// ccache disabled, because a writable shared cache would let the build plant
+// namespace maps no other, so Portage's chown to `portage` would fail), the
+// installed files' owner set to that same user for the same reason (dobin and
+// dosbin chown to PORTAGE_INST_UID, which defaults to root), and ccache disabled, because a writable shared cache would let the build plant
 // objects a later, real build links.
 func sandboxEnv(env []string, tmpdir, userName, groupName string) []string {
-	out := make([]string, 0, len(env)+4)
+	out := make([]string, 0, len(env)+6)
 	for _, kv := range env {
 		name, _, _ := strings.Cut(kv, "=")
 		switch name {
-		case "PORTAGE_TMPDIR", "PORTAGE_USERNAME", "PORTAGE_GRPNAME":
+		case "PORTAGE_TMPDIR", "PORTAGE_USERNAME", "PORTAGE_GRPNAME", "PORTAGE_INST_UID", "PORTAGE_INST_GID":
 			continue
 		}
 		out = append(out, kv)
@@ -89,6 +91,8 @@ func sandboxEnv(env []string, tmpdir, userName, groupName string) []string {
 		"PORTAGE_TMPDIR="+tmpdir,
 		"PORTAGE_USERNAME="+userName,
 		"PORTAGE_GRPNAME="+groupName,
+		"PORTAGE_INST_UID="+strconv.Itoa(os.Getuid()),
+		"PORTAGE_INST_GID="+strconv.Itoa(os.Getgid()),
 	)
 	return withFeatureDisabled(out, "ccache")
 }

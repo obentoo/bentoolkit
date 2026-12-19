@@ -9,6 +9,40 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Added
+
+- **A bump that another overlay package refuses waits.** sci-ml/onnx 1.24.0
+  was READY while sci-libs/onnxruntime 1.32.0 needs `<sci-ml/onnx-1.24`, so
+  publishing it would have left the two uninstallable together. The check now
+  reads the unconditional `<` and `<=` bounds of the newest ebuild of every
+  other package from the overlay's md5-cache and reports WAIT, naming the
+  package and the bound.
+- **Brave releases skip the cooldown when their Chromium fixes a CVE.** Brave's
+  notes name a Chromium version and no CVE, so 1.101.67 was masked with 16
+  fixes in it. The lookup now compares the Chromium of both releases against
+  the Chrome Releases blog.
+
+### Fixed
+
+- **The install proof no longer fails on every package that uses `dobin`.**
+  `dobin` gives the file to root, and the build sandbox maps only the invoking
+  user, so localai, shfmt, snowflake and bentoolkit itself failed with "cannot
+  change ownership ... Invalid argument" after compiling. Installed files now
+  belong to the invoking user inside the proof, whose image is thrown away.
+- **`--revive` bumps an ebuild whose `aux_var` is unquoted.** ::gentoo writes
+  `RUNC_COMMIT=<sha>`, and the revive of runc 1.6.1 (CVE-2026-151720) failed
+  saying the variable was not there.
+- **A revive that fails leaves the overlay as it was.** It used to keep the
+  seeded ::gentoo ebuild, without a Manifest, and the re-enabled record. A
+  revive that succeeds now removes that base too: the new Manifest has no
+  digest for it.
+- **Large GitHub projects get their release notes read.** The answer was cut at
+  4 MiB and then failed as malformed JSON (codex, sherpa-onnx, watchexec,
+  crush, brave). The release is now asked for by its tag, and an answer over
+  the new 32 MiB limit is reported as that.
+- **A GitLab project with releases turned off no longer warns on every run.**
+  wine-staging answers 403 there; its tag message is read instead.
+
 ## [0.60.0] - 2026-12-18
 
 ### Added
