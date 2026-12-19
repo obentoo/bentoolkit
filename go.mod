@@ -13,16 +13,16 @@ toolchain go1.27.5
 require (
 	github.com/BurntSushi/toml v1.6.0
 	github.com/PuerkitoBio/goquery v1.14.0
-	github.com/antchfx/htmlquery v1.3.7
-	github.com/antchfx/xpath v1.3.9
+	github.com/antchfx/htmlquery v1.4.0
+	github.com/antchfx/xpath v1.4.1
 	github.com/aymanbagabas/go-udiff v0.4.2
 	github.com/charmbracelet/bubbles v1.0.1
 	github.com/charmbracelet/bubbletea v1.3.11
 	github.com/charmbracelet/lipgloss v1.1.1
-	github.com/charmbracelet/x/ansi v0.12.0
-	github.com/charmbracelet/x/exp/teatest v0.0.0-20261214232227-a94a56672b25
+	github.com/charmbracelet/x/ansi v0.12.1
+	github.com/charmbracelet/x/exp/teatest v0.0.0-20261216112040-67644eea694a
 	github.com/charmbracelet/x/term v0.2.2
-	github.com/chromedp/cdproto v0.161.8
+	github.com/chromedp/cdproto v0.162.2
 	github.com/chromedp/chromedp v0.24.8
 	github.com/fatih/color v1.19.0
 	github.com/godbus/dbus/v5 v5.2.4

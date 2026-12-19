@@ -60,8 +60,11 @@ bentoo overlay add --autoupdate
 stages every change in the checkout, so whatever another session left modified
 rides into the autoupdate commit under its message (it happened on 2026-10-24:
 unrelated validator code was published inside three autoupdate commits).
-Every bump `--apply` publishes records the paths it changed — the package
-directory, its `metadata/md5-cache` entries and `.autoupdate/packages.toml` —
+Every bump `--apply` publishes, and every directory a standalone
+`overlay autoupdate --clean` sweeps, records the paths it changed — the package
+directory, its `metadata/md5-cache` entries, `.autoupdate/packages.toml` and
+the cooldown block (`profiles/package.mask`, `.autoupdate/cooldown.unmask`,
+including the cooldown release at the start of an apply) —
 with their content hash, in `<git-dir>/bentoo/autoupdate-written.json` (one per
 worktree, never tracked). `overlay add --autoupdate` stages exactly those paths
 and lists every other change as left unstaged. It takes no paths, and exits 1
@@ -578,8 +581,11 @@ bentoo overlay autoupdate --lint --fix
 field, every comment left floating outside a record, every record whose fields
 are semantically invalid, and every deviation from the closed field set — an
 unknown or retired key, a redundant `enabled = true`, fields out of the
-canonical order, or an entry tracking commits with no `base_from` (whose base
-version can freeze unnoticed). It exits non-zero, so it doubles as a pre-commit
+canonical order, an entry tracking commits with no `base_from` (whose base
+version can freeze unnoticed), or an enabled entry that probes
+`gitweb.gentoo.org` with no `fallback_url` (it answered 502 for days in
+December 2026, and a gitweb outage then turns the check into an error; the
+`gentoo/<repo>` GitHub mirror carries the same tags). It exits non-zero, so it doubles as a pre-commit
 gate on the registry.
 
 It also reads the mirror guard block of `profiles/package.mask` (`# BEGIN

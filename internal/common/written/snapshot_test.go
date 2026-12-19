@@ -125,6 +125,8 @@ func snapOverlay(t *testing.T) string {
 	files := map[string]string{
 		"profiles/repo_name":                         "bentoo\n",
 		"profiles/package.mask":                      "\n",
+		"profiles/package.use.mask":                  "\n",
+		".autoupdate/cooldown.unmask":                "\n",
 		"metadata/layout.conf":                       "masters = gentoo\n",
 		"scripts/validate.sh":                        "#!/bin/sh\n",
 		".autoupdate/packages.toml":                  snapPkgs10,
@@ -267,7 +269,7 @@ func TestDiffLeavesOutWritesOutsideTheScope(t *testing.T) {
 	before := snapSnapshot(t, dir)
 
 	snapWrite(t, dir, "scripts/validate.sh", snapForeign)
-	snapWrite(t, dir, "profiles/package.mask", snapForeign)
+	snapWrite(t, dir, "profiles/package.use.mask", snapForeign)
 	snapWrite(t, dir, "dev-util/foo-bar/foo-bar-1.1.ebuild", snapForeign)
 	snapWrite(t, dir, "metadata/md5-cache/dev-util/foo-bar-1.1", snapForeign)
 	snapWrite(t, dir, "app-misc/foo/foo-2.0.ebuild", snapForeign)

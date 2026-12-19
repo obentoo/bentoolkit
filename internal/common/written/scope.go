@@ -17,6 +17,34 @@ import (
 // package.
 const registryPath = ".autoupdate/packages.toml"
 
+// The cooldown block's two files (internal/autoupdate/cooldown MaskRel and
+// UnmaskRel, which this package cannot import). An apply under --cooldown
+// rewrites them for whichever package it masks or releases, so, like the
+// registry, they belong to the scope of every package.
+const (
+	cooldownMaskPath   = "profiles/package.mask"
+	cooldownUnmaskPath = ".autoupdate/cooldown.unmask"
+)
+
+// sharedPaths are the files every package's scope contains.
+var sharedPaths = []string{registryPath, cooldownMaskPath, cooldownUnmaskPath}
+
+// SharedScope returns the pathspecs of the files shared by every package's
+// scope, for a record taken before it is known which packages will write.
+func SharedScope() []string {
+	return append([]string(nil), sharedPaths...)
+}
+
+// isShared reports whether path is one of sharedPaths.
+func isShared(path string) bool {
+	for _, p := range sharedPaths {
+		if p == path {
+			return true
+		}
+	}
+	return false
+}
+
 // md5CacheDir holds the metadata cache entries Apply regenerates, one file per
 // package version named "<name>-<version>".
 const md5CacheDir = "metadata/md5-cache/"
@@ -44,11 +72,10 @@ func Scope(pkg string) []string {
 	if !validPackage(pkg) {
 		return nil
 	}
-	return []string{
+	return append([]string{
 		pkg + "/",
 		":(glob)" + md5CacheDir + pkg + "-[0-9]*",
-		registryPath,
-	}
+	}, sharedPaths...)
 }
 
 // InScope reports whether path (repository-relative, forward slashes) is one
@@ -57,7 +84,7 @@ func InScope(pkg, path string) bool {
 	if !validPackage(pkg) {
 		return false
 	}
-	if path == registryPath {
+	if isShared(path) {
 		return true
 	}
 	if rest, ok := strings.CutPrefix(path, pkg+"/"); ok {

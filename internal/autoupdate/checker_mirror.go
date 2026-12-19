@@ -43,8 +43,12 @@ func (c *Checker) considerRemirror(pkg string, cfg *registry.PackageConfig, res 
 		}
 	}
 	// A held record is checked report-only: the overtaken mirror is reported
-	// by the mirror sweep (refused by its hold), never queued here.
-	if res.Mirror == nil || res.Mirror.State != mirror.StateOvertaken || c.pending == nil || res.Hold {
+	// by the mirror sweep (refused by its hold), never queued here — unless
+	// ::gentoo overtook it by a revision only (HoldAllowsRemirror).
+	if res.Mirror == nil || res.Mirror.State != mirror.StateOvertaken || c.pending == nil {
+		return res, err
+	}
+	if res.Hold && !HoldAllowsRemirror(res.CurrentVersion, res.Mirror.Gentoo) {
 		return res, err
 	}
 	if c.upstreamOvertakesGentoo(pkg, cfg, res) {

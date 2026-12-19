@@ -49,7 +49,7 @@ func TestScopeSelectsTheOwnFilesAndNoNeighbour(t *testing.T) {
 		"app-misc/foo/foo-2.0.ebuild",
 		"metadata/md5-cache/app-misc/foo-2.0",
 		"scripts/validate.sh",
-		"profiles/package.mask",
+		"profiles/package.use.mask",
 		".autoupdate/packages.toml.d/readme",
 	} {
 		if slices.Contains(got, foreign) {
@@ -63,6 +63,9 @@ func TestScopeSelectsTheOwnFilesAndNoNeighbour(t *testing.T) {
 		"metadata/md5-cache/dev-util/foo-1.0",
 		"metadata/md5-cache/dev-util/foo-1.0-r1",
 		".autoupdate/packages.toml",
+		// The cooldown block: an apply under --cooldown rewrites both.
+		"profiles/package.mask",
+		".autoupdate/cooldown.unmask",
 	} {
 		if !slices.Contains(got, own) {
 			t.Errorf("Scope(%q) misses %q; selected: %q", snapPkg, own, got)
@@ -113,5 +116,21 @@ func TestInScopeRefusesASiblingWhoseNameContinuesWithADigit(t *testing.T) {
 	}
 	if !written.InScope(snapPkg, "metadata/md5-cache/dev-util/foo-2.0_rc1-r3") {
 		t.Errorf("InScope refuses foo's own cache entry of version 2.0_rc1-r3")
+	}
+}
+
+// The cooldown block's files are in every package's scope, and SharedScope
+// alone selects them for a record begun before any package is known.
+func TestSharedScopeHoldsTheCooldownFiles(t *testing.T) {
+	for _, p := range []string{".autoupdate/packages.toml", "profiles/package.mask", ".autoupdate/cooldown.unmask"} {
+		if !written.InScope(snapPkg, p) {
+			t.Errorf("InScope(%q, %q) = false, want every package to own the shared file", snapPkg, p)
+		}
+		if !slices.Contains(written.SharedScope(), p) {
+			t.Errorf("SharedScope() misses %q", p)
+		}
+	}
+	if written.InScope(snapPkg, "profiles/package.use.mask") {
+		t.Error("profiles/package.use.mask is no autoupdate write")
 	}
 }

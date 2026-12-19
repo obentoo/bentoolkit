@@ -1988,11 +1988,16 @@ func (ar *autoupdateRun) runApply(ctx context.Context, overlayPath, configDir, p
 
 	// buildApplyReporter wires the reporter into extra (WithApplierReporter), so
 	// the reporter value itself is not needed at this call site.
+	// The record begins before the cooldown sweep; see runApplyAll.
+	recGit := ar.recordGit(overlayPath)
+	session, startErr := startRecord(ctx, recGit, packagesScope([]string{pkg}))
+
 	// The cooldown releases what is due before anything is checked.
 	cd, err := ar.cooldownApplyStart(ctx, overlayPath)
 	if err != nil {
 		return err
 	}
+	defer recordOwners(ctx, session, startErr, recGit, liftedPackages(cd))
 
 	extra, finish := ar.buildApplyReporter(applyCtx, cancel, 1)
 	// Every early return closes the batch and restores the terminal through
@@ -2011,7 +2016,7 @@ func (ar *autoupdateRun) runApply(ctx context.Context, overlayPath, configDir, p
 	// (the plain backend prints a START line; the TUI shows the task), so the
 	// previous output.Info Printf is intentionally gone.
 
-	result, err := applyRecorded(applyCtx, applier, ar.recordGit(overlayPath), pkg)
+	result, err := applyRecordedIn(applyCtx, session, startErr, applier, recGit, pkg)
 
 	// Stop the TUI and restore the terminal BEFORE the summary so the inline run
 	// history stays in scrollback and displayApplyResult prints to a clean line.
@@ -2085,12 +2090,18 @@ func (ar *autoupdateRun) runApplyAll(ctx context.Context, overlayPath, configDir
 	}
 	updates := pending.List()
 
+	// The record begins before the cooldown sweep, which rewrites the block's
+	// files, so `overlay add --autoupdate` stages those writes too.
+	recGit := ar.recordGit(overlayPath)
+	session, startErr := startRecord(ctx, recGit, batchScope(updates))
+
 	// The cooldown releases what is due before anything is checked,
 	// with or without pending updates.
 	cd, err := ar.cooldownApplyStart(ctx, overlayPath)
 	if err != nil {
 		return err
 	}
+	defer recordOwners(ctx, session, startErr, recGit, liftedPackages(cd))
 	if len(updates) == 0 {
 		ar.log().Info("No pending updates to apply")
 		displayCooldownSummary(cd, nil)
@@ -2103,6 +2114,17 @@ func (ar *autoupdateRun) runApplyAll(ctx context.Context, overlayPath, configDir
 	applyCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
+	// A held record is not queued: nothing about it is attempted, so it must
+	// neither count in the live region's denominator nor appear there as a
+	// failed row. It still reaches the summary (Held: N) through its result.
+	packagesCfg := loadPackagesConfigForApply(ar.log(), overlayPath)
+	updates, heldResults := splitHeldUpdates(updates, packagesCfg)
+	if len(updates) == 0 {
+		ar.displayApplyAllResults(heldResults, 0)
+		displayCooldownSummary(cd, heldResults)
+		return nil
+	}
+
 	extra, finish := ar.buildApplyReporter(applyCtx, cancel, len(updates))
 	// Every early return closes the batch and restores the terminal through
 	// this; finish is idempotent (func buildApplyReporter), so the explicit
@@ -2111,7 +2133,7 @@ func (ar *autoupdateRun) runApplyAll(ctx context.Context, overlayPath, configDir
 
 	opts := []autoupdate.ApplierOption{
 		autoupdate.WithApplierClean(ar.opts.clean),
-		autoupdate.WithApplierPackagesConfig(loadPackagesConfigForApply(ar.log(), overlayPath)),
+		autoupdate.WithApplierPackagesConfig(packagesCfg),
 		// Reuse the pending list already loaded so the applier and this snapshot
 		// share one in-memory source of truth.
 		autoupdate.WithApplierPendingList(pending),
@@ -2136,12 +2158,13 @@ func (ar *autoupdateRun) runApplyAll(ctx context.Context, overlayPath, configDir
 
 	// The applier's TaskStart surfaces each package through the reporter, so the
 	// previous output.Info Printf per package is intentionally gone.
-	results, failures := applyAllRecorded(applyCtx, applier, ar.recordGit(overlayPath), updates, ar.opts.concurrency)
+	results, failures := applyAllRecordedIn(applyCtx, session, startErr, applier, recGit, updates, ar.opts.concurrency)
 
 	// Stop the TUI and restore the terminal BEFORE the summary so the inline run
 	// history stays in scrollback and displayApplyAllResults prints cleanly.
 	finish()
 
+	results = append(results, heldResults...)
 	ar.displayApplyAllResults(results, failures)
 	displayCooldownSummary(cd, results)
 
@@ -2149,6 +2172,34 @@ func (ar *autoupdateRun) runApplyAll(ctx context.Context, overlayPath, configDir
 		return exitWith(1)
 	}
 	return nil
+}
+
+// splitHeldUpdates separates the pending updates whose record carries
+// hold = true from the ones `--apply all` queues. A held update gets the
+// result the applier's own refusal would have produced (Held, HoldReason and
+// the pending versions), so the summary reports it exactly as before, but no
+// task is opened for it. enabled = false is left to the applier, which may
+// re-enable a record during the run.
+func splitHeldUpdates(updates []autoupdate.PendingUpdate, cfg *registry.PackagesConfig) ([]autoupdate.PendingUpdate, []*autoupdate.ApplyResult) {
+	if cfg == nil {
+		return updates, nil
+	}
+	queued := make([]autoupdate.PendingUpdate, 0, len(updates))
+	var held []*autoupdate.ApplyResult
+	for _, update := range updates {
+		if pc, ok := cfg.Packages[update.Package]; ok && pc.IsHeld() && !autoupdate.HoldAllowsUpdate(update) {
+			held = append(held, &autoupdate.ApplyResult{
+				Package:    update.Package,
+				OldVersion: update.CurrentVersion,
+				NewVersion: update.NewVersion,
+				Held:       true,
+				HoldReason: registry.RefusedBy(cfg.Packages, update.Package),
+			})
+			continue
+		}
+		queued = append(queued, update)
+	}
+	return queued, held
 }
 
 // displayApplyAllResults renders the per-package outcomes of `--apply all`
@@ -2163,7 +2214,7 @@ func (ar *autoupdateRun) displayApplyAllResults(results []*autoupdate.ApplyResul
 	}
 	displayUnprovenGroups(groupUnproven(results))
 
-	applied, obsolete, held, waiting, unproven, uploads := 0, 0, 0, 0, 0, 0
+	applied, obsolete, held, waiting, unproven, uploads, repairs := 0, 0, 0, 0, 0, 0, 0
 	for _, r := range results {
 		switch {
 		case r == nil:
@@ -2179,12 +2230,16 @@ func (ar *autoupdateRun) displayApplyAllResults(results []*autoupdate.ApplyResul
 			applied++
 		case uploadPending(r):
 			uploads++
+		case repairPending(r):
+			repairs++
 		}
 	}
 	// A pending upload reaches here as an Apply that returned an error, so the
 	// batch counted it; the bump did not fail, its tarball is owed a manual
 	// upload, and it has its own line.
-	failures = max(failures-uploads, 0)
+	// A kept repair session is counted the same way: the apply refused to
+	// restage over it, which is the bump waiting on --repair, not failing.
+	failures = max(failures-uploads-repairs, 0)
 
 	fmt.Println()
 	output.Header.Println(i18n.T("Apply All Summary"))
@@ -2204,12 +2259,21 @@ func (ar *autoupdateRun) displayApplyAllResults(results []*autoupdate.ApplyResul
 	if uploads > 0 {
 		output.Warning.Printf("  "+i18n.T("Upload pending: %d (upload the tarball, then run --apply again)")+"\n", uploads)
 	}
+	if repairs > 0 {
+		output.Warning.Printf("  "+i18n.T("Repair pending: %d (run --repair <package>, kept in pending)")+"\n", repairs)
+	}
 	if failures > 0 {
 		output.Error.Printf("  "+i18n.T("Failed:   %d")+"\n", failures)
 	}
 	if applied > 0 {
 		output.Info.Println(noteApplyNotPublished())
 	}
+}
+
+// repairPending reports a bump the apply left alone because its staged tree
+// holds a --repair session's work (autoupdate.ErrRepairPending).
+func repairPending(r *autoupdate.ApplyResult) bool {
+	return r != nil && errors.Is(r.Error, autoupdate.ErrRepairPending)
 }
 
 // uploadPending reports a bump that stopped only because its generated vendor
@@ -2274,6 +2338,14 @@ func (ar *autoupdateRun) displayApplyResult(result *autoupdate.ApplyResult) {
 		output.Warning.Println("    " + i18n.T("Status:  Upload pending"))
 		output.Warning.Printf("    "+i18n.T("Action:  %s")+"\n", action)
 		output.Info.Println("             " + i18n.T("(then re-run --apply: the served tarball is fetched, not regenerated)"))
+		if result.StagedPath != "" {
+			output.Info.Printf("    "+i18n.T("Staged:  %s")+"\n", result.StagedPath)
+		}
+	} else if repairPending(result) {
+		// Not a failure either: a --repair session's tree is kept on purpose
+		// and the apply refuses to restage over it (scrcpy 5.1, 2026-12-14).
+		output.Warning.Println("    " + i18n.T("Status:  Repair pending (kept in pending)"))
+		output.Warning.Printf("    "+i18n.T("Repair:  bentoo overlay autoupdate --repair %s")+"\n", result.Package)
 		if result.StagedPath != "" {
 			output.Info.Printf("    "+i18n.T("Staged:  %s")+"\n", result.StagedPath)
 		}

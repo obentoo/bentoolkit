@@ -913,6 +913,10 @@ msgid "Upload pending: %d (upload the tarball, then run --apply again)"
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
+msgid "Repair pending: %d (run --repair <package>, kept in pending)"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate.go
 msgid "Failed:   %d"
 msgstr ""
 
@@ -965,6 +969,14 @@ msgid "Staged:  %s"
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
+msgid "Status:  Repair pending (kept in pending)"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Repair:  bentoo overlay autoupdate --repair %s"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate.go
 msgid "Status:  Success"
 msgstr ""
 
@@ -1010,10 +1022,6 @@ msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "(the tree the gates read — inspect it, or re-run a gate there by hand)"
-msgstr ""
-
-#: cmd/bentoo/overlay_autoupdate.go
-msgid "Repair:  bentoo overlay autoupdate --repair %s"
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
@@ -1614,6 +1622,10 @@ msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate_repair.go
 msgid "Start an interactive claude session in %s?"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate_repair.go
+msgid "Re-validating the repair"
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate_repair.go
@@ -4355,8 +4367,8 @@ msgid "The failed reviews, by cause: %s."
 msgstr ""
 
 #: internal/common/report/compare_run_unread.go
-msgid "Content review not requested for %d comparison(s): it reads only undeclared differences, and runs unless --no-review is passed or the claude CLI is missing from PATH."
-msgid_plural "Content review not requested for %d comparison(s): it reads only undeclared differences, and runs unless --no-review is passed or the claude CLI is missing from PATH."
+msgid "%d comparison(s) were not sent to content review: it reads only undeclared differences, and nothing is sent under --no-review or when the claude CLI is not on PATH."
+msgid_plural "%d comparison(s) were not sent to content review: it reads only undeclared differences, and nothing is sent under --no-review or when the claude CLI is not on PATH."
 msgstr[0] ""
 msgstr[1] ""
 

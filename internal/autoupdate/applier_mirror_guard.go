@@ -61,6 +61,13 @@ func (a *Applier) followMirrorGuard(pkg, newVersion string, result *ApplyResult)
 		if g.Package != atom {
 			continue
 		}
+		// A sibling SLOT's bound below our mirror there is that SLOT's own
+		// publish to move, often later in the same --apply all: the :4.1 apply
+		// of net-libs/webkit-gtk warned on 2026-12-14 about the :6 line the
+		// next apply moved. Lines nobody else fixes are still reported.
+		if ok && g.Slot != slot && g.BelowMirror {
+			continue
+		}
 		a.logger().Warn("mirror guard: a guard line of the package is still stale", "package", pkg,
 			"line", g.Line, "entry", g.Text, "reason", g.Reason)
 		result.MirrorGuard = append(result.MirrorGuard, g)

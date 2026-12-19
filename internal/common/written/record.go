@@ -36,6 +36,11 @@ type Entry struct {
 	// DirtyBefore is set when the path already held uncommitted changes the
 	// record does not account for, so another session's edit may be inside it.
 	DirtyBefore bool `json:"dirty_before"`
+	// CleanBefore is set by Diff when the path matched HEAD when the Apply
+	// began. Any dirt an earlier record entry noted there was committed or
+	// discarded since, so Merge does not carry that entry's DirtyBefore over.
+	// Never persisted: it describes one Apply, not the record.
+	CleanBefore bool `json:"-"`
 }
 
 // Record is the persisted list of paths not yet staged.

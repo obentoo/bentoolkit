@@ -1192,9 +1192,10 @@ func (a *Applier) Apply(ctx context.Context, pkg string) (result *ApplyResult, _
 		if a.outcomeHint != nil {
 			hint = a.outcomeHint(result)
 		}
-		if result.Obsolete {
-			// Pruned, not failed: the overlay already holds the target, so the
-			// row carries the neutral mark the run summary's count agrees with.
+		if result.Obsolete || result.Held {
+			// Pruned or held, not failed: the overlay already holds the target,
+			// or the record refuses automatic bumps, so the row carries the
+			// neutral mark the run summary's count agrees with.
 			tui.TaskSkippedWithHint(a.reporter, pkg, applySummary(result), hint)
 			return
 		}
@@ -1388,6 +1389,13 @@ func (r *applyRun) refuseHeld() bool {
 	// the disable, or by an explicit check — would otherwise still be applied.
 	reason := r.a.refusal(r.pkg)
 	if reason == "" {
+		return false
+	}
+	if update, found := r.a.pending.Get(r.pkg); found && reason == registry.RefusedHold && holdAllowsUpdate(*update) {
+		// hold guards upstream bumps; a revision-only re-mirror is none
+		// (mirror_hold.go), and publishRemirror still refuses a divergent copy.
+		r.a.logger().Info("held record re-mirrored: ::gentoo overtook the mirror by a revision only",
+			"package", r.pkg, "ours", update.CurrentVersion, "gentoo", update.NewVersion)
 		return false
 	}
 	r.result.Held = true

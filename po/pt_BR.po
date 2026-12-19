@@ -1089,6 +1089,10 @@ msgid "Upload pending: %d (upload the tarball, then run --apply again)"
 msgstr "Upload pendente: %d (envie o tarball e execute --apply novamente)"
 
 #: cmd/bentoo/overlay_autoupdate.go
+msgid "Repair pending: %d (run --repair <package>, kept in pending)"
+msgstr "Reparo pendente: %d (execute --repair <pacote>, mantido em pendente)"
+
+#: cmd/bentoo/overlay_autoupdate.go
 msgid "Failed:   %d"
 msgstr "Falha:   %d"
 
@@ -1141,6 +1145,14 @@ msgid "Staged:  %s"
 msgstr "Preparado: %s"
 
 #: cmd/bentoo/overlay_autoupdate.go
+msgid "Status:  Repair pending (kept in pending)"
+msgstr "Status:  Reparo pendente (mantido em pendente)"
+
+#: cmd/bentoo/overlay_autoupdate.go
+msgid "Repair:  bentoo overlay autoupdate --repair %s"
+msgstr "Reparar:  bentoo overlay autoupdate --repair %s"
+
+#: cmd/bentoo/overlay_autoupdate.go
 msgid "Status:  Success"
 msgstr "Status:  Sucesso"
 
@@ -1187,10 +1199,6 @@ msgstr "Log:     %s"
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "(the tree the gates read — inspect it, or re-run a gate there by hand)"
 msgstr "(a árvore que os gates leem — inspecione-a ou execute novamente um gate nela manualmente)"
-
-#: cmd/bentoo/overlay_autoupdate.go
-msgid "Repair:  bentoo overlay autoupdate --repair %s"
-msgstr "Reparar:  bentoo overlay autoupdate --repair %s"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Removed: %s (%d ebuilds)"
@@ -1798,6 +1806,10 @@ msgstr "Pacote:        %s"
 #: cmd/bentoo/overlay_autoupdate_repair.go
 msgid "Start an interactive claude session in %s?"
 msgstr "Iniciar uma sessão interativa do claude em %s?"
+
+#: cmd/bentoo/overlay_autoupdate_repair.go
+msgid "Re-validating the repair"
+msgstr "Revalidando o reparo"
 
 #: cmd/bentoo/overlay_autoupdate_repair.go
 msgid "Re-validation"
@@ -4920,10 +4932,10 @@ msgid "The failed reviews, by cause: %s."
 msgstr "As revisões com falha, por causa: %s."
 
 #: internal/common/report/compare_run_unread.go
-msgid "Content review not requested for %d comparison(s): it reads only undeclared differences, and runs unless --no-review is passed or the claude CLI is missing from PATH."
-msgid_plural "Content review not requested for %d comparison(s): it reads only undeclared differences, and runs unless --no-review is passed or the claude CLI is missing from PATH."
-msgstr[0] "Revisão de conteúdo não solicitada para %d comparação: ela lê apenas diferenças não declaradas e roda a menos que --no-review seja passado ou a CLI claude não esteja no PATH."
-msgstr[1] "Revisão de conteúdo não solicitada para %d comparações: ela lê apenas diferenças não declaradas e roda a menos que --no-review seja passado ou a CLI claude não esteja no PATH."
+msgid "%d comparison(s) were not sent to content review: it reads only undeclared differences, and nothing is sent under --no-review or when the claude CLI is not on PATH."
+msgid_plural "%d comparison(s) were not sent to content review: it reads only undeclared differences, and nothing is sent under --no-review or when the claude CLI is not on PATH."
+msgstr[0] "%d comparação não foi enviada à revisão de conteúdo: ela lê apenas diferenças não declaradas, e nada é enviado com --no-review ou quando a CLI claude não está no PATH."
+msgstr[1] "%d comparações não foram enviadas à revisão de conteúdo: ela lê apenas diferenças não declaradas, e nada é enviado com --no-review ou quando a CLI claude não está no PATH."
 
 #: internal/common/report/compare_run_unread.go
 msgid "%d comparison(s) have differing versions, which the content check never compares."

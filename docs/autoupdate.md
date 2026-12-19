@@ -502,7 +502,7 @@ from https to http is refused too, with or without a credential. Only loopback
 | `mirrors` | List of URLs serving the same content as `url`, tried in order when the one before fails and before `fallback_url`. Each is probed with the whole record (parser, `script`, `series`, `select`…) with `url` swapped. Credential headers are never sent to a mirror. A mirror that repeats `url` or an earlier mirror is refused, comparing scheme and host case-insensitively and ignoring one trailing `/`. Only the version fetch uses them: `base_url`, `commit_sha_path`, `aux_pattern` and `track = "commit"` still read `url`. A failure counts as a network failure (no registry repair offered) only when every source failed in transport. |
 | `requires` | Packages this record pins at a version upstream publishes beside its own, as one inline table keyed by `category/package` (no version, slot or label): `requires = { "dev-lang/dart" = { pattern = '"version": "{version}",\s+"dart_sdk_version": "([^"]+)"', pin = "~" } }`. `pattern` has exactly one capture group; `{version}` is replaced by the detected version, which anchors the capture to the same release object. An optional `url` (with `{version}` only in the path or query; no credential header is sent) is read instead of the record's own. `pin` is `~`, `=` or `>=`. `--check` records the captured version and reports it as `present`, `pending` or `missing` (`waits for …`). `--apply` rewrites every atom of that package carrying that operator in the new ebuild — other operators and comments are left alone, and an ebuild with no such atom fails the bump — and waits, keeping the pending entry, while neither the overlay nor ::gentoo (`BENTOO_GENTOO_REPO`) holds the version. `--apply all` applies a required pending bump before the bump that needs it. |
 | `aux_url` | Where `aux_pattern` reads `aux_var`'s value when it is not on the version page (a `latest.txt`, the release's `Cargo.lock` or `package.json`, a tag's commit). `{version}` is replaced by the detected upstream version and may appear only in the path or query. Credential headers are not sent to it. Requires `aux_var` and `aux_pattern`. The value `aux_pattern` captures, from either page, must be a plain token (letters, digits, `.`, `_`, `+`, `-`; at most 128 characters), and a `commit_sha_path` value a 40-character hex hash; anything else is the package's check error, never written into an ebuild. |
-| `fallback_url` | Secondary URL to try if the primary fails. It keeps the record's `timeout`, `series`, `suffix`, `suffix_when` and non-credential headers |
+| `fallback_url` | Secondary URL to try if the primary fails. It keeps the record's `timeout`, `series`, `suffix`, `suffix_when` and non-credential headers. When it answers, the run logs a WARN naming both URLs and the primary's error, so a dead primary does not hide behind a green row |
 | `fallback_parser` | Parser type for the fallback URL |
 | `fallback_pattern` | Pattern/path for the fallback parser |
 | `llm_prompt` | Instruction used to extract the version via an LLM. Consumed by `bentoo overlay analyze`, and by `bentoo overlay autoupdate --check` when an `llm.provider` is configured (the LLM is tried after the primary/fallback parsers). When no provider is configured, `--check` logs a Warn and skips LLM extraction. |
@@ -880,9 +880,21 @@ mechanical half:
 - a single-line `KEYWORDS="…"` becomes `KEYWORDS="~amd64"`, the overlay
   baseline;
 - a `# BENTOO-DIVERGENCE: KEYWORDS - ~amd64 only: …` tag is added beside the
-  other divergence tags, unless a KEYWORDS tag is already there.
+  other divergence tags, unless a KEYWORDS tag is already there;
+- the overlay's template header, exactly `# Mirrored from ::gentoo only to add
+  python3_15: no code change is needed` / `# for it. Drop this copy once
+  ::gentoo lists python3_15.`, becomes `# Based on ::gentoo's <old> ebuild,
+  bumped ahead of ::gentoo to <new> with python3_15 added to PYTHON_COMPAT.`;
+- the template `patched` text, exactly `Mirrored from ::gentoo at the same
+  version only to widen PYTHON_COMPAT to python3_15 (BENTOO-DIVERGENCE tags in
+  the ebuild); no code change. Set enabled = false and remove the copy once
+  ::gentoo lists python3_15.`, becomes `Based on ::gentoo's <old> ebuild,
+  bumped ahead of ::gentoo to <new> with python3_15 added to PYTHON_COMPAT and
+  KEYWORDS reduced to ~amd64 (…)` (the KEYWORDS clause only when the tag was
+  added).
 
-The prose half is left to you, and the apply summary says so — naming only
+Any other wording was written by hand and may say something a rewrite would
+lose, so it is left to you, and the apply summary says so — naming only
 the prose that exists (a header comment that says "Mirrored from ::gentoo",
 a registry `patched` text that does), and staying silent for a bump of a
 package that has neither:
@@ -916,8 +928,13 @@ KEYWORDS):
 - **overtaken** — ::gentoo is higher and lacks `python3_15`. The check queues a
   **re-mirror** at ::gentoo's exact version, revision included, unless
   upstream's own candidate is already above ::gentoo's (that bump overtakes it
-  back). A record with `hold = true` or `enabled = false` is not queued; the
-  report still lists it and says why.
+  back). A record with `enabled = false` is not queued, nor one with
+  `hold = true` that ::gentoo overtook by a version; the report still lists
+  it and says why. A held record overtaken by a **revision only**
+  (sys-libs/glibc 2.44-r6 → -r7, which changes only `PATCH_VER`) is queued
+  and applied anyway: `hold` guards upstream bumps, and a re-mirror copies
+  ::gentoo's own ebuild of the same version, still refused (HUMAN) when our
+  copy diverges beyond the python target.
 - **redundant** — a declared mirror (header or `patched` text) whose ::gentoo
   version lists `python3_15` at ours or above, and whose ebuild does not
   diverge from ::gentoo's beyond `PYTHON_COMPAT`, `KEYWORDS` and comments:
@@ -1158,6 +1175,23 @@ through `PORTAGE_REPOSITORIES` next to this host's repositories. Nothing is
 written to `/etc/portage`. Whatever the resolve lists beyond the candidate is a
 dependency this host lacks, and the build gates are declined (WAIT) naming it.
 
+- **Only build dependencies block a build gate.** No gate merges or runs the
+  package, so only `DEPEND` and `BDEPEND` have to be installed. When the full
+  resolve lists something, a second one with `--onlydeps
+  --onlydeps-with-rdeps=n` separates the build-time closure; what only the
+  full resolve lists (`RDEPEND`, `PDEPEND`) is runtime-only, does not decline
+  any gate, and is named after the build ones (`also missing, but needed only
+  at run time …`) when the build is declined anyway. A second resolve that
+  cannot answer keeps the old reading: everything listed blocks. When the full
+  resolve itself fails for a run-time cause, the build-time one decides alone
+  and the log says so. The same-run check for bumps without build gates still
+  reads both classes, because it asks whether the published bump could be
+  installed.
+- **A missing account alone does not stop the build phases.** When every
+  build dependency missing is an `acct-group/*` or `acct-user/*` package, the gates
+  below `install` (patches, configure, compile) still run: an account is only
+  needed once files are installed with its owner. The `install` depth is still
+  declined naming the account, and the log says the build phases ran anyway.
 - **Candidates of the same run see each other.** Before the first candidate is
   validated, `--check --llm` and `--apply` stage every candidate of the run into
   one more repository, `bentoolkit-staging-siblings-<id>-run`, at `priority =
@@ -1995,8 +2029,10 @@ bentoo overlay commit
 bentoo overlay push
 ```
 
-`add --autoupdate` covers what `--apply` recorded; stage anything else a run
-changed (a standalone `--clean`, a repaired `packages.toml`) by path with
+`add --autoupdate` covers what `--apply` and a standalone `--clean` recorded,
+including the cooldown block (`profiles/package.mask`,
+`.autoupdate/cooldown.unmask`) that `--cooldown` rewrites; stage anything else
+a run changed (a repaired `packages.toml`) by path with
 `bentoo overlay add <path>`. Every command says so when it ends: `Written to
 the working tree only: nothing was committed or pushed`, with these steps.
 Where this page says a bump is "published", it means written into the overlay

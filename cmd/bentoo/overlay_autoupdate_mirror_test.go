@@ -31,7 +31,8 @@ gdb — fixture.
 # END
 `
 
-// mirrorTestOverlay is an overlay whose gdb mirror ::gentoo overtook, with a
+// mirrorTestOverlay is an overlay whose held gdb mirror ::gentoo overtook by a
+// version (a revision-only overtake is re-mirrored despite the hold), with a
 // guard block holding one stale line, and the ::gentoo tree beside it.
 func mirrorTestOverlay(t *testing.T) (overlay, gentoo string) {
 	t.Helper()
@@ -40,7 +41,7 @@ func mirrorTestOverlay(t *testing.T) (overlay, gentoo string) {
 	body := "EAPI=8\nPYTHON_COMPAT=( python3_{11..14} )\nSLOT=\"0\"\nKEYWORDS=\"~amd64\"\n"
 	writeMirrorFile(t, filepath.Join(overlay, "dev-debug", "gdb", "gdb-18.1-r2.ebuild"),
 		"# Mirrored from ::gentoo only to add python3_15.\n"+strings.Replace(body, "{11..14}", "{11..15}", 1))
-	writeMirrorFile(t, filepath.Join(gentoo, "dev-debug", "gdb", "gdb-18.1-r3.ebuild"), body)
+	writeMirrorFile(t, filepath.Join(gentoo, "dev-debug", "gdb", "gdb-18.2.ebuild"), body)
 	py15 := strings.Replace(body, "{11..14}", "{11..15}", 1)
 	writeMirrorFile(t, filepath.Join(overlay, "dev-debug", "rr", "rr-5.10.0.ebuild"),
 		"# Based on ::gentoo's 5.9.0-r1 ebuild; python3_15 added.\n"+py15+"newinitd \"${FILESDIR}\"/rr-zen_workaround.initd rr-zen_workaround\n")
@@ -75,7 +76,7 @@ func TestReportMirrors_PrintsOvertakenHeldAndGuard(t *testing.T) {
 	out := captureStdout(t, func() {
 		testAutoupdateRun(testAutoupdateOptions()).reportMirrors(overlay, nil, "")
 	})
-	for _, want := range []string{"1 mirror(s) overtaken by ::gentoo", "dev-debug/gdb:0  ours 18.1-r2, ::gentoo 18.1-r3", "hold = true", "1 stale line(s)", "dev-python/gone",
+	for _, want := range []string{"1 mirror(s) overtaken by ::gentoo", "dev-debug/gdb:0  ours 18.1-r2, ::gentoo 18.2", "hold = true", "1 stale line(s)", "dev-python/gone",
 		"1 mirror(s) kept although ::gentoo lists python3_15", "dev-debug/rr:0  ours 5.10.0, ::gentoo 5.10.0 — python3_15 now in ::gentoo; the mirror is kept for: the ebuild differs"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)

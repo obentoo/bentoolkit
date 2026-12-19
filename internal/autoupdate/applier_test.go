@@ -2495,3 +2495,32 @@ func TestApplyObsoleteReportsSkipNotFailure(t *testing.T) {
 		t.Errorf("progress output %q, want the line %q and no FAIL", out.String(), want)
 	}
 }
+
+// A held record's progress row is a SKIP, not a FAIL: nothing was attempted.
+func TestApplyHeldReportsSkipNotFailure(t *testing.T) {
+	tmpDir := t.TempDir()
+	overlayDir := filepath.Join(tmpDir, "overlay")
+	configDir := filepath.Join(tmpDir, "config")
+	pkg := "test-cat/held-pkg"
+	createTestEbuildFile(t, overlayDir, pkg, "1.0.0")
+
+	pending, _ := NewPendingList(configDir)
+	if err := pending.Add(PendingUpdate{Package: pkg, CurrentVersion: "1.0.0", NewVersion: "1.1.0", Status: StatusPending}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &registry.PackagesConfig{Packages: map[string]registry.PackageConfig{
+		pkg: {Hold: true, URL: "https://example.invalid/", Parser: "json", Path: "tag_name"},
+	}}
+	var out bytes.Buffer
+	applier, err := NewApplier(overlayDir, configDir, WithApplierPendingList(pending),
+		WithApplierPackagesConfig(cfg), WithApplierReporter(tui.NewPlainReporter(&out, 0)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result, err := applier.Apply(t.Context(), pkg); err != nil || !result.Held {
+		t.Fatalf("Apply = (%+v, %v), want a held result", result, err)
+	}
+	if !strings.Contains(out.String(), "SKIP held") || strings.Contains(out.String(), "FAIL") {
+		t.Errorf("progress output %q, want a SKIP held row and no FAIL", out.String())
+	}
+}

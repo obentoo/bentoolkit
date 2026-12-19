@@ -18,13 +18,13 @@ func TestCompareUnreadNotesSplitByCause(t *testing.T) {
 		{
 			name: "nothing requested: one neutral line naming the real flag",
 			run:  CompareRun{Unread: 409, UnreadBy: UnreadCauses{NotRequested: 409}},
-			want: []string{"Content review not requested for 409 comparison(s)", "--no-review"},
+			want: []string{"409 comparison(s) were not sent to content review", "--no-review"},
 			deny: []string{"never read", "failed", "refused", "[reading failed]"},
 		},
 		{
 			name: "not requested plus pairs whose versions differ: still neutral",
 			run:  CompareRun{Unread: 409, UnreadBy: UnreadCauses{NotRequested: 180, VersionsDiffer: 229}},
-			want: []string{"not requested for 180", "229 comparison(s) have differing versions"},
+			want: []string{"180 comparison(s) were not sent to content review", "229 comparison(s) have differing versions"},
 			deny: []string{"never read", "failed", "[reading failed]"},
 		},
 		{

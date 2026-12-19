@@ -269,7 +269,7 @@ func (ar *autoupdateRun) revalidateRepair(ctx context.Context, overlayPath, conf
 	// The live region the re-validation's builds run under.
 	checkCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	live, release := ar.buildLiveReporter(checkCtx, cancel, 1, "Re-validating the repair")
+	live, release := ar.buildLiveReporter(checkCtx, cancel, 1, i18n.T("Re-validating the repair"))
 	defer release()
 	extra = append(extra, live...)
 	applier, err := ar.newSingleApplier(overlayPath, configDir, llmCfg, extra...)

@@ -589,6 +589,9 @@ func (c *PackageConfig) IsHeld() bool {
 	return c.Hold
 }
 
+// RefusedHold is RefusedBy's answer for a record with hold = true.
+const RefusedHold = "hold = true"
+
 // RefusedBy names the packages.toml key that keeps pkg out of autoupdate —
 // "hold = true" or "enabled = false" — or returns "" when nothing does, including
 // when pkg has no record. Hold is named first because it is the stronger
@@ -599,7 +602,7 @@ func RefusedBy(configs map[string]PackageConfig, pkg string) string {
 	case !ok:
 		return ""
 	case cfg.IsHeld():
-		return "hold = true"
+		return RefusedHold
 	case !cfg.IsEnabled():
 		return "enabled = false"
 	}
@@ -1113,6 +1116,38 @@ func SetPackageVersions(overlayPath string, pins map[string]string) error {
 		out = append(out, assign)
 		out = append(out, body[at:]...)
 		return out, true
+	})
+}
+
+// ReplacePatchedText replaces the `patched` text of the record key when it is
+// exactly from (single-line `patched = "..."`, or the only content line of a
+// `patched = """` block), editing the raw text like SetPackageVersions. A
+// record whose patched text is anything else is left untouched and is not an
+// error: the caller asked for a mechanical rewrite of one known text.
+func ReplacePatchedText(overlayPath, key, from, to string) error {
+	return editPackagesConfigSections(overlayPath, map[string]bool{key: true}, func(_ string, body []string, inComments []bool) ([]string, bool) {
+		out := make([]string, len(body))
+		copy(out, body)
+		inPatched := false
+		for j, line := range body {
+			if inComments[j] {
+				continue
+			}
+			trimmed := strings.TrimSpace(line)
+			switch {
+			case trimmed == `patched = """`:
+				inPatched = true
+			case inPatched && trimmed == `"""`:
+				inPatched = false
+			case inPatched && trimmed == from:
+				out[j] = strings.Replace(line, from, to, 1)
+				return out, true
+			case !inPatched && trimmed == "patched = "+strconv.Quote(from):
+				out[j] = strings.Replace(line, strconv.Quote(from), strconv.Quote(to), 1)
+				return out, true
+			}
+		}
+		return body, false
 	})
 }
 
