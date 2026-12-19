@@ -1091,6 +1091,35 @@ in this run: `[dev-python/openai-3.68.0 is itself WAIT in this run, so --apply
 does not publish it either: <openai's reason>]`, or, when that candidate is
 READY, that `--apply` publishes it and it then has to be installed.
 
+#### What the crates gate reads
+
+Portage builds without network, so a Rust ebuild has to fetch every crate the
+release's `Cargo.lock` names. A bump copies `CRATES` and `GIT_CRATES` from the
+previous release, and a build that stops at `configure` does not notice that
+they are stale. The `crates` gate runs before any build, for an ebuild that
+names crates or fetches a `-crates.tar.*`, and compares the two offline:
+
+| In the release's `Cargo.lock` | The gate fails when |
+|---|---|
+| a crates.io crate | that version is neither in `CRATES` nor in the `-crates` tarball |
+| a git crate | its commit differs from the one in `GIT_CRATES`, or the ebuild names neither the crate nor the commit |
+
+Each finding says what to write (`GIT_CRATES rmcp: ebuild f68d9017…,
+Cargo.lock 3a03a841…`). A crate the ebuild still lists and the lock dropped is
+not reported: it costs a download, not a build.
+
+An archive can hold several `Cargo.lock` files (examples, bundled components).
+The one compared is the one whose crate names resemble the ebuild's most, not
+the largest or the topmost. When there is no archive, no readable lock, none
+that resembles the ebuild, or a `-crates` tarball that cannot be read, the gate
+is SKIPPED with a WARN and the bump goes on: mesa names crates and ships no
+lock. It does not check `-vendor` tarballs or pins kept in other variables,
+such as a git submodule's commit.
+
+To refresh a list, run `pycargoebuild -i <ebuild> <extracted source dir>`,
+except for an ebuild with a `-crates` tarball: there, change the pins and add
+the missing crates by hand, or build a new tarball.
+
 #### What the option gate reads
 
 The `options` gate compares the `-DNAME=` an ebuild passes with what the

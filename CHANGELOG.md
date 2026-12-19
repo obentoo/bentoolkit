@@ -9,6 +9,17 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Added
+
+- **A Rust bump with a stale crate list is no longer published.** An apply
+  copies `CRATES` and `GIT_CRATES` from the previous release, and the default
+  depth, `configure`, does not notice: cargo then failed offline on the user's
+  machine (codex 0.178.0 and 0.179.0, rustdesk 1.5.4, ast-grep 0.51.4,
+  watchexec 2.9.1, ai-memory 3.7.4). The new `crates` gate compares the staged
+  ebuild, and its `-crates` tarball if it has one, with the release's
+  `Cargo.lock`, and fails the bump naming each crate to change. A release with
+  no readable `Cargo.lock` is reported as not checked and goes on.
+
 ## [0.59.0] - 2026-12-18
 
 ### Added

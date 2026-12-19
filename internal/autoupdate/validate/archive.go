@@ -58,10 +58,17 @@ var ErrArchiveTooLarge = errors.New("archive output exceeds the read cap")
 // read five files: thunderbird-161.0.source.tar.xz lists more than 4 MiB of
 // names (2026-11-25), and every gate SKIPPED on it.
 func listArchiveMembers(ctx context.Context, archive string) ([]string, error) {
-	ctx, cancel := context.WithTimeout(ctx, archiveTimeout)
+	heads := map[string]bool{}
+	return listMembers(ctx, archive, archiveTimeout, func(name string) bool { return listingRelevant(name, heads) })
+}
+
+// listMembers returns the member names keep accepts, in the archive's order,
+// capping the bytes kept rather than the bytes listed.
+func listMembers(ctx context.Context, archive string, timeout time.Duration, keep func(name string) bool) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if isZipArchive(archive) {
-		return listZipMembers(ctx, archive)
+		return listZipMembers(ctx, archive, keep)
 	}
 
 	cmd := execCommand(ctx, "tar", "-tf", archive)
@@ -77,14 +84,13 @@ func listArchiveMembers(ctx context.Context, archive string) ([]string, error) {
 
 	var members []string
 	kept := 0
-	heads := map[string]bool{}
 	scanner := bufio.NewScanner(stdout)
 	// A member name is bounded by PATH_MAX (4096) in every tar format a source
 	// archive uses; 64 KiB per line leaves room without trusting the archive.
 	scanner.Buffer(make([]byte, 0, 4096), 64<<10)
 	for scanner.Scan() {
 		name := strings.TrimRight(scanner.Text(), "\r")
-		if name == "" || !listingRelevant(name, heads) {
+		if name == "" || !keep(name) {
 			continue
 		}
 		if kept += len(name) + 1; kept > maxArchiveBytes {
