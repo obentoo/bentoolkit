@@ -794,6 +794,17 @@ func runPreparedBuildGates(ctx context.Context, req preparedBuild) PreparedBuild
 		return skippedPreparedBuild(stagedRoot, req.depth, err.Error(), DeclineCandidate)
 	}
 
+	build := BuildRequest{
+		StagedRoot:       stagedRoot,
+		Key:              req.target.atom,
+		Version:          req.target.version,
+		Depth:            req.depth,
+		RequireIsolation: req.requireIsolation,
+		HostSandbox:      req.hostSandbox,
+		LogDir:           req.logDir,
+		Distdir:          req.distdir,
+	}
+
 	// A host that lacks a build dependency is not an ebuild that fails to build,
 	// and the two must not arrive at the same verdict. `ebuild` does no
 	// dependency resolution at all: it starts the phase, the phase dies on the
@@ -810,7 +821,7 @@ func runPreparedBuildGates(ctx context.Context, req preparedBuild) PreparedBuild
 	// It runs AFTER the Manifest is in place: the probe resolves the candidate
 	// through Portage, which refuses an ebuild whose Manifest does not describe
 	// its archive.
-	if reason := unbuildableHereReason(ctx, stagedRoot, req.target, policyExplainer(req.overlay, req.target, body), req.deps); reason != "" {
+	if reason, lacksDeps := unbuildableHereReason(ctx, stagedRoot, req.target, policyExplainer(req.overlay, req.target, body), req.deps); reason != "" {
 		// For both entry points at once: the reason is reported and no
 		// verdict is recorded against the ebuild, because the missing thing is
 		// on this machine rather than in the candidate.
@@ -818,19 +829,17 @@ func runPreparedBuildGates(ctx context.Context, req preparedBuild) PreparedBuild
 		// on this machine, so the bump is still promoted with the depth it did
 		// not reach named. Refusing these instead would make the feature inert
 		// on every workstation that does not hold the bump's build deps.
+		// A patch that no longer applies is the one thing this host can still
+		// settle, and it must not wait behind the missing dependency.
+		if lacksDeps {
+			if gates, ok := PatchFailureWithoutDependencies(ctx, build, req.deps); ok {
+				return PreparedBuild{StagedRoot: stagedRoot, Gates: gates}
+			}
+		}
 		return skippedPreparedBuild(stagedRoot, req.depth, reason, DeclineHost)
 	}
 
-	gates, err := RunBuildGates(ctx, BuildRequest{
-		StagedRoot:       stagedRoot,
-		Key:              req.target.atom,
-		Version:          req.target.version,
-		Depth:            req.depth,
-		RequireIsolation: req.requireIsolation,
-		HostSandbox:      req.hostSandbox,
-		LogDir:           req.logDir,
-		Distdir:          req.distdir,
-	}, req.deps)
+	gates, err := RunBuildGates(ctx, build, req.deps)
 	if err != nil {
 		// AN INTERRUPTION IS NOT A REQUEST THAT COULD NOT BE STARTED. Most errors
 		// here are a caller's bug, but RunBuildGates also returns a cancellation,
@@ -1059,30 +1068,30 @@ func RunPreparedBuild(ctx context.Context, req PreparedBuildRequest) PreparedBui
 // Both non-nil answers are a SKIP rather than a FAILED, and the difference
 // between them is the operator's next action: unsatisfied names the atoms to
 // install, undetermined names the probe that could not answer and names no atom,
-// because none is known.
+// because none is known. lacksDeps tells the first from every other answer.
 //
 // deps is a parameter rather than the BuildDeps{} literal the only production
 // caller passes, so that both branches below stay reachable from a hermetic
 // test on a host that does have Portage — the same reasoning BuildDeps.LookPath
 // is separate from ExecCommand for.
-func unbuildableHereReason(ctx context.Context, stagedRoot string, target ebuildTarget, explain dependencyExplainer, deps BuildDeps) string {
+func unbuildableHereReason(ctx context.Context, stagedRoot string, target ebuildTarget, explain dependencyExplainer, deps BuildDeps) (reason string, lacksDeps bool) {
 	answer, err := ResolveDependenciesIn(ctx, stagedRoot, target.atom, target.version, ResolveScope{}, deps)
 	missing := answer.Build
 	satisfied := err == nil && len(missing) == 0
 	if explain != nil && (err != nil || !satisfied) {
 		if reason, ok := explain(missing, err); ok {
-			return reason
+			return reason, false
 		}
 	}
 	switch {
 	case err != nil:
-		return UndeterminedDependenciesReason(target.atom, target.version, err)
+		return UndeterminedDependenciesReason(target.atom, target.version, err), false
 	case !satisfied:
 		return fmt.Sprintf(
 			"this host does not hold the build dependencies of %s-%s, so no build phase was run; %s to validate it here%s",
-			target.atom, target.version, DependencyAction(missing), RuntimeOnlyNote(answer.Runtime))
+			target.atom, target.version, DependencyAction(missing), RuntimeOnlyNote(answer.Runtime)), true
 	}
-	return ""
+	return "", false
 }
 
 // skippedBuildGates renders one stopping condition as buildDepthGates' two

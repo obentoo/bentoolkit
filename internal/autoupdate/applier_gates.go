@@ -805,33 +805,10 @@ func (a *Applier) runBuildGates(ctx context.Context, cand candidatePaths, pkg, v
 	attempt := buildAttempt{pkg: pkg}
 	deps.RunAttached = a.recordingRunner(ctx, &attempt)
 
-	req := validate.BuildRequest{
-		StagedRoot:       cand.repoRoot,
-		Key:              pkg,
-		Version:          version,
-		Depth:            depth,
-		RequireIsolation: a.requireIsolation,
-		HostSandbox:      a.sandboxHostBuild(),
-		LogDir:           a.logsDir,
-		// The SAME directory the static gate reads, resolved by the same helper.
-		// The question staticGateDistdir answers is "which distdir
-		// holds this apply's archive" — the run's own fetch first, the shared one
-		// when that fetch brought nothing back — and the build has exactly that
-		// question: the manifest step downloaded the candidate's tarball into the
-		// private directory, so a build pointed anywhere else would fetch it a
-		// second time, or fail with the archive already on disk a directory away.
-		// Two resolvers here would be the same decision made twice, and the first
-		// run where they disagreed would gate a tarball the option gate never
-		// read.
-		Distdir:   a.staticGateDistdir(cand),
-		TargetEnv: targetEnv,
-	}
+	req := a.buildRequest(ctx, cand, pkg, version, depth)
+	req.TargetEnv = targetEnv
 	if partners != nil {
 		req.Depth = validate.DepthPatches
-	}
-	if req.HostSandbox {
-		// Asked only when a sandbox is built: it is a portageq round trip.
-		req.SandboxTmpRoot = fixSandboxRoot(ctx)
 	}
 
 	gates, err := validate.RunBuildGates(ctx, req, deps)
@@ -861,6 +838,35 @@ func (a *Applier) runBuildGates(ctx context.Context, cand candidatePaths, pkg, v
 		return gates, fixErr
 	}
 	return fixed, nil
+}
+
+// buildRequest is the request every build of the staged candidate is made with.
+func (a *Applier) buildRequest(ctx context.Context, cand candidatePaths, pkg, version string, depth validate.Depth) validate.BuildRequest {
+	req := validate.BuildRequest{
+		StagedRoot:       cand.repoRoot,
+		Key:              pkg,
+		Version:          version,
+		Depth:            depth,
+		RequireIsolation: a.requireIsolation,
+		HostSandbox:      a.sandboxHostBuild(),
+		LogDir:           a.logsDir,
+		// The SAME directory the static gate reads, resolved by the same helper.
+		// The question staticGateDistdir answers is "which distdir
+		// holds this apply's archive" — the run's own fetch first, the shared one
+		// when that fetch brought nothing back — and the build has exactly that
+		// question: the manifest step downloaded the candidate's tarball into the
+		// private directory, so a build pointed anywhere else would fetch it a
+		// second time, or fail with the archive already on disk a directory away.
+		// Two resolvers here would be the same decision made twice, and the first
+		// run where they disagreed would gate a tarball the option gate never
+		// read.
+		Distdir: a.staticGateDistdir(cand),
+	}
+	if req.HostSandbox {
+		// Asked only when a sandbox is built: it is a portageq round trip.
+		req.SandboxTmpRoot = fixSandboxRoot(ctx)
+	}
+	return req
 }
 
 // recordingRunner runs the build child so its exit status and transcript
@@ -1276,11 +1282,31 @@ func (a *Applier) hostDependencyGates(ctx context.Context, cand candidatePaths, 
 		// action is `emerge` on THIS BOX. Refusing here would make
 		// `overlay autoupdate --apply` inert on any workstation that does not
 		// already hold the bump's build dependencies, which is most of them.
-		return hostDeclinedGates(depth, fmt.Sprintf(
+		reason := fmt.Sprintf(
 			"this host does not hold the build dependencies of %s-%s, so no build phase was run; %s to validate it here%s",
-			pkg, version, validate.DependencyAction(missing), validate.RuntimeOnlyNote(answer.Runtime))), true, nil, nil
+			pkg, version, validate.DependencyAction(missing), validate.RuntimeOnlyNote(answer.Runtime))
+		// Except for a patch that no longer applies: that is the candidate's
+		// fault with or without the dependencies, so it must not read as WAIT.
+		if gates, ok := a.patchFailureGates(ctx, cand, pkg, version, depth, deps); ok {
+			return gates, true, nil, nil
+		}
+		return hostDeclinedGates(depth, reason), true, nil, nil
 	}
 	return nil, false, nil, nil
+}
+
+// patchFailureGates asks the one build question a host without the
+// dependencies can answer: do the candidate's patches apply
+// (validate.PatchFailureWithoutDependencies).
+func (a *Applier) patchFailureGates(ctx context.Context, cand candidatePaths, pkg, version string, depth validate.Depth, deps validate.BuildDeps) ([]validate.GateResult, bool) {
+	attempt := buildAttempt{pkg: pkg}
+	deps.RunAttached = a.recordingRunner(ctx, &attempt)
+	gates, ok := validate.PatchFailureWithoutDependencies(ctx, a.buildRequest(ctx, cand, pkg, version, depth), deps)
+	if ok {
+		a.logger().Info("build gates: a patch does not apply; the missing build dependencies do not change that",
+			"package", pkg, "version", version)
+	}
+	return gates, ok
 }
 
 // unsatisfiableDependencyFailure turns a pretend resolve that found no ebuild
