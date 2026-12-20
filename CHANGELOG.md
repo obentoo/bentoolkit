@@ -9,6 +9,8 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-20
+
 ### Added
 
 - **An advisory published after a version was masked releases it.** The lookup
@@ -3617,7 +3619,8 @@ below for why that is a measurement rather than a hope.
   existing fixer messages are byte for byte what they were, because a review
   told "claude fixer aborted" would be told about an operation it never ran.
 
-[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.60.1...HEAD
+[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.61.0...HEAD
+[0.61.0]: https://github.com/obentoo/bentoolkit/compare/v0.60.1...v0.61.0
 [0.60.1]: https://github.com/obentoo/bentoolkit/compare/v0.60.0...v0.60.1
 [0.60.0]: https://github.com/obentoo/bentoolkit/compare/v0.59.0...v0.60.0
 [0.59.0]: https://github.com/obentoo/bentoolkit/compare/v0.58.0...v0.59.0
