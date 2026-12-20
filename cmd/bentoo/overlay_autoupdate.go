@@ -880,7 +880,7 @@ func runAutoupdate(cmd *cobra.Command, args []string, o *autoupdateOptions, d *d
 		return failWith(1, err)
 	}
 	defer release()
-	closeEnvironment, err := ar.openBuildEnvironment(runCtx)
+	closeEnvironment, err := ar.openBuildEnvironment(runCtx, configDir)
 	if err != nil {
 		return failWith(1, err)
 	}
@@ -2958,7 +2958,7 @@ func (ar *autoupdateRun) takeBuildSession(configDir string) (release func(), err
 // a mode that builds will use, and returns the func that stops it, also run on
 // the way out of an interrupted run. A mode that does not build keeps the host
 // backend and needs no image.
-func (ar *autoupdateRun) openBuildEnvironment(ctx context.Context) (closeEnv func(), err error) {
+func (ar *autoupdateRun) openBuildEnvironment(ctx context.Context, configDir string) (closeEnv func(), err error) {
 	if ar.validate.Environment == "" || !ar.needsBuildSession() {
 		return func() {}, nil
 	}
@@ -2979,7 +2979,7 @@ func (ar *autoupdateRun) openBuildEnvironment(ctx context.Context) (closeEnv fun
 	if err != nil {
 		return nil, fmt.Errorf("the %s build backend cannot run: %w", ar.validate.Environment, err)
 	}
-	session := buildenv.NewSession(transport)
+	session := buildenv.NewSession(transport, buildenv.WithLogDir(filepath.Join(configDir, "logs")))
 	ar.validate.Backend = session
 	stop := func() {
 		if err := session.Close(context.WithoutCancel(ctx)); err != nil {
