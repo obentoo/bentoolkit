@@ -91,18 +91,22 @@ func (ar *autoupdateRun) runSweep(ctx context.Context, overlayPath string, args 
 	session, startErr := startRecord(ctx, recGit, packagesScope(owners))
 	defer recordOwners(ctx, session, startErr, recGit, owners)
 
-	report := ar.deps.sweepExecutor(ctx, overlayPath, batch,
+	report := ar.deps.sweepExecutor(ctx, overlayPath, batch, ar.sweepOptions(cfg.Packages, concurrency)...)
+	displaySweepReport(report)
+	return nil
+}
+
+// sweepOptions are the options every sweep of this run executes with. A sweep
+// regenerates Manifests, so it downloads distfiles, into the same two
+// directories every other mode uses.
+func (ar *autoupdateRun) sweepOptions(cfgs map[string]registry.PackageConfig, concurrency int) []autoupdate.SweepOption {
+	return []autoupdate.SweepOption{
 		autoupdate.WithSweepConcurrency(concurrency),
-		autoupdate.WithSweepPackagesConfig(cfg.Packages),
-		// The same two directories every other mode uses, resolved once in
-		// runAutoupdate. A standalone sweep regenerates Manifests
-		// too, so it downloads distfiles too.
+		autoupdate.WithSweepPackagesConfig(cfgs),
 		autoupdate.WithSweepDistdir(ar.dirs.Distdir, ar.dirs.ConfiguredDistdir),
 		autoupdate.WithSweepDistfilesCache(ar.dirs.Cache),
 		autoupdate.WithSweepLogger(ar.log()),
-	)
-	displaySweepReport(report)
-	return nil
+	}
 }
 
 // sweepConcurrency returns how many directories the sweep may process at once.

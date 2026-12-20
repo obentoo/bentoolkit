@@ -100,7 +100,7 @@ func logCooldownLifts(log *slog.Logger, lifts []cooldown.Lift) {
 }
 
 // cooldownApplyStart runs under the apply lock, before any candidate is
-// checked: it releases what is due, saves, and hands the swept block to the
+// checked: it releases what is due and what an advisory calls a security fix, saves, and hands the swept block to the
 // Applier. A block that cannot be read is reported and the run continues
 // with every promotion that needs an entry refused; a failed save
 // stops the run before anything is staged.
@@ -114,10 +114,27 @@ func (ar *autoupdateRun) cooldownApplyStart(ctx context.Context, overlayPath str
 	if block == nil {
 		return cooldownRun{option: autoupdate.WithApplierCooldown(nil, nil)}, nil
 	}
+	lifts = append(lifts, ar.liftAdvised(ctx, overlayPath, block)...)
 	if err := block.Save(overlayPath); err != nil {
 		return cooldownRun{}, failWith(1, fmt.Errorf("cooldown: saving the swept block before the apply: %w", err))
 	}
 	return cooldownRun{enabled: true, lifts: lifts, option: autoupdate.WithApplierCooldown(block, nil)}, nil
+}
+
+// liftAdvised releases the masked versions an advisory published since they
+// were masked says are security fixes. A registry that cannot be read was
+// already warned about by the sweep.
+func (ar *autoupdateRun) liftAdvised(ctx context.Context, overlayPath string, block *cooldown.Block) []cooldown.Lift {
+	if len(block.Entries) == 0 {
+		return nil
+	}
+	cfg, err := registry.LoadPackagesConfig(overlayPath)
+	if err != nil {
+		return nil
+	}
+	lifts := autoupdate.RecheckAdvisories(ctx, ar.log(), overlayPath, block, cfg.Packages, ar.advisoryFinder())
+	logCooldownLifts(ar.log(), lifts)
+	return lifts
 }
 
 // liftedPackages are the packages whose cooldown mask the start-of-apply
@@ -130,6 +147,69 @@ func liftedPackages(run cooldownRun) []string {
 		}
 	}
 	return pkgs
+}
+
+// closeApplyAll ends `--apply all`: with --clean it sweeps the packages the
+// cooldown released, then it prints the Cooldown section.
+func (ar *autoupdateRun) closeApplyAll(ctx context.Context, overlayPath string, cd cooldownRun, results []*autoupdate.ApplyResult) {
+	if ar.opts.clean {
+		ar.sweepReleased(ctx, overlayPath, cd, results)
+	}
+	displayCooldownSummary(cd, results)
+}
+
+// sweepReleased removes what the cooldown alone was keeping. A masked version
+// holds the one before it in the tree; once the mask goes, nothing claims that
+// older ebuild, and no apply will visit a package already at its newest
+// version. A package this run bumped was swept by its own apply, and one whose
+// ebuild is gone has nothing newer to make the older one redundant.
+//
+// The plan is the standalone sweep's, so the same rules protect live, held,
+// masked and last-remaining ebuilds. A package that cannot be planned is
+// warned about and left: the bumps of this run are already published.
+func (ar *autoupdateRun) sweepReleased(ctx context.Context, overlayPath string, cd cooldownRun, results []*autoupdate.ApplyResult) {
+	done := map[string]bool{}
+	for _, r := range results {
+		if r != nil && r.Success {
+			done[cooldownAtomOf(r.Package)] = true
+		}
+	}
+	var atoms []string
+	for _, l := range cd.lifts {
+		if l.Reason != cooldown.ReasonStale && !done[l.Package] && !slices.Contains(atoms, l.Package) {
+			atoms = append(atoms, l.Package)
+		}
+	}
+	if len(atoms) == 0 || ctx.Err() != nil {
+		return
+	}
+	// Read again: the applies of this run moved the registry's pins.
+	cfg, err := registry.LoadPackagesConfig(overlayPath)
+	if err != nil {
+		ar.log().Warn("clean: released packages not swept, the registry cannot be read", "err", err)
+		return
+	}
+	var batch autoupdate.SweepBatch
+	for _, atom := range atoms {
+		plan, err := ar.deps.sweepPlanner(ar.log(), overlayPath, cfg.Packages, atom)
+		if err != nil {
+			ar.log().Warn("clean: released package not swept", "package", atom, "err", err)
+			continue
+		}
+		for _, e := range plan.PlanErrors {
+			ar.log().Warn("clean: released package not swept", "package", e.Atom, "err", e.Err)
+		}
+		for _, dir := range plan.Dirs {
+			if len(dir.Remove) > 0 {
+				batch.Dirs = append(batch.Dirs, dir)
+				batch.TotalRemove += len(dir.Remove)
+			}
+		}
+	}
+	if batch.TotalRemove == 0 {
+		return
+	}
+	displaySweepReport(ar.deps.sweepExecutor(ctx, overlayPath, batch, ar.sweepOptions(cfg.Packages, 1)...))
 }
 
 // displayCooldownSummary prints the run's Cooldown section: the

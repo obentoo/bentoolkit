@@ -835,32 +835,69 @@ func TestIntegrationPull(t *testing.T) {
 		mainRepo.runGit("merge", "--abort")
 	})
 
-	t.Run("pull refuses a dirty worktree", func(t *testing.T) {
-		mainRepo, upstreamRepo, _ := setupTestRepoWithUpstream(t)
-		defer mainRepo.cleanup()
-		defer upstreamRepo.cleanup()
-
-		upstreamRepo.writeFile("app-misc/upstream-pkg/upstream-pkg-1.0.ebuild", "# Upstream\n")
-		upstreamRepo.runGit("add", ".")
-		upstreamRepo.runGit("commit", "-m", "add(app-misc/upstream-pkg-1.0)")
-		upstreamRepo.runGit("push", "origin", "master")
-
-		// Uncommitted local edit to a tracked file
-		mainRepo.writeFile("profiles/repo_name", "work in progress")
-
-		runner := mainRepo.newGitRunner()
-		_, err := PullWithRunner(context.Background(), runner, "origin", PullFFOnly, false)
-		if !errors.Is(err, ErrDirtyWorktree) {
-			t.Errorf("PullWithRunner() error = %v, want ErrDirtyWorktree", err)
+	t.Run("dirty worktree", func(t *testing.T) {
+		const edited = "profiles/repo_name"
+		cases := []struct {
+			name     string
+			upstream string // the file the pulled commit writes
+			mode     PullMode
+			diverged bool
+			stash    bool
+			wantErr  bool
+			kept     bool
+			pulled   bool
+		}{
+			{name: "fast-forward over an unrelated edit", upstream: "other", pulled: true},
+			{name: "fast-forward writing the edited file", upstream: edited, wantErr: true},
+			{name: "merge without autostash", upstream: "other", mode: PullMerge, diverged: true, wantErr: true},
+			{name: "merge with autostash", upstream: "other", mode: PullMerge, diverged: true, stash: true, pulled: true},
+			{name: "rebase with autostash", upstream: "other", mode: PullRebase, diverged: true, stash: true, pulled: true},
+			{name: "autostash that conflicts", upstream: edited, stash: true, kept: true, pulled: true},
 		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				mainRepo, upstreamRepo, _ := setupTestRepoWithUpstream(t)
+				defer mainRepo.cleanup()
+				defer upstreamRepo.cleanup()
 
-		// The uncommitted edit survives untouched.
-		content, readErr := os.ReadFile(filepath.Join(mainRepo.path, "profiles/repo_name"))
-		if readErr != nil {
-			t.Fatalf("reading the edited file: %v", readErr)
-		}
-		if string(content) != "work in progress" {
-			t.Errorf("local edit = %q, want it preserved", string(content))
+				upstreamRepo.writeFile(tc.upstream, "upstream\n")
+				upstreamRepo.runGit("add", ".")
+				upstreamRepo.runGit("commit", "-m", "upstream change")
+				upstreamRepo.runGit("push", "origin", "master")
+				if tc.diverged {
+					mainRepo.writeFile("local", "local\n")
+					mainRepo.runGit("add", ".")
+					mainRepo.runGit("commit", "-m", "local change")
+				}
+				mainRepo.writeFile(edited, "work in progress\n")
+
+				runner := mainRepo.newGitRunner()
+				var opts []PullOption
+				if tc.stash {
+					runner = git.NewGitRunner(mainRepo.path, git.WithAutostash())
+					opts = append(opts, WithAutostash())
+				}
+				result, err := PullWithRunner(t.Context(), runner, "origin", tc.mode, false, opts...)
+				if got := errors.Is(err, ErrDirtyWorktree); got != tc.wantErr || (err != nil) != tc.wantErr {
+					t.Fatalf("err = %v, want ErrDirtyWorktree %v", err, tc.wantErr)
+				}
+				if err == nil && (!result.Success || result.StashKept != tc.kept) {
+					t.Errorf("result = %+v, want success and StashKept=%v", result, tc.kept)
+				}
+				if behind := strings.TrimSpace(mainRepo.runGit("rev-list", "--count", "HEAD..origin/master")); (behind == "0") != tc.pulled {
+					t.Errorf("%s commit(s) still missing, want pulled %v", behind, tc.pulled)
+				}
+				if tc.kept {
+					if got := mainRepo.runGit("show", "stash@{0}:"+edited); got != "work in progress\n" {
+						t.Errorf("stashed edit = %q, want it preserved", got)
+					}
+					return
+				}
+				content, err := os.ReadFile(filepath.Join(mainRepo.path, edited))
+				if err != nil || string(content) != "work in progress\n" {
+					t.Errorf("local edit = %q, %v; want it preserved", content, err)
+				}
+			})
 		}
 	})
 

@@ -9,6 +9,38 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Added
+
+- **An advisory published after a version was masked releases it.** The lookup
+  ran only when the version was promoted, and upstreams often publish the
+  advisory days later: zed-bin 1.33.0 waited out its cooldown with the fix for
+  CVE-2026-44464 in it. `--apply` now asks again, at its start, for every
+  version already masked.
+- **`overlay pull --autostash`.** Sets uncommitted changes aside during a
+  fast-forward, `--merge` or `--rebase` and puts them back. Changes that
+  conflict with what was pulled stay in `git stash`, and the command says so.
+
+### Changed
+
+- **`--apply all --clean` also removes the versions the cooldown was holding
+  back.** Once a mask was lifted, nothing claimed the older ebuild and no bump
+  visited the package again, so the leftovers piled up until a separate
+  `--clean`.
+- **`overlay pull` fast-forwards over uncommitted changes.** It refused any
+  dirty tree. Now only a changed file the new commits also write stops it, and
+  the error names that file. `--merge` and `--rebase` still need a clean tree.
+
+### Fixed
+
+- **A patch that no longer applies is FAILED instead of WAIT.** On a host
+  without the bump's build dependencies no phase ran, so a broken patch read as
+  "install these packages" (gbinder 1.1.57). The check now
+  runs up to `patches` before declining.
+- **A failed dependency install in the container or VM names its cause.** The
+  error quoted the last lines of emerge's output, which after a slot conflict
+  are the rebuild list and the news reminder. It now quotes the lines that say
+  why, and names the file holding the whole output.
+
 ## [0.60.1] - 2026-12-19
 
 ### Added

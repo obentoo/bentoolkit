@@ -133,6 +133,7 @@ func TestS060DepsDefaultsAreTheProductionImplementations(t *testing.T) {
 		{"sweepPlanner", d.sweepPlanner, autoupdate.PlanOverlaySweep},
 		{"sweepExecutor", d.sweepExecutor, autoupdate.ExecuteOverlaySweep},
 		{"confirmSweep", d.confirmSweep, confirmAction},
+		{"newAdvisoryFinder", d.newAdvisoryFinder, newAdvisoryFinder},
 	} {
 		got := reflect.ValueOf(tt.got)
 		if got.Kind() != reflect.Func || got.IsNil() {

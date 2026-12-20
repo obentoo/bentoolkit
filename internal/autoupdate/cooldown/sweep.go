@@ -27,7 +27,8 @@ const Repo = "bentoo"
 // Lift is one entry leaving the block.
 type Lift struct {
 	Package, Version string
-	// Reason is ReasonElapsed, ReasonInstalled, ReasonManual or ReasonStale.
+	// Reason is ReasonElapsed, ReasonInstalled, ReasonManual, ReasonStale,
+	// ReasonRegistry, or the advisory that released the version.
 	Reason string
 }
 
@@ -272,4 +273,22 @@ func ConfirmLift(b *Block, confirms []Confirm) ([]Lift, error) {
 	s := liftSet{}
 	b.manualRule(s, confirms)
 	return b.apply(s), nil
+}
+
+// Release lifts the entry =pkg-version for reason — and, for a grouped
+// package, every entry of every member, since a group's versions are only
+// installable together. Unlike a confirm it leaves the package's other masked
+// versions alone. An entry that is not in the block lifts nothing.
+func (b *Block) Release(pkg, version, reason string) []Lift {
+	if !slices.ContainsFunc(b.Entries, func(e Entry) bool { return e.Package == pkg && e.Version == version }) {
+		return nil
+	}
+	members := b.members(pkg)
+	s := liftSet{}
+	for i, e := range b.Entries {
+		if len(members) > 1 && isMember(members, e.Package) || e.Package == pkg && e.Version == version {
+			s.claim(i, reason)
+		}
+	}
+	return b.apply(s)
 }

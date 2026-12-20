@@ -41,10 +41,26 @@ type Session struct {
 	// lastFresh says whether the last build child ran in an environment that
 	// had built nothing before it.
 	lastFresh bool
+	// logDir receives the whole output of a failed dependency install; empty
+	// keeps none.
+	logDir string
 }
 
+// Option configures a Session.
+type Option func(*Session)
+
+// WithLogDir keeps the whole output of a failed dependency install in dir and
+// names the file in the error: the message quotes only a few lines of it.
+func WithLogDir(dir string) Option { return func(s *Session) { s.logDir = dir } }
+
 // NewSession wraps t. Nothing starts until the first Prepare.
-func NewSession(t Transport) *Session { return &Session{t: t} }
+func NewSession(t Transport, opts ...Option) *Session {
+	s := &Session{t: t}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
+}
 
 // Name is the transport's name.
 func (s *Session) Name() string { return s.t.Name() }
@@ -77,7 +93,7 @@ func (s *Session) Prepare(ctx context.Context, req PrepareRequest) error {
 	// sbsigntools and the like for a build that never signs.
 	if out, err := s.runLockedEnv(ctx, []string{"emerge", "-1", "--onlydeps", "--with-bdeps=y", "--getbinpkg",
 		"--quiet", "--color=n", req.Atom}, validate.WithSigningDisabled(nil), nil); err != nil {
-		return fmt.Errorf("%w: installing the build dependencies of %s: %w%s", ErrEnvironment, req.Atom, err, tail(out))
+		return fmt.Errorf("%w: installing the build dependencies of %s: %w%s", ErrEnvironment, req.Atom, err, s.emergeFailure(req.Atom, out))
 	}
 	return nil
 }

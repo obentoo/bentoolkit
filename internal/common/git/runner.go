@@ -24,6 +24,9 @@ var (
 	ErrGitCommand         = errors.New("git command failed")
 	ErrNoUpstream         = errors.New("no upstream configured for the current branch")
 	ErrDetachedHead       = errors.New("HEAD is detached; check out a branch first")
+	// ErrAutostashKept reports an integration that succeeded while the changes
+	// set aside for it conflict with it: git left them in the stash.
+	ErrAutostashKept = errors.New("the local changes conflict with the integrated commits and stay in the stash")
 )
 
 // Every git operation is bounded, on top of the context its caller passes.
@@ -74,6 +77,9 @@ type GitRunner struct {
 	// commitTimeout bounds Commit; CommitTimeout unless WithCommitTimeout set
 	// a positive bound.
 	commitTimeout time.Duration
+	// autostash makes Merge, MergeFFOnly and Rebase set uncommitted changes
+	// aside and put them back afterwards (git's own --autostash).
+	autostash bool
 }
 
 // GitRunnerOption configures a GitRunner at construction time.
@@ -127,6 +133,44 @@ func WithCommitTimeout(d time.Duration) GitRunnerOption {
 			g.commitTimeout = d
 		}
 	}
+}
+
+// WithAutostash makes Merge, MergeFFOnly and Rebase run with git's
+// --autostash: uncommitted changes to tracked files are set aside, the commits
+// are integrated, and the changes are put back. When they cannot be put back
+// git keeps them in the stash and still exits 0, so those methods then report
+// ErrAutostashKept.
+func WithAutostash() GitRunnerOption {
+	return func(g *GitRunner) { g.autostash = true }
+}
+
+// integrate runs an integration command (merge, rebase) with its options, on
+// the revision that follows "--end-of-options".
+func (g *GitRunner) integrate(ctx context.Context, branch string, args ...string) error {
+	if !g.autostash {
+		return g.runExplained(ctx, append(args, "--end-of-options", branch)...)
+	}
+	before, err := g.stashTop(ctx)
+	if err != nil {
+		return err
+	}
+	if err := g.runExplained(ctx, append(args, "--autostash", "--end-of-options", branch)...); err != nil {
+		return err
+	}
+	after, err := g.stashTop(ctx)
+	if err != nil {
+		return fmt.Errorf("integrated %s, but whether the local changes came back is unknown: %w", branch, err)
+	}
+	if after != before {
+		return ErrAutostashKept
+	}
+	return nil
+}
+
+// stashTop is the commit of the newest stash entry, or "" when there is none.
+func (g *GitRunner) stashTop(ctx context.Context) (string, error) {
+	stdout, _, err := g.runCommand(ctx, localTimeout, "for-each-ref", "--format=%(objectname)", "refs/stash")
+	return strings.TrimSpace(stdout), err
 }
 
 // staged runs fn between a TaskStage(op) and a TaskDone event, keeping the
@@ -537,7 +581,7 @@ func (g *GitRunner) Fetch(ctx context.Context, remote string) error {
 // is read as a revision, never as an option.
 func (g *GitRunner) Merge(ctx context.Context, branch string) error {
 	return g.staged("merge", func() error {
-		return g.runExplained(ctx, "merge", "--end-of-options", branch)
+		return g.integrate(ctx, branch, "merge")
 	})
 }
 
@@ -549,7 +593,7 @@ func (g *GitRunner) Merge(ctx context.Context, branch string) error {
 // follows "--end-of-options", as in Merge.
 func (g *GitRunner) MergeFFOnly(ctx context.Context, branch string) error {
 	return g.staged("merge", func() error {
-		return g.runExplained(ctx, "merge", "--ff-only", "--end-of-options", branch)
+		return g.integrate(ctx, branch, "merge", "--ff-only")
 	})
 }
 
@@ -558,7 +602,7 @@ func (g *GitRunner) MergeFFOnly(ctx context.Context, branch string) error {
 // the branch follows "--end-of-options".
 func (g *GitRunner) Rebase(ctx context.Context, branch string) error {
 	return g.staged("rebase", func() error {
-		return g.runExplained(ctx, "rebase", "--end-of-options", branch)
+		return g.integrate(ctx, branch, "rebase")
 	})
 }
 

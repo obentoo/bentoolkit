@@ -205,6 +205,13 @@ The upstream comes from the branch that is checked out, not from the remote's
 default branch, so pulling on a work branch never drags `master` into it. A
 branch with no upstream is an error, not a silent fallback.
 
+Uncommitted changes do not stop a fast-forward: git refuses it, touching
+nothing, only when the new commits write one of the changed files, and the error
+names them. `--rebase` and `--merge` need a clean worktree, because a conflict
+would mix with the local work. `--autostash` works with all three: git sets the
+changes to tracked files aside, integrates, and puts them back. If they conflict
+with what was pulled they stay in `git stash`, and the command says so and exits 1.
+
 `bentoo overlay sync` remains as an alias for this command.
 
 #### Compare with Upstream

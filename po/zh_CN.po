@@ -3240,14 +3240,22 @@ msgid ""
 "By default the integration is fast-forward only: if the overlay has diverged\n"
 "from its upstream, the pull refuses rather than writing a merge commit. Use\n"
 "--rebase to replay local commits on top of the upstream, or --merge to accept\n"
-"a merge commit."
+"a merge commit.\n"
+"\n"
+"Uncommitted changes do not stop a fast-forward unless the new commits write one\n"
+"of the changed files. --rebase and --merge need a clean worktree. --autostash\n"
+"sets the changes aside and puts them back afterwards, with any of the three."
 msgstr ""
 "FETCH 已配置的远程仓库，并将当前分支的上游集成进来。\n"
 "\n"
 "默认情况下，集成仅为快进：如果 overlay 已偏离\n"
 "与其上游发生分叉，则拉取操作会拒绝执行，而非写入合并提交。请使用\n"
 "使用 --rebase 在上游之上重放本地提交，或使用 --merge 接受\n"
-"一个合并提交。"
+"一个合并提交。\n"
+"\n"
+"未提交的更改不会阻止快进，除非新提交要写入其中\n"
+"某个已更改的文件。--rebase 和 --merge 需要干净的工作区。--autostash\n"
+"会先搁置这些更改，之后再恢复，三种方式均可使用。"
 
 #: cmd/bentoo/overlay_pull.go
 msgid "Replay local commits on top of the upstream"
@@ -3260,6 +3268,10 @@ msgstr "合并上游，允许合并提交"
 #: cmd/bentoo/overlay_pull.go
 msgid "Show what would be pulled without integrating"
 msgstr "显示在不进行集成的情况下将拉取的内容"
+
+#: cmd/bentoo/overlay_pull.go
+msgid "Set uncommitted changes aside during the pull and put them back afterwards"
+msgstr "在拉取期间搁置未提交的更改，之后再恢复"
 
 #: cmd/bentoo/overlay_pull.go
 msgid "Resolve conflicts manually, then run 'git add' and 'git rebase --continue'"
@@ -3276,6 +3288,14 @@ msgstr "手动解决冲突，然后运行“git add”和“git commit”"
 #: cmd/bentoo/overlay_pull.go
 msgid "Or abort the merge with 'git merge --abort'"
 msgstr "或者使用“git merge --abort”中止合并"
+
+#: cmd/bentoo/overlay_pull.go
+msgid "Your uncommitted changes conflict with the pulled commits and are safe in 'git stash list'."
+msgstr "您未提交的更改与拉取的提交冲突，已安全保存在 'git stash list' 中。"
+
+#: cmd/bentoo/overlay_pull.go
+msgid "Resolve the conflicts shown by 'git status', then run 'git stash drop'."
+msgstr "请解决 'git status' 显示的冲突，然后运行 'git stash drop'。"
 
 #: cmd/bentoo/overlay_push.go
 msgid "Push committed changes to remote"
