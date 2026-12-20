@@ -80,6 +80,9 @@ type deps struct {
 	sweepPlanner  func(log *slog.Logger, overlayPath string, cfgs map[string]registry.PackageConfig, target string) (autoupdate.SweepBatch, error)
 	sweepExecutor func(ctx context.Context, overlayPath string, batch autoupdate.SweepBatch, opts ...autoupdate.SweepOption) autoupdate.SweepReport
 	confirmSweep  func(prompt string) bool
+	// newAdvisoryFinder builds the cooldown's security-advisory lookup: a test
+	// of what an advisory releases must not reach the network.
+	newAdvisoryFinder func(log *slog.Logger, timeout time.Duration) autoupdate.AdvisoryFinder
 
 	// validateRunner is the `overlay validate` runner. A test has to be able
 	// to prove the runner was NOT REACHED, and that is only observable if
@@ -191,6 +194,7 @@ func defaultDeps() *deps {
 		sweepPlanner:                autoupdate.PlanOverlaySweep,
 		sweepExecutor:               autoupdate.ExecuteOverlaySweep,
 		confirmSweep:                confirmAction,
+		newAdvisoryFinder:           newAdvisoryFinder,
 		validateRunner:              validate.Run,
 		confirmStagedClean:          confirmAction,
 		realignProve:                realign.Prove,

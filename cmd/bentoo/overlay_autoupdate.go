@@ -2104,7 +2104,7 @@ func (ar *autoupdateRun) runApplyAll(ctx context.Context, overlayPath, configDir
 	defer recordOwners(ctx, session, startErr, recGit, liftedPackages(cd))
 	if len(updates) == 0 {
 		ar.log().Info("No pending updates to apply")
-		displayCooldownSummary(cd, nil)
+		ar.closeApplyAll(ctx, overlayPath, cd, nil)
 		return nil
 	}
 
@@ -2121,7 +2121,7 @@ func (ar *autoupdateRun) runApplyAll(ctx context.Context, overlayPath, configDir
 	updates, heldResults := splitHeldUpdates(updates, packagesCfg)
 	if len(updates) == 0 {
 		ar.displayApplyAllResults(heldResults, 0)
-		displayCooldownSummary(cd, heldResults)
+		ar.closeApplyAll(ctx, overlayPath, cd, heldResults)
 		return nil
 	}
 
@@ -2166,7 +2166,7 @@ func (ar *autoupdateRun) runApplyAll(ctx context.Context, overlayPath, configDir
 
 	results = append(results, heldResults...)
 	ar.displayApplyAllResults(results, failures)
-	displayCooldownSummary(cd, results)
+	ar.closeApplyAll(ctx, overlayPath, cd, results)
 
 	if failures > 0 {
 		return exitWith(1)

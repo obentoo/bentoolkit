@@ -61,5 +61,8 @@ func (a *Applier) advisoryExempt(ctx context.Context, key, pkg, current, version
 	if len(ids) == 0 {
 		return ""
 	}
-	return "security advisory " + strings.Join(ids, ", ")
+	return advisoryReason(ids)
 }
+
+// advisoryReason is why a version is unmasked, for the log and the summary.
+func advisoryReason(ids []string) string { return "security advisory " + strings.Join(ids, ", ") }
