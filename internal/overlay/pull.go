@@ -54,13 +54,24 @@ type PullResult struct {
 	CommitsPulled int      // Number of commits the upstream was ahead by
 	Branch        string   // Branch that was pulled into
 	Upstream      string   // Upstream ref the commits came from (e.g. "origin/master")
+	StashKept     bool     // True if --autostash could not put the local changes back
 	Conflicts     []string // List of conflicting file paths
 	Message       string   // Human-readable status message
 }
 
+// PullOption adjusts a pull.
+type PullOption func(*pullOptions)
+
+type pullOptions struct{ autostash bool }
+
+// WithAutostash lets a merge or a rebase start with uncommitted changes: git
+// sets them aside and puts them back (git.WithAutostash, which the runner
+// handed to PullWithRunner must carry too).
+func WithAutostash() PullOption { return func(o *pullOptions) { o.autostash = true } }
+
 // Pull fetches the configured remote and integrates the current branch's
 // upstream into it.
-func Pull(ctx context.Context, cfg *config.Config, mode PullMode, dryRun bool) (*PullResult, error) {
+func Pull(ctx context.Context, cfg *config.Config, mode PullMode, dryRun bool, opts ...PullOption) (*PullResult, error) {
 	overlayPath, err := cfg.GetOverlayPath()
 	if err != nil {
 		return nil, err
@@ -71,8 +82,20 @@ func Pull(ctx context.Context, cfg *config.Config, mode PullMode, dryRun bool) (
 		remote = "origin"
 	}
 
-	runner := git.NewGitRunner(overlayPath)
-	return PullWithRunner(ctx, runner, remote, mode, dryRun)
+	var runnerOpts []git.GitRunnerOption
+	if newPullOptions(opts).autostash {
+		runnerOpts = append(runnerOpts, git.WithAutostash())
+	}
+	runner := git.NewGitRunner(overlayPath, runnerOpts...)
+	return PullWithRunner(ctx, runner, remote, mode, dryRun, opts...)
+}
+
+func newPullOptions(opts []PullOption) pullOptions {
+	var o pullOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
+	return o
 }
 
 // PullWithRunner performs the pull using a provided GitExecutor.
@@ -81,7 +104,7 @@ func Pull(ctx context.Context, cfg *config.Config, mode PullMode, dryRun bool) (
 // The upstream is resolved from the branch that is actually checked out, not
 // from the remote's default branch: merging origin/HEAD into whatever happens
 // to be checked out silently drags the default branch into unrelated work.
-func PullWithRunner(ctx context.Context, runner git.GitExecutor, remote string, mode PullMode, dryRun bool) (*PullResult, error) {
+func PullWithRunner(ctx context.Context, runner git.GitExecutor, remote string, mode PullMode, dryRun bool, opts ...PullOption) (*PullResult, error) {
 	if remote == "" {
 		return nil, ErrNoRemote
 	}
@@ -122,15 +145,19 @@ func PullWithRunner(ctx context.Context, runner git.GitExecutor, remote string, 
 		return result, nil
 	}
 
-	// Only now does a dirty worktree matter. A pull that has nothing to
-	// integrate should not complain about work in progress.
-	dirty, err := hasUncommittedChanges(ctx, runner)
-	if err != nil {
-		return nil, err
-	}
-	if dirty {
-		return nil, fmt.Errorf("%w: commit or stash them before pulling %s into %s",
-			ErrDirtyWorktree, upstream, branch)
+	// A fast-forward may run over uncommitted work: git refuses the whole of it
+	// when a changed file is one the new commits write, and touches nothing.
+	// A merge or a rebase that stops on a conflict leaves the local work mixed
+	// with the conflict, so those need a clean worktree or --autostash.
+	if mode != PullFFOnly && !newPullOptions(opts).autostash {
+		dirty, err := hasUncommittedChanges(ctx, runner)
+		if err != nil {
+			return nil, err
+		}
+		if dirty {
+			return nil, fmt.Errorf("%w: commit them, or pass --autostash to set them aside while pulling %s into %s",
+				ErrDirtyWorktree, upstream, branch)
+		}
 	}
 
 	if dryRun {
@@ -140,19 +167,22 @@ func PullWithRunner(ctx context.Context, runner git.GitExecutor, remote string, 
 		return result, nil
 	}
 
-	if err := integrate(ctx, runner, upstream, mode); err != nil {
+	err = integrate(ctx, runner, upstream, mode)
+	if errors.Is(err, git.ErrAutostashKept) {
+		result.StashKept, err = true, nil
+	}
+	if err != nil {
 		errStr := err.Error()
 		if isConflictError(errStr) {
 			result.Conflicts = parseConflicts(errStr)
 			result.Message = "Merge conflicts detected. Please resolve conflicts manually."
 			return result, nil
 		}
-		// Git also refuses when a file it is about to write is already there
-		// with local content — including an untracked one, which the check
-		// above deliberately let through. Report that in the toolkit's own
-		// terms rather than passing git's text along.
+		// Git refuses when a file it is about to write holds local content,
+		// tracked or not. Report that in the toolkit's own terms rather than
+		// passing git's text along.
 		if blocking := parseOverwriteFiles(errStr); len(blocking) > 0 {
-			return nil, fmt.Errorf("%w: %s would be overwritten by %s; move, remove or commit them first",
+			return nil, fmt.Errorf("%w: %s would be overwritten by %s; commit, move or remove them first, or pass --autostash for the tracked ones",
 				ErrDirtyWorktree, strings.Join(blocking, ", "), upstream)
 		}
 		return nil, err
@@ -181,7 +211,7 @@ func integrate(ctx context.Context, runner git.GitExecutor, upstream string, mod
 // checked here: an overlay routinely carries them (stray caches, scratch
 // files) and blocking on their mere presence would make the pull unusable.
 // Git still refuses when an untracked file is about to be overwritten, and
-// that refusal is translated by classifyIntegrationError.
+// PullWithRunner translates that refusal.
 func hasUncommittedChanges(ctx context.Context, runner git.GitExecutor) (bool, error) {
 	entries, err := runner.Status(ctx)
 	if err != nil {

@@ -3,6 +3,7 @@ package overlay
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -372,29 +373,43 @@ func TestPullCountsAfterFetch(t *testing.T) {
 	}
 }
 
-// TestPullDirtyWorktreeRefuses proves uncommitted work blocks the integration
-// with the toolkit's own error rather than raw git output.
-func TestPullDirtyWorktreeRefuses(t *testing.T) {
-	integrated := false
-
-	mock := &git.MockGitRunner{
-		FetchFunc:      func(_ context.Context, r string) error { return nil },
-		CountRangeFunc: behindBy(1),
-		StatusFunc: func(_ context.Context) ([]git.StatusEntry, error) {
-			return []git.StatusEntry{{Status: "M", FilePath: "app-misc/hello/hello-1.ebuild"}}, nil
-		},
-		MergeFFOnlyFunc: func(_ context.Context, branch string) error {
-			integrated = true
-			return nil
-		},
+// TestPullDirtyWorktree: a fast-forward is git's to accept or refuse over local
+// work; a merge and a rebase start from a clean worktree unless --autostash
+// sets the work aside.
+func TestPullDirtyWorktree(t *testing.T) {
+	cases := []struct {
+		mode    PullMode
+		opts    []PullOption
+		refused bool
+	}{
+		{PullFFOnly, nil, false},
+		{PullMerge, nil, true},
+		{PullRebase, nil, true},
+		{PullMerge, []PullOption{WithAutostash()}, false},
+		{PullRebase, []PullOption{WithAutostash()}, false},
 	}
-
-	_, err := PullWithRunner(context.Background(), mock, "origin", PullFFOnly, false)
-	if !errors.Is(err, ErrDirtyWorktree) {
-		t.Errorf("Expected ErrDirtyWorktree, got: %v", err)
-	}
-	if integrated {
-		t.Error("pull integrated over a dirty worktree")
+	for _, tc := range cases {
+		t.Run(fmt.Sprintf("%s autostash=%v", tc.mode, len(tc.opts) > 0), func(t *testing.T) {
+			integrated := false
+			run := func(context.Context, string) error { integrated = true; return nil }
+			mock := &git.MockGitRunner{
+				CountRangeFunc: behindBy(1),
+				StatusFunc: func(context.Context) ([]git.StatusEntry, error) {
+					return []git.StatusEntry{{Status: "M", FilePath: "app-misc/hello/hello-1.ebuild"}}, nil
+				},
+				MergeFFOnlyFunc: run, MergeFunc: run, RebaseFunc: run,
+			}
+			_, err := PullWithRunner(t.Context(), mock, "origin", tc.mode, false, tc.opts...)
+			if got := errors.Is(err, ErrDirtyWorktree); got != tc.refused {
+				t.Errorf("err = %v, want refused %v", err, tc.refused)
+			}
+			if integrated == tc.refused {
+				t.Errorf("integrated = %v, want %v", integrated, !tc.refused)
+			}
+			if tc.refused && !strings.Contains(err.Error(), "--autostash") {
+				t.Errorf("the refusal does not name --autostash: %v", err)
+			}
+		})
 	}
 }
 

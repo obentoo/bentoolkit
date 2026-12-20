@@ -3338,14 +3338,22 @@ msgid ""
 "By default the integration is fast-forward only: if the overlay has diverged\n"
 "from its upstream, the pull refuses rather than writing a merge commit. Use\n"
 "--rebase to replay local commits on top of the upstream, or --merge to accept\n"
-"a merge commit."
+"a merge commit.\n"
+"\n"
+"Uncommitted changes do not stop a fast-forward unless the new commits write one\n"
+"of the changed files. --rebase and --merge need a clean worktree. --autostash\n"
+"sets the changes aside and puts them back afterwards, with any of the three."
 msgstr ""
 "Obtener el repositorio remoto configurado e integrar el upstream de la rama actual.\n"
 "\n"
 "De forma predeterminada, la integración solo es de tipo «fast-forward»: si el overlay ha divergido\n"
 "de su upstream, el «pull» se rechaza en lugar de escribir una commit de fusión. Utilice\n"
 "--rebase para volver a aplicar las confirmaciones locales sobre el upstream, o --merge para aceptar\n"
-"una merge commit."
+"una merge commit.\n"
+"\n"
+"Los cambios sin confirmar no impiden un «fast-forward», salvo que los commits nuevos escriban en uno\n"
+"de los archivos modificados. --rebase y --merge necesitan un árbol de trabajo limpio. --autostash\n"
+"aparta los cambios y los restaura después, con cualquiera de los tres modos."
 
 #: cmd/bentoo/overlay_pull.go
 msgid "Replay local commits on top of the upstream"
@@ -3358,6 +3366,10 @@ msgstr "Fusionar el upstream, permitiendo un commit de merge"
 #: cmd/bentoo/overlay_pull.go
 msgid "Show what would be pulled without integrating"
 msgstr "Mostrar lo que se extraería sin integrar"
+
+#: cmd/bentoo/overlay_pull.go
+msgid "Set uncommitted changes aside during the pull and put them back afterwards"
+msgstr "Aparta los cambios sin confirmar durante el pull y los restaura después"
 
 #: cmd/bentoo/overlay_pull.go
 msgid "Resolve conflicts manually, then run 'git add' and 'git rebase --continue'"
@@ -3374,6 +3386,14 @@ msgstr "Resuelve los conflictos manualmente y, a continuación, ejecuta «git ad
 #: cmd/bentoo/overlay_pull.go
 msgid "Or abort the merge with 'git merge --abort'"
 msgstr "O bien, cancele la fusión con «git merge --abort»"
+
+#: cmd/bentoo/overlay_pull.go
+msgid "Your uncommitted changes conflict with the pulled commits and are safe in 'git stash list'."
+msgstr "Sus cambios sin confirmar entran en conflicto con los commits recibidos y están a salvo en 'git stash list'."
+
+#: cmd/bentoo/overlay_pull.go
+msgid "Resolve the conflicts shown by 'git status', then run 'git stash drop'."
+msgstr "Resuelva los conflictos que muestra 'git status' y luego ejecute 'git stash drop'."
 
 #: cmd/bentoo/overlay_push.go
 msgid "Push committed changes to remote"

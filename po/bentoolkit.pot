@@ -2965,7 +2965,11 @@ msgid ""
 "By default the integration is fast-forward only: if the overlay has diverged\n"
 "from its upstream, the pull refuses rather than writing a merge commit. Use\n"
 "--rebase to replay local commits on top of the upstream, or --merge to accept\n"
-"a merge commit."
+"a merge commit.\n"
+"\n"
+"Uncommitted changes do not stop a fast-forward unless the new commits write one\n"
+"of the changed files. --rebase and --merge need a clean worktree. --autostash\n"
+"sets the changes aside and puts them back afterwards, with any of the three."
 msgstr ""
 
 #: cmd/bentoo/overlay_pull.go
@@ -2978,6 +2982,10 @@ msgstr ""
 
 #: cmd/bentoo/overlay_pull.go
 msgid "Show what would be pulled without integrating"
+msgstr ""
+
+#: cmd/bentoo/overlay_pull.go
+msgid "Set uncommitted changes aside during the pull and put them back afterwards"
 msgstr ""
 
 #: cmd/bentoo/overlay_pull.go
@@ -2994,6 +3002,14 @@ msgstr ""
 
 #: cmd/bentoo/overlay_pull.go
 msgid "Or abort the merge with 'git merge --abort'"
+msgstr ""
+
+#: cmd/bentoo/overlay_pull.go
+msgid "Your uncommitted changes conflict with the pulled commits and are safe in 'git stash list'."
+msgstr ""
+
+#: cmd/bentoo/overlay_pull.go
+msgid "Resolve the conflicts shown by 'git status', then run 'git stash drop'."
 msgstr ""
 
 #: cmd/bentoo/overlay_push.go

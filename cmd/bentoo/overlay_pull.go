@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+
 	"github.com/obentoo/bentoolkit/internal/common/i18n"
 	"github.com/obentoo/bentoolkit/internal/common/logging"
 	"github.com/obentoo/bentoolkit/internal/overlay"
@@ -27,12 +29,17 @@ func newPullCmd() *cobra.Command {
 By default the integration is fast-forward only: if the overlay has diverged
 from its upstream, the pull refuses rather than writing a merge commit. Use
 --rebase to replay local commits on top of the upstream, or --merge to accept
-a merge commit.`),
+a merge commit.
+
+Uncommitted changes do not stop a fast-forward unless the new commits write one
+of the changed files. --rebase and --merge need a clean worktree. --autostash
+sets the changes aside and puts them back afterwards, with any of the three.`),
 		RunE: runPull,
 	}
 	cmd.Flags().BoolVar(&pullRebase, "rebase", false, i18n.N("Replay local commits on top of the upstream"))
 	cmd.Flags().BoolVar(&pullMerge, "merge", false, i18n.N("Merge the upstream, allowing a merge commit"))
 	cmd.Flags().BoolVarP(&pullDryRun, "dry-run", "n", false, i18n.N("Show what would be pulled without integrating"))
+	cmd.Flags().Bool("autostash", false, i18n.N("Set uncommitted changes aside during the pull and put them back afterwards"))
 	cmd.MarkFlagsMutuallyExclusive("rebase", "merge")
 	return cmd
 }
@@ -62,7 +69,16 @@ func runPull(cmd *cobra.Command, args []string) error {
 
 	mode := pullModeFromFlags(pullRebase, pullMerge)
 
-	result, err := overlay.Pull(ctx, appCtx.Config, mode, pullDryRun)
+	autostash, err := cmd.Flags().GetBool("autostash")
+	if err != nil {
+		return fmt.Errorf("reading --autostash: %w", err)
+	}
+	var opts []overlay.PullOption
+	if autostash {
+		opts = append(opts, overlay.WithAutostash())
+	}
+
+	result, err := overlay.Pull(ctx, appCtx.Config, mode, pullDryRun, opts...)
 	if err != nil {
 		log.Error("pulling: failed", "err", err)
 		return exitWith(1)
@@ -87,5 +103,13 @@ func runPull(cmd *cobra.Command, args []string) error {
 	}
 
 	uiInfo(result.Message)
+	if result.StashKept {
+		// Exit 1: the commits are in, but the worktree no longer holds the
+		// changes the user had, and a script must not go on as if it did.
+		log.Error("local changes kept in the stash", "reason", "they conflict with the pulled commits")
+		uiInfo(i18n.T("Your uncommitted changes conflict with the pulled commits and are safe in 'git stash list'."))
+		uiInfo(i18n.T("Resolve the conflicts shown by 'git status', then run 'git stash drop'."))
+		return exitWith(1)
+	}
 	return nil
 }
