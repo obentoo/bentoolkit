@@ -1106,6 +1106,10 @@ msgid_plural "%d retired package(s) have an upstream ahead of ::gentoo and were 
 msgstr[0] ""
 msgstr[1] ""
 
+#: cmd/bentoo/overlay_autoupdate.go internal/common/report/autoupdate_check.go
+msgid "security: fixes %s"
+msgstr ""
+
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Nothing to revive — no orphaned package has an upstream newer than ::gentoo"
 msgstr ""

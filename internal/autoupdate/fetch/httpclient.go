@@ -460,7 +460,17 @@ func (c *RetryableHTTPClient) Do(req *http.Request) (*http.Response, error) {
 // DoWithContext executes an HTTP request with retry logic, context support, and circuit
 // breaker protection. Each individual attempt is wrapped by the circuit breaker so that
 // consecutive failures cause the circuit to open and subsequent requests fail fast.
+//
+// The GitHub token is attached here and not only in applyHeaders: a caller that
+// builds its own request (the advisory lookup) would otherwise set a token and
+// still spend the 60 req/h anonymous quota. A request that already carries an
+// Authorization header keeps it.
 func (c *RetryableHTTPClient) DoWithContext(ctx context.Context, req *http.Request) (*http.Response, error) {
+	if c.githubToken != "" && isGitHubAPIURL(req.URL.String()) && req.Header.Get("Authorization") == "" {
+		req = req.Clone(ctx) // the caller's request is left as it was given
+		req.Header.Set("Authorization", "Bearer "+c.githubToken)
+	}
+
 	var lastErr error
 	var lastResp *http.Response
 

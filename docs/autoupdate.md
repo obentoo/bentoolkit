@@ -666,6 +666,13 @@ someone has built it:
   unmasked version of the same line, and lifts the ones that fix something
   (reason `security advisory …`; a `cooldown_with` group is lifted whole). Manual
   entries, commit-tracked lines and failed lookups keep their mask.
+- **Updates nobody queues are asked about too.** A held record (`hold = true`,
+  or `min_age_days`) and a retired or orphaned one (`--revivable`,
+  `--revive-list`, `--revive all`) wait for the maintainer, so the report adds
+  `security: fixes CVE-…` under each whose upstream version fixes an advisory.
+  A retired package is compared with the version ::gentoo ships. The line only
+  informs: nothing is queued or revived because of it. The JSON report carries
+  the ids of a checked package as `fixes`.
 - **`--apply all --clean` also sweeps what the cooldown released.** The version a
   mask was holding back has no claimant once the mask is lifted, and no bump
   visits that package again. The sweep's own rules decide what may go. A

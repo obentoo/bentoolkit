@@ -1283,6 +1283,10 @@ msgid_plural "%d retired package(s) have an upstream ahead of ::gentoo and were 
 msgstr[0] "%d pacote aposentado tem um upstream à frente do ::gentoo e não foi revivido: um pacote aposentado só é revivido pelo nome"
 msgstr[1] "%d pacotes aposentados têm um upstream à frente do ::gentoo e não foram revividos: um pacote aposentado só é revivido pelo nome"
 
+#: cmd/bentoo/overlay_autoupdate.go internal/common/report/autoupdate_check.go
+msgid "security: fixes %s"
+msgstr "segurança: corrige %s"
+
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Nothing to revive — no orphaned package has an upstream newer than ::gentoo"
 msgstr "Nada a reativar — nenhum pacote órfão tem um upstream mais recente do que ::gentoo"

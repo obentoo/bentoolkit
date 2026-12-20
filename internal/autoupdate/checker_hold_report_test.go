@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"sync/atomic"
 	"testing"
 
@@ -191,7 +192,7 @@ func TestFindRevivable_RetiredListedOnlyWhenAhead(t *testing.T) {
 		t.Fatalf("candidates = %+v, want only net-im/ahead", got)
 	}
 	want := ReviveCandidate{Package: "net-im/ahead", GentooVersion: "7.3.5", UpstreamVersion: "7.5.2", Retired: true, Reason: reason}
-	if got[0] != want {
+	if !reflect.DeepEqual(got[0], want) {
 		t.Errorf("candidate = %+v, want %+v", got[0], want)
 	}
 }

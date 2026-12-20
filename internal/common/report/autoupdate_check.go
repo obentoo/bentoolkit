@@ -91,6 +91,7 @@ func versionCheckSectionIn(r AutoupdateCheck, opts SectionOptions) Section {
 		}
 		state, detail := scanState(scanned, opts)
 		detail = withRequirementLines(detail, scanned.Requirements, opts)
+		detail = withFixesLine(detail, scanned.Fixes, opts)
 		s.Rows.Rows = append(s.Rows.Rows, Row{
 			Cells:  []string{scanned.Package, scanned.Type, scanned.CurrentVersion, scanned.CandidateVersion, state},
 			Detail: detail,
@@ -470,6 +471,19 @@ func withRequirementLines(detail string, reqs []Requirement, opts SectionOptions
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// withFixesLine appends the advisories an unqueued candidate fixes, so a
+// package waiting for its maintainer says when the wait is a security one.
+func withFixesLine(detail string, fixes []string, opts SectionOptions) string {
+	if len(fixes) == 0 {
+		return detail
+	}
+	line := fmt.Sprintf(opts.t(i18n.N("security: fixes %s")), strings.Join(fixes, ", "))
+	if detail == "" {
+		return line
+	}
+	return detail + "\n" + line
 }
 
 // cacheTag marks state as an answer that came from cache rather than from

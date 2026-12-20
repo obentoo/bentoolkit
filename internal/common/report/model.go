@@ -247,6 +247,10 @@ type PackageResult struct {
 	// checked report-only. With HasUpdate it is a newer upstream nobody
 	// queued, which the maintainer bumps by hand.
 	Hold bool `json:"hold"`
+	// Fixes are the advisory ids the candidate fixes, looked up only for an
+	// update nobody queued (Hold or Held). Never null: empty means none was
+	// found, or the package was not asked about.
+	Fixes []string `json:"fixes"`
 }
 
 // Requirement is one package a bump requires and whether its version is

@@ -1264,6 +1264,10 @@ msgid "%d retired package(s) have an upstream ahead of ::gentoo and were not rev
 msgid_plural "%d retired package(s) have an upstream ahead of ::gentoo and were not revived: a retirement is revived only by naming it"
 msgstr[0] "%d 个已退役软件包的上游领先于 ::gentoo，未被恢复：已退役的软件包只能按名称恢复"
 
+#: cmd/bentoo/overlay_autoupdate.go internal/common/report/autoupdate_check.go
+msgid "security: fixes %s"
+msgstr "安全：修复 %s"
+
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Nothing to revive — no orphaned package has an upstream newer than ::gentoo"
 msgstr "无需恢复 — 没有上游版本比 ::gentoo 更新的孤立软件包"

@@ -47,7 +47,9 @@ type hostPolicy struct {
 // headroom. GitHub authenticated allows ~5000 req/h with a ~900-point/min
 // secondary cap (≈15/s), so 10/s (100ms) is safe with comfortable margin;
 // self-hosted GitLab (freedesktop) is usually unauthenticated here and more
-// abuse-sensitive, so it stays at ~3.3/s. Hosts absent from this table fall back
+// abuse-sensitive, so it stays at ~3.3/s. invent.kde.org announces 180 req/min
+// to anonymous clients, so it gets 2/s: at the fallback's 6 s, its 75 URLs in
+// the registry held a revive scan for 7.5 minutes. Hosts absent from this table fall back
 // to the conservative DefaultHTTPInterval. This table is applied ONLY when
 // WithTunedHostPolicies is passed to NewRateLimiter, so the zero-config limiter
 // keeps its uniform 6s-per-host contract.
@@ -56,6 +58,7 @@ var defaultHostPolicies = map[string]hostPolicy{
 	"github.com":                {interval: 100 * time.Millisecond, burst: 2},
 	"raw.githubusercontent.com": {interval: 100 * time.Millisecond, burst: 2},
 	"gitlab.freedesktop.org":    {interval: 300 * time.Millisecond, burst: 1},
+	"invent.kde.org":            {interval: 500 * time.Millisecond, burst: 1},
 	"gitlab.com":                {interval: 300 * time.Millisecond, burst: 1},
 }
 

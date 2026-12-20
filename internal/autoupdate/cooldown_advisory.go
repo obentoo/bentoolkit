@@ -3,8 +3,6 @@ package autoupdate
 import (
 	"context"
 	"log/slog"
-	"strings"
-	"sync"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate/cooldown"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/ebuilds"
@@ -12,15 +10,11 @@ import (
 	"github.com/obentoo/bentoolkit/internal/common/logging"
 )
 
-// advisoryRecheckWorkers bounds the lookups in flight: a block holds tens of
-// entries and most of them ask the same API host.
-const advisoryRecheckWorkers = 8
-
-// advisoryQuestion asks whether a masked version fixes an advisory the
-// version its users still get is affected by.
-type advisoryQuestion struct {
-	entry        cooldown.Entry
-	url, current string
+// maskedQuestion is the lookup for one masked version, with the entry it
+// releases.
+type maskedQuestion struct {
+	entry cooldown.Entry
+	ask   advisoryQuestion
 }
 
 // RecheckAdvisories asks again, for every version already masked in block,
@@ -39,33 +33,17 @@ func RecheckAdvisories(ctx context.Context, log *slog.Logger, overlayPath string
 		return nil
 	}
 	log = logging.OrDiscard(log)
-	questions := advisoryQuestions(log, overlayPath, block, cfgs)
-	found := make([][]string, len(questions))
-
-	slots := make(chan struct{}, advisoryRecheckWorkers)
-	var wg sync.WaitGroup
-	for i, q := range questions {
-		wg.Go(func() {
-			select {
-			case slots <- struct{}{}:
-			case <-ctx.Done():
-				return
-			}
-			defer func() { <-slots }()
-			lookupCtx, cancel := context.WithTimeout(ctx, advisoryLookupTimeout)
-			defer cancel()
-			ids, err := finder.Fixed(lookupCtx, q.url, q.current, q.entry.Version)
-			if err != nil {
-				log.Warn("cooldown: security advisory lookup incomplete", "package", q.entry.Package,
-					"version", q.entry.Version, "found", strings.Join(ids, ","), "err", err)
-			}
-			found[i] = ids
-		})
+	masked := advisoryQuestions(log, overlayPath, block, cfgs)
+	questions := make([]advisoryQuestion, len(masked))
+	for i, m := range masked {
+		questions[i] = m.ask
 	}
-	wg.Wait()
+	found := fixedAdvisories(ctx, finder, func(q advisoryQuestion, found string, err error) {
+		log.Warn("cooldown: security advisory lookup incomplete", "package", q.pkg, "version", q.candidate, "found", found, "err", err)
+	}, questions)
 
 	var lifts []cooldown.Lift
-	for i, q := range questions {
+	for i, q := range masked {
 		if len(found[i]) > 0 {
 			lifts = append(lifts, block.Release(q.entry.Package, q.entry.Version, advisoryReason(found[i]))...)
 		}
@@ -74,12 +52,12 @@ func RecheckAdvisories(ctx context.Context, log *slog.Logger, overlayPath string
 }
 
 // advisoryQuestions builds the lookups of RecheckAdvisories.
-func advisoryQuestions(log *slog.Logger, overlayPath string, block *cooldown.Block, cfgs map[string]registry.PackageConfig) []advisoryQuestion {
+func advisoryQuestions(log *slog.Logger, overlayPath string, block *cooldown.Block, cfgs map[string]registry.PackageConfig) []maskedQuestion {
 	masked := map[string][]string{}
 	for _, e := range block.Entries {
 		masked[e.Package] = append(masked[e.Package], e.Version)
 	}
-	var out []advisoryQuestion
+	var out []maskedQuestion
 	for _, e := range block.Entries {
 		cfg, ok := cfgs[e.Line]
 		if e.Line == "" || !ok || cfg.URL == "" || cfg.Track == "commit" {
@@ -91,7 +69,7 @@ func advisoryQuestions(log *slog.Logger, overlayPath string, block *cooldown.Blo
 			continue
 		}
 		if current := linePredecessor(line, masked[e.Package]); current != "" {
-			out = append(out, advisoryQuestion{entry: e, url: cfg.URL, current: current})
+			out = append(out, maskedQuestion{entry: e, ask: advisoryQuestion{pkg: e.Package, url: cfg.URL, current: current, candidate: e.Version}})
 		}
 	}
 	return out

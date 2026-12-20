@@ -1302,6 +1302,10 @@ msgstr[0] "%d выведенный из обращения пакет имеет
 msgstr[1] "%d выведенных из обращения пакета имеют upstream новее ::gentoo и не были восстановлены: такой пакет восстанавливается только по имени"
 msgstr[2] "%d выведенных из обращения пакетов имеют upstream новее ::gentoo и не были восстановлены: такой пакет восстанавливается только по имени"
 
+#: cmd/bentoo/overlay_autoupdate.go internal/common/report/autoupdate_check.go
+msgid "security: fixes %s"
+msgstr "безопасность: исправляет %s"
+
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Nothing to revive — no orphaned package has an upstream newer than ::gentoo"
 msgstr "Восстанавливать нечего — ни один из бесхозных пакетов не имеет апстрима новее, чем ::gentoo"
