@@ -660,6 +660,16 @@ someone has built it:
   release skips the users' protection. `BENTOO_ADVISORY_LOOKUP=off` turns it
   off for a run without network. `--urgent` remains the manual path for a fix
   no upstream document names.
+- **An advisory published later releases the mask.** Upstreams often publish the
+  advisory days after the release that fixes it. `--apply` therefore repeats the
+  lookup at its start for every version already masked, comparing with the newest
+  unmasked version of the same line, and lifts the ones that fix something
+  (reason `security advisory …`; a `cooldown_with` group is lifted whole). Manual
+  entries, commit-tracked lines and failed lookups keep their mask.
+- **`--apply all --clean` also sweeps what the cooldown released.** The version a
+  mask was holding back has no claimant once the mask is lifted, and no bump
+  visits that package again. The sweep's own rules decide what may go. A
+  one-package `--apply <pkg> --clean` touches only that package.
 - **`--clean` and `sweep` keep what is held**: every masked version, the highest
   unmasked version below the oldest masked one, and — for each release line
   (`:slot`, `series`) holding a masked version — that line's own predecessor, so
@@ -1235,6 +1245,12 @@ dependency this host lacks, and the build gates are declined (WAIT) naming it.
   and the log says so. The same-run check for bumps without build gates still
   reads both classes, because it asks whether the published bump could be
   installed.
+- **A patch that no longer applies is FAILED, not WAIT.** Before declining for a
+  missing build dependency, the run goes up to `patches`. The sources and the
+  patches both come with the candidate, so `eapply` failing there is the
+  ebuild's fault whatever this host has installed, and the gate names the patch.
+  Any other outcome of that run, a pass included, changes nothing: the bump
+  waits for its dependencies. `overlay validate` does the same.
 - **A missing account alone does not stop the build phases.** When every
   build dependency missing is an `acct-group/*` or `acct-user/*` package, the gates
   below `install` (patches, configure, compile) still run: an account is only
