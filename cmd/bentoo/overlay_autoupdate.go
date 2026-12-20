@@ -1088,6 +1088,7 @@ func (ar *autoupdateRun) runCheck(ctx context.Context, overlayPath, configDir st
 		// command. Only the batch path reconciles the registry, so the return
 		// below must stay ahead of it.
 		checked := []autoupdate.CheckResult{*result}
+		checker.MarkHeldFixes(ctx, ar.advisoryFinder(), checked)
 		validated, planPrinted := ar.runPendingValidation(ctx, overlayPath, configDir, checked, llmCfg)
 		single := checkReport(ar.log(), checked, validated)
 		ar.presentCheckReport(single, planPrinted)
@@ -1133,6 +1134,10 @@ func (ar *autoupdateRun) runCheck(ctx context.Context, overlayPath, configDir st
 	if fixer != nil && ar.deps.checkInteractive() && !ar.behindReadOnly {
 		promptRegistryFixes(ctx, overlayPath, fixer, result.Failures, os.Stdin, newChecker)
 	}
+
+	// A held update is never queued, so this report is the only place that can
+	// say it closes a published vulnerability.
+	checker.MarkHeldFixes(ctx, ar.advisoryFinder(), result.Items)
 
 	// --revivable: in the same pass, also scan the disabled+absent entries
 	// (orphans and retirements) and report those an autoupdate could revive
@@ -1522,6 +1527,7 @@ func (ar *autoupdateRun) reportRevivableOrphans(ctx context.Context, checker *au
 	if ferr != nil {
 		ar.log().Warn("revivable-orphan scan completed with soft errors", "err", ferr)
 	}
+	checker.MarkReviveFixes(ctx, ar.advisoryFinder(), candidates)
 	displayReviveCandidates(candidates)
 }
 
@@ -2608,9 +2614,15 @@ func (ar *autoupdateRun) runReviveList(ctx context.Context, overlayPath, configD
 	// FindRevivable threads ctx into every upstream and ::gentoo lookup. Soft per-package errors are returned
 	// alongside the candidates, so a partial scan still reports what it found.
 	candidates, err := checker.FindRevivable(ctx, prov)
+	if ctx.Err() != nil {
+		// A list drawn now would claim "Nothing to revive" for a scan that
+		// stopped.
+		return failWith(1, err)
+	}
 	if err != nil {
 		ar.log().Warn("revive scan completed with soft errors", "err", err)
 	}
+	checker.MarkReviveFixes(ctx, ar.advisoryFinder(), candidates)
 
 	displayReviveCandidates(candidates)
 	return nil
@@ -2657,6 +2669,7 @@ func printReviveTable(title string, candidates []autoupdate.ReviveCandidate) {
 		if c.Retired {
 			output.Dim.Printf("    "+i18n.T("retired: %s")+"\n", retiredReason(c))
 		}
+		printReviveFixes(c)
 	}
 	fmt.Println()
 }
@@ -2695,6 +2708,15 @@ func printRetiredCommands(retired []autoupdate.ReviveCandidate) {
 	for _, c := range retired {
 		fmt.Printf("  bentoo overlay autoupdate --revive %s\n", c.Package)
 		output.Dim.Printf("    "+i18n.T("retired: %s")+"\n", retiredReason(c))
+		printReviveFixes(c)
+	}
+}
+
+// printReviveFixes names the advisories a revive would fix for ::gentoo's
+// users: what turns "upstream is ahead" into "revive this now".
+func printReviveFixes(c autoupdate.ReviveCandidate) {
+	if len(c.Fixes) > 0 {
+		output.Warning.Printf("    "+i18n.T("security: fixes %s")+"\n", strings.Join(c.Fixes, ", "))
 	}
 }
 
@@ -2766,9 +2788,13 @@ func (ar *autoupdateRun) runRevive(ctx context.Context, overlayPath, configDir, 
 	)
 	if target == "all" {
 		candidates, ferr := checker.FindRevivable(ctx, prov)
+		if ctx.Err() != nil {
+			return failWith(1, ferr)
+		}
 		if ferr != nil {
 			ar.log().Warn("revive scan completed with soft errors", "err", ferr)
 		}
+		checker.MarkReviveFixes(ctx, ar.advisoryFinder(), candidates)
 		var orphans []autoupdate.ReviveCandidate
 		orphans, retired = splitRetired(candidates)
 		if len(orphans) == 0 {

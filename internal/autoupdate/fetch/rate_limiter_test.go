@@ -37,6 +37,7 @@ func TestPerHostPolicies(t *testing.T) {
 			"github.com":                rate.Every(100 * time.Millisecond),
 			"raw.githubusercontent.com": rate.Every(100 * time.Millisecond),
 			"gitlab.freedesktop.org":    rate.Every(300 * time.Millisecond),
+			"invent.kde.org":            rate.Every(500 * time.Millisecond),
 			"gitlab.com":                rate.Every(300 * time.Millisecond),
 			"example.com":               rate.Every(6 * time.Second), // fallback unchanged
 		}

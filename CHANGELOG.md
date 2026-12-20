@@ -9,6 +9,32 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Added
+
+- `overlay autoupdate --check`, `--revivable`, `--revive-list` and `--revive all`
+  name the security advisories (`security: fixes CVE-…`) that an update nobody
+  queued would fix: a held record, or a retired package whose upstream is ahead
+  of ::gentoo. docker 29.10.2, a security release, was listed only as "upstream
+  ahead". The JSON report gains `fixes` per package.
+
+### Changed
+
+- A release that ships no `Cargo.lock` (mesa) is logged at INFO, not WARN, when
+  the crates check skips it.
+
+### Fixed
+
+- The security advisory lookup sent its GitHub requests without the configured
+  token, so a run shared the anonymous 60 requests per hour and masked versions
+  stayed unchecked with `HTTP 403`. Every request to the GitHub API now carries
+  the token.
+- `--revive-list` took over 8 minutes: it looked packages up one at a time, and
+  75 of them waited 6 seconds each for `invent.kde.org`. The scan now runs in
+  parallel (`--concurrency`), and that host is asked twice a second, within the
+  limit it announces.
+- `--revive-list` and `--revive all` interrupted part way said "Nothing to
+  revive". They now report the interruption and exit 1.
+
 ## [0.61.0] - 2026-12-20
 
 ### Added

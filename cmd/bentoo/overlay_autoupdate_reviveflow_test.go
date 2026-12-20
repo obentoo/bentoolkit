@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/obentoo/bentoolkit/internal/common/config"
@@ -99,6 +101,40 @@ func TestRunReviveList_WithCandidate(t *testing.T) {
 		&config.Config{}, config.LLMConfig{}))
 	if code != 0 {
 		t.Fatalf("runReviveList exit code = %d, want 0", code)
+	}
+}
+
+// TestRevive_ACancelledScanIsNotNothingToRevive: an interrupted scan fails with
+// the interruption instead of claiming nothing could be revived.
+func TestRevive_ACancelledScanIsNotNothingToRevive(t *testing.T) {
+	for _, mode := range []string{"list", "all"} {
+		t.Run(mode, func(t *testing.T) {
+			td := defaultDeps()
+			auOpts := testAutoupdateOptions()
+			pinReviveConcurrency(t, auOpts)
+			auOpts.only, auOpts.compile, auOpts.clean = "", false, false
+			overlay := setupTestOverlay(t)
+			writeReviveRegexConfig(t, overlay, "dev-test/foo", "http://127.0.0.1:0")
+			withFakeGentoo(td, &fakeReviveProvider{versions: map[string][]string{"dev-test/foo": {"1.0.0"}}, dir: t.TempDir()})
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+
+			run := testAutoupdateRunWith(auOpts, td)
+			var err error
+			stdout := captureStdout(t, func() {
+				if mode == "list" {
+					err = run.runReviveList(ctx, overlay, t.TempDir(), 0, &config.Config{}, config.LLMConfig{})
+				} else {
+					err = run.runRevive(ctx, overlay, t.TempDir(), "all", 0, &config.Config{}, config.LLMConfig{})
+				}
+			})
+			if exitCodeFor(err) != 1 || !errors.Is(err, context.Canceled) {
+				t.Errorf("err = %v, want exit 1 carrying context.Canceled", err)
+			}
+			if strings.Contains(stdout, "Nothing to revive") {
+				t.Errorf("a cancelled scan claimed a result:\n%s", stdout)
+			}
+		})
 	}
 }
 

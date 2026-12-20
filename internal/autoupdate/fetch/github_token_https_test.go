@@ -82,3 +82,48 @@ func TestIsGitHubAPIURL_HTTPSOnly(t *testing.T) {
 		})
 	}
 }
+
+// TestDoAttachesGitHubToken covers the callers that build their own request.
+// The advisory lookup is one: its client had the token and every request still
+// went out anonymously, so a run with 25 masked versions spent the 60 req/h
+// quota and answered HTTP 403 for the rest (2026-12-20).
+func TestDoAttachesGitHubToken(t *testing.T) {
+	const token = "ghp_automatic"
+	cases := []struct {
+		name, url, preset, wantAuth string
+	}{
+		{"http gets no token", "http://api.github.com/repos/o/r", "", ""},
+		{"another host gets no token", "https://api.osv.dev/v1/query", "", ""},
+		{"lookalike host gets no token", "https://api.github.com.evil.example/repos/o/r", "", ""},
+		{"the API host gets the token", "https://api.github.com/repos/o/r/security-advisories", "", "Bearer " + token},
+		{"the caller's own header wins", "https://api.github.com/repos/o/r", "Bearer own", "Bearer own"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tt := &tokenTransport{}
+			client := NewRetryableHTTPClient()
+			client.SetHTTPClient(&http.Client{Transport: tt})
+			client.SetGitHubToken(token)
+
+			req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, tc.url, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.preset != "" {
+				req.Header.Set("Authorization", tc.preset)
+			}
+			resp, err := client.Do(req)
+			if err != nil {
+				t.Fatalf("Do(%s): %v", tc.url, err)
+			}
+			_ = resp.Body.Close()
+
+			if got := tt.seen(tc.url); len(got) != 1 || got[0] != tc.wantAuth {
+				t.Errorf("Authorization sent to %s = %q, want %q", tc.url, got, tc.wantAuth)
+			}
+			if got := req.Header.Get("Authorization"); got != tc.preset {
+				t.Errorf("the caller's request was changed: Authorization = %q, want %q", got, tc.preset)
+			}
+		})
+	}
+}

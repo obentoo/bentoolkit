@@ -34,7 +34,8 @@ func TestDisplayReviveCandidates_SplitsRetirements(t *testing.T) {
 			{Package: "dev-libs/orphan", GentooVersion: "1.0", UpstreamVersion: "2.0"},
 			{Package: "net-im/telegram-desktop@stable", GentooVersion: "7.3.5", UpstreamVersion: "7.4.1", Retired: true,
 				Reason: "removed 2026-11-07: ::gentoo caught up"},
-			{Package: "dev-libs/legacy", GentooVersion: "1.0", UpstreamVersion: "1.1", Retired: true},
+			{Package: "dev-libs/legacy", GentooVersion: "1.0", UpstreamVersion: "1.1", Retired: true,
+				Fixes: []string{"CVE-2026-1", "GHSA-x"}},
 		})
 	})
 	for _, want := range []string{
@@ -43,7 +44,7 @@ func TestDisplayReviveCandidates_SplitsRetirements(t *testing.T) {
 		"Retired, Upstream Ahead of ::gentoo",
 		"Found 2 retired package(s) whose upstream is ahead of ::gentoo",
 		"retired: removed 2026-11-07: ::gentoo caught up",
-		"retired: no reason recorded",
+		"retired: no reason recorded\n    security: fixes CVE-2026-1, GHSA-x\n",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("output lacks %q:\n%s", want, stdout)

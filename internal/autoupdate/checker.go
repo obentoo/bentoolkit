@@ -113,6 +113,10 @@ type CheckResult struct {
 	// HasUpdate so the maintainer sees it, but nothing was queued in pending,
 	// so no validation, build or apply ever picks it up.
 	Hold bool
+	// Fixes are the advisory ids (CVE, GHSA…) UpstreamVersion fixes over
+	// CurrentVersion, filled by MarkHeldFixes for an update nobody queued. Nil
+	// means none was found or none was looked for.
+	Fixes []string
 	// Requirements is the state of each `requires` entry captured for this
 	// update, in atom order; nil for a record without requires or a bump that
 	// was held.
@@ -1373,6 +1377,10 @@ type ReviveCandidate struct {
 	// Reason is a retired record's disabled_by: the decision a revive would
 	// reverse. Empty for an orphan, and for a retirement that states none.
 	Reason string
+	// Fixes are the advisory ids (CVE, GHSA…) UpstreamVersion fixes over
+	// GentooVersion, filled by MarkReviveFixes. Nil means none was found or
+	// none was looked for.
+	Fixes []string
 }
 
 // FindRevivable scans the disabled entries in the config and reports those an
@@ -1394,110 +1402,130 @@ type ReviveCandidate struct {
 // the returned error without dropping the candidates gathered. The result is
 // sorted by package name.
 func (c *Checker) FindRevivable(ctx context.Context, prov provider.Provider) ([]ReviveCandidate, error) {
-	// Iterate in sorted order so soft-error notes (and any debugging) are
-	// deterministic; the final slice is sorted again before return.
+	// Sorted, and collected by index below, so the notes and the candidates
+	// come out in package order whatever order the lookups finish in.
 	names := make([]string, 0, len(c.config.Packages))
 	for name := range c.config.Packages {
 		names = append(names, name)
 	}
 	sort.Strings(names)
 
+	found := make([]*ReviveCandidate, len(names))
+	noted := make([]string, len(names))
+	sem := make(chan struct{}, c.concurrency)
+	var wg sync.WaitGroup
+	for i, pkg := range names {
+		// A cancelled run stops here: every lookup left would fail on the same
+		// dead context, and returning those as soft errors made the caller
+		// print "Nothing to revive" over a scan that never ran.
+		if ctx.Err() != nil {
+			break
+		}
+		sem <- struct{}{} // a holder ends with ctx, so this never outlives it
+		wg.Go(func() {
+			defer func() { <-sem }()
+			found[i], noted[i] = c.reviveCandidate(ctx, prov, pkg)
+		})
+	}
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("revive scan stopped before it finished: %w", err)
+	}
+
 	var (
 		candidates []ReviveCandidate
 		notes      []string
 	)
-	for _, pkg := range names {
-		// A cancelled run stops here: every lookup left would fail on the same
-		// dead context, and returning those as soft errors made the caller
-		// print "Nothing to revive" over a scan that never ran.
-		if err := ctx.Err(); err != nil {
-			return nil, fmt.Errorf("revive scan stopped before %s: %w", pkg, err)
+	for i := range names {
+		if found[i] != nil {
+			candidates = append(candidates, *found[i])
 		}
-		cfg := c.config.Packages[pkg]
-		// Only orphaned (disabled) entries are revivable; enabled entries are
-		// handled by the normal check flow.
-		if cfg.IsEnabled() {
-			continue
-		}
-		// A held entry is a declined package: never a candidate, and skipped
-		// before the upstream fetch. Every other disable is scanned; whether it
-		// is an orphan is the predicate the batch reconciliation uses, so the
-		// two paths cannot disagree about which records `--revive all` may take.
-		if cfg.IsHeld() {
-			continue
-		}
-
-		// Split category/package the same way getCurrentVersion does, dropping
-		// any ":slot" suffix so the ::gentoo lookup below gets a real path.
-		category, pkgName, ok := ebuilds.SplitPkgAtom(pkg)
-		if !ok {
-			notes = append(notes, fmt.Sprintf("%s: invalid package name format", pkg))
-			continue
-		}
-
-		// A genuinely orphaned package has NO ebuild left in the overlay. A
-		// disabled entry whose ebuild is still present (e.g. a manually-disabled
-		// package, or one re-added after being auto-disabled) is NOT revivable:
-		// seeding an older ::gentoo base over the newer overlay ebuild would be
-		// wrong. Only ErrNoEbuildFound — the package actually removed — qualifies.
-		// Checking the overlay first also skips the upstream/gentoo lookups for
-		// packages that are still present.
-		//
-		// The lookup has THREE outcomes: a filter matching nothing yields
-		// ErrSlotNotFound/ErrSeriesNotFound with the DIRECTORY present. That
-		// entry is neither revivable (seeding a ::gentoo base beside a newer
-		// sibling line is what the "present" skip prevents) nor worth a note.
-		// The skip stays HERE, ahead of fetchUpstreamVersion, which would fail
-		// on the same `series` and only retitle the note — at one request a scan.
-		if _, err := c.getCurrentVersion(pkg); err == nil {
-			continue // ebuild still present: disabled but not orphaned, skip silently
-		} else if errors.Is(err, ebuilds.ErrSlotNotFound) || errors.Is(err, ebuilds.ErrSeriesNotFound) {
-			continue // the entry's filter selects no line: not an orphan, not a failure
-		} else if !errors.Is(err, ebuilds.ErrNoEbuildFound) {
-			notes = append(notes, fmt.Sprintf("%s: overlay lookup failed: %v", pkg, err))
-			continue
-		}
-
-		// Highest version ::gentoo currently carries. A package ::gentoo does not
-		// have is simply not revivable from a gentoo base, so skip it silently.
-		versions, err := prov.GetPackageVersions(ctx, category, pkgName)
-		if err != nil {
-			if errors.Is(err, provider.ErrNotFound) {
-				continue
-			}
-			notes = append(notes, fmt.Sprintf("%s: gentoo lookup failed: %v", pkg, err))
-			continue
-		}
-		gentooMax := maxGentooVersion(versions)
-		if gentooMax == "" {
-			continue
-		}
-
-		// Best-effort upstream fetch; a failure just drops this package from the
-		// report (it remains disabled, exactly as before).
-		upstream, err := c.reviveUpstreamVersion(ctx, &cfg, gentooMax)
-		if err != nil {
-			notes = append(notes, fmt.Sprintf("%s: upstream fetch failed: %v", pkg, err))
-			continue
-		}
-
-		// Only report when upstream is strictly newer AND the two versions are
-		// orderable; an unparseable side must never be reported as revivable.
-		hasUpdate, comparable := c.compareVersions(upstream, gentooMax)
-		if hasUpdate && comparable {
-			candidates = append(candidates, newReviveCandidate(pkg, cfg, gentooMax, upstream))
+		if noted[i] != "" {
+			notes = append(notes, noted[i])
 		}
 	}
-
-	sort.Slice(candidates, func(i, j int) bool {
-		return candidates[i].Package < candidates[j].Package
-	})
-
 	if len(notes) > 0 {
 		return candidates, fmt.Errorf("revive scan had %d soft error(s): %s",
 			len(notes), strings.Join(notes, "; "))
 	}
 	return candidates, nil
+}
+
+// reviveCandidate answers FindRevivable for one record: the candidate, or nil
+// and, when a lookup failed, the note that says so.
+func (c *Checker) reviveCandidate(ctx context.Context, prov provider.Provider, pkg string) (*ReviveCandidate, string) {
+	cfg := c.config.Packages[pkg]
+	// Only orphaned (disabled) entries are revivable; enabled entries are
+	// handled by the normal check flow.
+	if cfg.IsEnabled() {
+		return nil, ""
+	}
+	// A held entry is a declined package: never a candidate, and skipped
+	// before the upstream fetch. Every other disable is scanned; whether it
+	// is an orphan is the predicate the batch reconciliation uses, so the
+	// two paths cannot disagree about which records `--revive all` may take.
+	if cfg.IsHeld() {
+		return nil, ""
+	}
+
+	// Split category/package the same way getCurrentVersion does, dropping
+	// any ":slot" suffix so the ::gentoo lookup below gets a real path.
+	category, pkgName, ok := ebuilds.SplitPkgAtom(pkg)
+	if !ok {
+		return nil, fmt.Sprintf("%s: invalid package name format", pkg)
+	}
+
+	// A genuinely orphaned package has NO ebuild left in the overlay. A
+	// disabled entry whose ebuild is still present (e.g. a manually-disabled
+	// package, or one re-added after being auto-disabled) is NOT revivable:
+	// seeding an older ::gentoo base over the newer overlay ebuild would be
+	// wrong. Only ErrNoEbuildFound — the package actually removed — qualifies.
+	// Checking the overlay first also skips the upstream/gentoo lookups for
+	// packages that are still present.
+	//
+	// The lookup has THREE outcomes: a filter matching nothing yields
+	// ErrSlotNotFound/ErrSeriesNotFound with the DIRECTORY present. That
+	// entry is neither revivable (seeding a ::gentoo base beside a newer
+	// sibling line is what the "present" skip prevents) nor worth a note.
+	// The skip stays HERE, ahead of fetchUpstreamVersion, which would fail
+	// on the same `series` and only retitle the note — at one request a scan.
+	if _, err := c.getCurrentVersion(pkg); err == nil {
+		return nil, "" // ebuild still present: disabled but not orphaned, skip silently
+	} else if errors.Is(err, ebuilds.ErrSlotNotFound) || errors.Is(err, ebuilds.ErrSeriesNotFound) {
+		return nil, "" // the entry's filter selects no line: not an orphan, not a failure
+	} else if !errors.Is(err, ebuilds.ErrNoEbuildFound) {
+		return nil, fmt.Sprintf("%s: overlay lookup failed: %v", pkg, err)
+	}
+
+	// Highest version ::gentoo currently carries. A package ::gentoo does not
+	// have is simply not revivable from a gentoo base, so skip it silently.
+	versions, err := prov.GetPackageVersions(ctx, category, pkgName)
+	if err != nil {
+		if errors.Is(err, provider.ErrNotFound) {
+			return nil, ""
+		}
+		return nil, fmt.Sprintf("%s: gentoo lookup failed: %v", pkg, err)
+	}
+	gentooMax := maxGentooVersion(versions)
+	if gentooMax == "" {
+		return nil, ""
+	}
+
+	// Best-effort upstream fetch; a failure just drops this package from the
+	// report (it remains disabled, exactly as before).
+	upstream, err := c.reviveUpstreamVersion(ctx, &cfg, gentooMax)
+	if err != nil {
+		return nil, fmt.Sprintf("%s: upstream fetch failed: %v", pkg, err)
+	}
+
+	// Only report when upstream is strictly newer AND the two versions are
+	// orderable; an unparseable side must never be reported as revivable.
+	hasUpdate, comparable := c.compareVersions(upstream, gentooMax)
+	if !hasUpdate || !comparable {
+		return nil, ""
+	}
+	candidate := newReviveCandidate(pkg, cfg, gentooMax, upstream)
+	return &candidate, ""
 }
 
 // newReviveCandidate is the report entry of a disabled, unheld record: an

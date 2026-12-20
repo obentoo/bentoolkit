@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,9 +24,9 @@ const maxCrateFindings = 20
 // names no crate, which has no question to answer.
 //
 // Only a difference that was READ fails. What could not be read (no archive,
-// no lock in it, no lock resembling the ebuild) is a SKIPPED with a WARN: the
-// release may ship no lock at all, as mesa does, and failing would hold every
-// bump of such a package for good.
+// no lock in it, no lock resembling the ebuild) is a SKIPPED: the release may
+// ship no lock at all, as mesa does, and failing would hold every bump of such
+// a package for good. It is logged as a WARN, or as INFO for that last case.
 func (a *Applier) cratesGate(ctx context.Context, cand candidatePaths, pkg, version string) (validate.GateResult, bool) {
 	content, err := os.ReadFile(cand.ebuildPath)
 	if err != nil {
@@ -45,7 +46,13 @@ func (a *Applier) cratesGate(ctx context.Context, cand candidatePaths, pkg, vers
 	diff, member, err := a.compareCrates(ctx, cand, ebuild, names, namesErr, bundles, pn, version)
 	var partial *partialCratesError
 	if err != nil && (!errors.As(err, &partial) || diff.Empty()) {
-		a.logger().Warn("the crates were not checked against Cargo.lock", "package", pkg, "version", version, "err", err)
+		level := slog.LevelWarn
+		if errors.Is(err, errNoCargoLock) {
+			// Nothing to fix and nothing to look at again: mesa says this on
+			// every bump, and a daily WARN hides the ones that matter.
+			level = slog.LevelInfo
+		}
+		a.logger().Log(ctx, level, "the crates were not checked against Cargo.lock", "package", pkg, "version", version, "err", err)
 		return validate.GateResult{
 			Gate:    validate.GateCrates,
 			Outcome: validate.OutcomeSkipped,
@@ -69,6 +76,9 @@ func (a *Applier) cratesGate(ctx context.Context, cand candidatePaths, pkg, vers
 		Declined: validate.DeclineCandidate,
 	}, true
 }
+
+// errNoCargoLock says the release ships no lock, so no comparison exists.
+var errNoCargoLock = errors.New("holds no Cargo.lock")
 
 // partialCratesError says the crates were compared without part of the
 // ebuild's list: a difference found is real, the absence of one proves nothing.
@@ -98,7 +108,7 @@ func (a *Applier) compareCrates(ctx context.Context, cand candidatePaths, ebuild
 		return none, "", err
 	}
 	if len(found) == 0 {
-		return none, "", fmt.Errorf("%s holds no Cargo.lock", filepath.Base(archive))
+		return none, "", fmt.Errorf("%s %w", filepath.Base(archive), errNoCargoLock)
 	}
 
 	var partial error
