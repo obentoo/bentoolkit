@@ -193,6 +193,9 @@ type CompareResult struct {
 	// Mirrors are the slots whose best ebuild lists python3_15 and that
 	// ::gentoo overtook (Verdict becomes needs-rebase) or made redundant.
 	Mirrors []mirror.Assessment
+	// ExitMet is the registry's own condition for dropping this copy, when
+	// ::gentoo meets it. It becomes a finding and never the verdict.
+	ExitMet *mirror.ExitMet
 }
 
 // CompareStatus indicates the comparison result
@@ -909,6 +912,7 @@ func EstablishFindings(report *CompareReport) {
 	findings = append(findings, baselineResultsFindings(report.Results)...)
 	findings = append(findings, mirrorAheadFindings(report.Results)...)
 	findings = append(findings, mirrorStateFindings(report.Results)...)
+	findings = append(findings, exitMetFindings(report.Results)...)
 	report.Findings = findings
 }
 
@@ -972,6 +976,7 @@ func comparePackageWithProvider(ctx context.Context, pkg repo.PackageInfo, prov 
 	if mirrorOvertaken(result.Mirrors) {
 		result.Verdict = VerdictNeedsRebase
 	}
+	result.ExitMet = exitMet(result, prov, opts.OverlayPath)
 
 	return result
 }
