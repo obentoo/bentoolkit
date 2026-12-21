@@ -20,9 +20,9 @@ require (
 	github.com/charmbracelet/bubbletea v1.3.11
 	github.com/charmbracelet/lipgloss v1.1.1
 	github.com/charmbracelet/x/ansi v0.12.1
-	github.com/charmbracelet/x/exp/teatest v0.0.0-20261216112040-67644eea694a
+	github.com/charmbracelet/x/exp/teatest v0.0.0-20261220002019-573528d801cf
 	github.com/charmbracelet/x/term v0.2.2
-	github.com/chromedp/cdproto v0.162.2
+	github.com/chromedp/cdproto v0.162.4
 	github.com/chromedp/chromedp v0.24.8
 	github.com/fatih/color v1.19.0
 	github.com/godbus/dbus/v5 v5.2.4
@@ -61,7 +61,7 @@ require (
 	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/telemetry v0.0.0-20261214143820-2dbfcac1dc2e // indirect
+	golang.org/x/telemetry v0.0.0-20261218152845-530bf53207a7 // indirect
 	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/tools v0.54.0 // indirect
 	golang.org/x/vuln v1.11.0 // indirect
