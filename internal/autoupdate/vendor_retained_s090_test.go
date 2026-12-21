@@ -119,6 +119,26 @@ func TestRetainedTreeWithUnpublishedVendorIsPublishedThenPromoted(t *testing.T) 
 		}
 	})
 
+	t.Run("an upload command does not re-upload a tarball already served", func(t *testing.T) {
+		e := s090ApplyFixture(t, s090UploadCmd, false)
+		e.applier.validateUnproven = false
+		e.applier.Validate(t.Context(), s090Pkg, validate.DepthCompile)
+
+		// An earlier apply uploaded these bytes, then failed before promoting.
+		e.mu.Lock()
+		e.uploaded = []byte(s090TarballBytes)
+		e.mu.Unlock()
+		e.exec.uploadFail = true // expired credentials: an upload would fail
+
+		result, err := e.s090ReapplyPromotes(t)
+		if err != nil || !result.Success || !e.published() {
+			t.Fatalf("Apply = (%+v, %v), want the bump promoted from the served tarball", result, err)
+		}
+		if len(e.uploads) != 0 {
+			t.Errorf("uploads %v, want none: the URL already serves the digested bytes", e.uploads)
+		}
+	})
+
 	t.Run("upload fails then apply", func(t *testing.T) {
 		e := s090ApplyFixture(t, s090UploadCmd, false)
 		e.exec.uploadFail = true

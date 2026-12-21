@@ -75,14 +75,18 @@ func sandboxArgs(readOnly []string, tmpdir, dir, name string, arg []string) []st
 // Portage's own user and group set to the invoking user's (the sandbox's user
 // namespace maps no other, so Portage's chown to `portage` would fail), the
 // installed files' owner set to that same user for the same reason (dobin and
-// dosbin chown to PORTAGE_INST_UID, which defaults to root), and ccache disabled, because a writable shared cache would let the build plant
-// objects a later, real build links.
+// dosbin chown to PORTAGE_INST_UID, which defaults to root), ccache disabled,
+// because a writable shared cache would let the build plant objects a later,
+// real build links, and DONT_MOUNT_BOOT set: mount-boot.eclass's pkg_pretend
+// checks the host's /boot, which the sandbox binds read-only, and dies before
+// any build phase (sys-apps/memtest86+-9.20, 2026-12-21). The gates never
+// merge, so /boot is never written.
 func sandboxEnv(env []string, tmpdir, userName, groupName string) []string {
-	out := make([]string, 0, len(env)+6)
+	out := make([]string, 0, len(env)+7)
 	for _, kv := range env {
 		name, _, _ := strings.Cut(kv, "=")
 		switch name {
-		case "PORTAGE_TMPDIR", "PORTAGE_USERNAME", "PORTAGE_GRPNAME", "PORTAGE_INST_UID", "PORTAGE_INST_GID":
+		case "PORTAGE_TMPDIR", "PORTAGE_USERNAME", "PORTAGE_GRPNAME", "PORTAGE_INST_UID", "PORTAGE_INST_GID", "DONT_MOUNT_BOOT":
 			continue
 		}
 		out = append(out, kv)
@@ -93,6 +97,7 @@ func sandboxEnv(env []string, tmpdir, userName, groupName string) []string {
 		"PORTAGE_GRPNAME="+groupName,
 		"PORTAGE_INST_UID="+strconv.Itoa(os.Getuid()),
 		"PORTAGE_INST_GID="+strconv.Itoa(os.Getgid()),
+		"DONT_MOUNT_BOOT=1",
 	)
 	return withFeatureDisabled(out, "ccache")
 }

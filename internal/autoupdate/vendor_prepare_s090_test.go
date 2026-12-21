@@ -38,6 +38,7 @@ type s090Transport struct {
 	mu     sync.Mutex
 	routes map[string]func() s090Resp
 	seen   []s090Request
+	raw    []s090RawRequest
 }
 
 func (tr *s090Transport) set(method, url string, r s090Resp) {
@@ -60,8 +61,10 @@ func (tr *s090Transport) setFunc(method, url string, fn func() s090Resp) {
 
 func (tr *s090Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	tr.mu.Lock()
-	tr.seen = append(tr.seen, s090Request{req.Method, req.URL.String()})
-	fn := tr.routes[req.Method+" "+req.URL.String()]
+	tr.raw = append(tr.raw, s090RawRequest{req.Method, req.URL.String()})
+	route := s090RouteURL(req.URL)
+	tr.seen = append(tr.seen, s090Request{req.Method, route})
+	fn := tr.routes[req.Method+" "+route]
 	tr.mu.Unlock()
 	r := s090Resp{status: http.StatusNotFound}
 	if fn != nil {

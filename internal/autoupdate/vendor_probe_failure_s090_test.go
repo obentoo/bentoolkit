@@ -20,7 +20,7 @@ type s090HangingHead struct {
 }
 
 func (h s090HangingHead) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.Method == http.MethodHead && req.URL.String() == h.uri {
+	if req.Method == http.MethodHead && s090RouteURL(req.URL) == h.uri {
 		<-req.Context().Done()
 		return nil, req.Context().Err()
 	}

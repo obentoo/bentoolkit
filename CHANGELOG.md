@@ -9,6 +9,30 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Fixed
+
+- `overlay autoupdate --apply` no longer uploads a retained vendor tarball
+  again when its URL already serves the bytes the Manifest digests. With an
+  `upload_command` set, the retry after an upload that succeeded (and a
+  promotion that did not) ran the upload a second time, and failed once the
+  uploader's credentials had expired (proton-mail-bridge 3.27.3, 2026-12-21).
+- `overlay autoupdate` no longer makes the distfiles CDN cache a 404 for a
+  vendor tarball before it is uploaded. The `--check` probe and the `--apply`
+  check for a manual upload asked the bare URL, which Cloudflare then answered
+  with a cached 404 for a year, so even a successful upload needed a manual
+  purge (proton-mail-bridge 3.27.3, 2026-12-21). Those requests now carry a
+  fresh query string; the bare URL is asked only once the origin serves the
+  tarball.
+- A bump to a version ::gentoo does not carry now rewrites `KEYWORDS` to
+  `~amd64` even when the old version was not a ::gentoo one either. Copies
+  already ahead of ::gentoo kept ::gentoo's keywords bump after bump; `overlay
+  compare` listed 204 such versions, among them stable keywords on
+  `app-arch/rpm-6.1.1`.
+- The host build gates no longer die in `pkg_pretend` for packages that
+  inherit `mount-boot` (sys-apps/memtest86+): the eclass checked the host's
+  `/boot`, which the sandbox mounts read-only. The sandbox now sets
+  `DONT_MOUNT_BOOT=1`; the gates never merge, so `/boot` is never written.
+
 ## [0.62.0] - 2026-12-21
 
 ### Added

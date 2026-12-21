@@ -107,7 +107,10 @@ func (s *sweeper) prepareVendorDistfile(ctx context.Context, stagedRoot, pkg, ve
 		return VendorOutcome{}, nil
 	}
 
-	status, err := s.headStatus(ctx, c.VendorURI)
+	// The probe carries a fresh query string: a 404 for the bare URL, cached
+	// by the distfiles CDN before the upload, outlives the upload (see
+	// cacheBypassURI).
+	status, err := s.headStatus(ctx, cacheBypassURI(c.VendorURI))
 	switch {
 	case err == nil && status == http.StatusNotFound:
 		return s.generateVendor(ctx, c, pkg, version, distdir)
