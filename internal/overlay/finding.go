@@ -285,6 +285,10 @@ const (
 	// may be ::gentoo's own later edit, so it is a retire candidate to compare
 	// by hand, never a "kept" divergence.
 	FindingMirrorUnattributed
+	// FindingExitConditionMet is a patched copy whose registry text says when
+	// it can go ("once ::gentoo ships >=X"), and ::gentoo now meets that. It
+	// informs only: the copy is compared by hand before it is retired.
+	FindingExitConditionMet
 )
 
 // String returns the finding's stable word, used in a report and in an export.
@@ -308,6 +312,8 @@ func (k FindingKind) String() string {
 		return "mirror-kept"
 	case FindingMirrorUnattributed:
 		return "mirror-unattributed"
+	case FindingExitConditionMet:
+		return "exit-condition-met"
 	case FindingUndeclaredDivergence:
 		return "undeclared-divergence"
 	case FindingDeclaredDivergence:

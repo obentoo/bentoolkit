@@ -39,6 +39,9 @@ func TestPerHostPolicies(t *testing.T) {
 			"gitlab.freedesktop.org":    rate.Every(300 * time.Millisecond),
 			"invent.kde.org":            rate.Every(500 * time.Millisecond),
 			"gitlab.com":                rate.Every(300 * time.Millisecond),
+			"download.gnome.org":        rate.Every(500 * time.Millisecond),
+			"pypi.org":                  rate.Every(500 * time.Millisecond),
+			"registry.npmjs.org":        rate.Every(500 * time.Millisecond),
 			"example.com":               rate.Every(6 * time.Second), // fallback unchanged
 		}
 		for h, want := range cases {

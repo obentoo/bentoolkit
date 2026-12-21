@@ -49,7 +49,10 @@ type hostPolicy struct {
 // self-hosted GitLab (freedesktop) is usually unauthenticated here and more
 // abuse-sensitive, so it stays at ~3.3/s. invent.kde.org announces 180 req/min
 // to anonymous clients, so it gets 2/s: at the fallback's 6 s, its 75 URLs in
-// the registry held a revive scan for 7.5 minutes. Hosts absent from this table fall back
+// the registry held a revive scan for 7.5 minutes. download.gnome.org, pypi.org
+// and registry.npmjs.org serve static metadata through a CDN and announce no
+// limit; at the fallback, GNOME's 60 URLs alone made --check last 6 minutes, so
+// they get 2/s too. Hosts absent from this table fall back
 // to the conservative DefaultHTTPInterval. This table is applied ONLY when
 // WithTunedHostPolicies is passed to NewRateLimiter, so the zero-config limiter
 // keeps its uniform 6s-per-host contract.
@@ -60,6 +63,9 @@ var defaultHostPolicies = map[string]hostPolicy{
 	"gitlab.freedesktop.org":    {interval: 300 * time.Millisecond, burst: 1},
 	"invent.kde.org":            {interval: 500 * time.Millisecond, burst: 1},
 	"gitlab.com":                {interval: 300 * time.Millisecond, burst: 1},
+	"download.gnome.org":        {interval: 500 * time.Millisecond, burst: 1},
+	"pypi.org":                  {interval: 500 * time.Millisecond, burst: 1},
+	"registry.npmjs.org":        {interval: 500 * time.Millisecond, burst: 1},
 }
 
 // RateLimiter manages request rate limiting for LLM and HTTP requests.

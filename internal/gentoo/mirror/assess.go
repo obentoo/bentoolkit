@@ -213,12 +213,7 @@ func Assess(overlay, gentoo, category, pn, patched string) ([]Assessment, error)
 		if !ListsTarget(top.body, Target) {
 			continue
 		}
-		var visible []version
-		for _, v := range theirs {
-			if v.slotOK && v.slot == slot && v.keyworded && !MaskedBy(masks, v.pvr, v.slot, v.sub, true) {
-				visible = append(visible, v)
-			}
-		}
+		visible := visibleIn(theirs, masks, slot)
 		if len(visible) == 0 {
 			continue
 		}

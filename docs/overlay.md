@@ -385,6 +385,15 @@ another SLOT is not an overtake. `bentoo overlay autoupdate --check` reports
 the same and queues the re-mirror (see
 [When ::gentoo overtakes a mirror](autoupdate.md#when-gentoo-overtakes-a-mirror)).
 
+**Copies whose exit condition is met.** A `patched` text often says when the
+copy can go: "once ::gentoo ships >=1.4.0", "once it ships the version carried
+here with python3_15". With the local tree, compare checks that sentence: when
+::gentoo's best visible version in the same SLOT is at or above both the
+version named and ours (and lists `python3_15`, if asked), the row gets an
+`exit-condition-met` finding. The verdict stays `keep`, because the copy may
+have gained another reason since: compare the two, then retire it. A condition
+with more to it ("with Signalsmith handled", ", unless …") is left to you.
+
 **Options:**
 
 | Flag | Description | Default |

@@ -16,9 +16,16 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   queued would fix: a held record, or a retired package whose upstream is ahead
   of ::gentoo. docker 29.10.2, a security release, was listed only as "upstream
   ahead". The JSON report gains `fixes` per package.
+- `overlay compare` names the copies whose own exit condition is met
+  (`exit-condition-met`): the registry's `patched` text says "remove the copy
+  once ::gentoo ships >=X" and ::gentoo now does. Five such copies stayed in
+  the overlay unnoticed, listed as plain `keep`. The verdict is unchanged.
 
 ### Changed
 
+- `--check` asks `download.gnome.org`, `pypi.org` and `registry.npmjs.org` twice
+  a second instead of once every 6 seconds. GNOME's 60 packages alone made a full
+  check last over 6 minutes; it now takes about a minute and a half.
 - A release that ships no `Cargo.lock` (mesa) is logged at INFO, not WARN, when
   the crates check skips it.
 
