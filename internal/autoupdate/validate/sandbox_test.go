@@ -60,12 +60,13 @@ func TestSandboxArgs_HidesSecretsAndExposesOnlyTheBuildInputs(t *testing.T) {
 func TestSandboxEnv(t *testing.T) {
 	env := sandboxEnv([]string{
 		"PATH=/usr/bin", "FEATURES=sandbox ccache", "PORTAGE_TMPDIR=/elsewhere", "PORTAGE_GRPNAME=portage",
-		"PORTAGE_INST_UID=0", "PORTAGE_INST_GID=0",
+		"PORTAGE_INST_UID=0", "PORTAGE_INST_GID=0", "DONT_MOUNT_BOOT=",
 	}, "/var/tmp/sb", "alice", "users")
 
 	want := []string{"PATH=/usr/bin", "FEATURES=sandbox ccache -ccache",
 		"PORTAGE_TMPDIR=/var/tmp/sb", "PORTAGE_USERNAME=alice", "PORTAGE_GRPNAME=users",
-		"PORTAGE_INST_UID=" + strconv.Itoa(os.Getuid()), "PORTAGE_INST_GID=" + strconv.Itoa(os.Getgid())}
+		"PORTAGE_INST_UID=" + strconv.Itoa(os.Getuid()), "PORTAGE_INST_GID=" + strconv.Itoa(os.Getgid()),
+		"DONT_MOUNT_BOOT=1"}
 	slices.Sort(env)
 	slices.Sort(want)
 	if !slices.Equal(env, want) {

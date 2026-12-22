@@ -78,14 +78,18 @@ func (a *Applier) publishVendorDistfile(ctx context.Context, cand candidatePaths
 }
 
 // publishRetainedVendor publishes the tarball a retained tree digests before
-// the tree is promoted (see retainedVendor). With no upload command a tarball
-// the operator already uploaded is accepted once its served bytes match the
-// Manifest's; otherwise it is the same publication as on the gating path.
+// the tree is promoted (see retainedVendor). A tarball already served with the
+// bytes the Manifest digests is accepted as published, whoever uploaded it:
+// the operator by hand, or an earlier apply whose upload succeeded and whose
+// promotion failed afterwards. Uploading it again, even with an upload
+// command, only makes the retry depend on credentials that may have expired
+// since (proton-mail-bridge-3.27.3, 2026-12-21). Otherwise it is the same
+// publication as on the gating path.
 func (a *Applier) publishRetainedVendor(ctx context.Context, cand candidatePaths, pkg, version string, out VendorOutcome, result *ApplyResult) error {
 	if !out.Generated {
 		return nil
 	}
-	if len(a.vendorConfig.UploadCommand) == 0 && a.vendorServed(ctx, out) {
+	if a.vendorServed(ctx, out) {
 		a.logger().Info("vendor: the kept tarball is already served with the digested bytes",
 			"package", pkg, "version", version, "uri", out.URI)
 		return nil
@@ -100,9 +104,17 @@ func (a *Applier) vendorServed(ctx context.Context, out VendorOutcome) bool {
 	if a.httpClient == nil {
 		return false
 	}
-	served, err := a.servedSHA512(ctx, out.URI)
-	if err != nil {
+	// The origin is asked first through a fresh query string, so an operator
+	// who has not uploaded yet does not get the bare URL's 404 cached. Only
+	// once the object exists is the bare URL, the one users fetch, asked.
+	served, err := a.servedSHA512(ctx, cacheBypassURI(out.URI))
+	if err != nil || served != out.SHA512 {
 		a.logger().Debug("vendor: the kept tarball is not served yet", "uri", out.URI, "err", err)
+		return false
+	}
+	served, err = a.servedSHA512(ctx, out.URI)
+	if err != nil {
+		a.logger().Debug("vendor: the origin serves the kept tarball but its URL does not", "uri", out.URI, "err", err)
 		return false
 	}
 	return served == out.SHA512
@@ -272,6 +284,19 @@ func (a *Applier) servedSHA512(ctx context.Context, uri string) (string, error) 
 // errServedNotFound is a 404 from the vendor URI during verification.
 var errServedNotFound = errors.New("HTTP 404")
 
+// cacheBypassURI returns uri with a query string no earlier request used. A
+// distfiles CDN keys its cache on the query string and keeps a 404 for a year
+// regardless of no-cache (distfiles.obentoo.org, 2026-11-20 and 2026-12-21),
+// so any request made before an upload must carry one: a bare-URL probe would
+// leave every user's later fetch on that cached 404 until a manual purge.
+func cacheBypassURI(uri string) string {
+	sep := "?"
+	if strings.Contains(uri, "?") {
+		sep = "&"
+	}
+	return fmt.Sprintf("%s%sbentoo-verify=%d", uri, sep, time.Now().UnixNano())
+}
+
 // cachedNotFound tells an object that was never served from one a CDN still
 // answers 404 for: a distfiles CDN can cache a 404 for a year and ignore
 // no-cache, while a query string is part of its cache key. When the origin,
@@ -279,12 +304,7 @@ var errServedNotFound = errors.New("HTTP 404")
 // names the purge the operator owes, because every user's fetch would still
 // get the cached 404.
 func (a *Applier) cachedNotFound(ctx context.Context, out VendorOutcome) error {
-	sep := "?"
-	if strings.Contains(out.URI, "?") {
-		sep = "&"
-	}
-	nonce := fmt.Sprintf("%sbentoo-verify=%d", sep, time.Now().UnixNano())
-	served, err := a.servedSHA512(ctx, out.URI+nonce)
+	served, err := a.servedSHA512(ctx, cacheBypassURI(out.URI))
 	if err != nil || served != out.SHA512 {
 		return errServedNotFound
 	}

@@ -312,10 +312,13 @@ func s103Cases() []s103Case {
 			ebuild: s103LookAlikes, want: s103LookAlikesConverted,
 		},
 		{
-			name:       "hostile collapse: ::gentoo carries the package but not the old version (never a mirror)",
+			// A copy already ahead of ::gentoo is converted too: keeping
+			// ::gentoo's keywords bump after bump left 204 versions with
+			// keywords no arch team reviewed (overlay compare, 2026-12-21).
+			name:       "already ahead: ::gentoo carries the package but not the old version",
 			oldVersion: "1.0", newVersion: "1.1",
 			gentoo: s103Gentoo("0.9"),
-			ebuild: s103Mirror, want: s103Mirror,
+			ebuild: s103Mirror, want: s103MirrorConverted,
 		},
 		// --- Hostile: the identity rule wrongly SPLITTING one version in two (A1).
 		{

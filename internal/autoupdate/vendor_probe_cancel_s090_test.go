@@ -19,7 +19,7 @@ type s090CancelOnHead struct {
 }
 
 func (c s090CancelOnHead) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.Method == http.MethodHead && req.URL.String() == c.uri {
+	if req.Method == http.MethodHead && s090RouteURL(req.URL) == c.uri {
 		c.cancel()
 		<-req.Context().Done()
 		return nil, req.Context().Err()

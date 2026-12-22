@@ -32,24 +32,47 @@ var revisionSuffixRe = regexp.MustCompile(`-r[0-9]+$`)
 // the production case, and guessing there would rewrite KEYWORDS on every
 // bump of an unsynced host.
 func pastGentoo(gentooPath, category, pn, oldPV, newPV string) (past, known bool) {
+	carried, newBase, known := gentooCarried(gentooPath, category, pn, newPV)
+	if carried == nil {
+		return false, known
+	}
+	oldBase := revisionSuffixRe.ReplaceAllString(oldPV, "")
+	return carried[oldBase] && !carried[newBase], true
+}
+
+// aheadOfGentoo reports whether newPV is a version ::gentoo does not carry, of
+// a package ::gentoo does carry. A package ::gentoo lacks is overlay-only and
+// keeps its own KEYWORDS; known has pastGentoo's meaning.
+func aheadOfGentoo(gentooPath, category, pn, newPV string) (ahead, known bool) {
+	carried, newBase, known := gentooCarried(gentooPath, category, pn, newPV)
+	if len(carried) == 0 {
+		return false, known
+	}
+	return !carried[newBase], true
+}
+
+// gentooCarried reads the base versions ::gentoo carries of category/pn, and
+// newPV without its -rN. carried is nil when there is nothing to compare: no
+// tree (known false), a live newPV, or a package ::gentoo does not have.
+func gentooCarried(gentooPath, category, pn, newPV string) (carried map[string]bool, newBase string, known bool) {
 	if gentooPath == "" {
-		return false, false
+		return nil, "", false
 	}
 	if info, err := os.Stat(gentooPath); err != nil || !info.IsDir() {
-		return false, false
+		return nil, "", false
 	}
-	newBase := revisionSuffixRe.ReplaceAllString(newPV, "")
+	newBase = revisionSuffixRe.ReplaceAllString(newPV, "")
 	if strings.HasSuffix(newBase, "9999") {
-		return false, true
+		return nil, newBase, true
 	}
 	entries, err := os.ReadDir(filepath.Join(gentooPath, category, pn))
 	if errors.Is(err, fs.ErrNotExist) {
-		return false, true
+		return nil, newBase, true
 	}
 	if err != nil {
-		return false, false
+		return nil, newBase, false
 	}
-	carried := make(map[string]bool, len(entries))
+	carried = make(map[string]bool, len(entries))
 	for _, e := range entries {
 		version, ok := strings.CutPrefix(e.Name(), pn+"-")
 		if !ok || e.IsDir() {
@@ -61,8 +84,7 @@ func pastGentoo(gentooPath, category, pn, oldPV, newPV string) (past, known bool
 		}
 		carried[revisionSuffixRe.ReplaceAllString(version, "")] = true
 	}
-	oldBase := revisionSuffixRe.ReplaceAllString(oldPV, "")
-	return carried[oldBase] && !carried[newBase], true
+	return carried, newBase, true
 }
 
 // overlayBaselineKeywords is what a bump past ::gentoo is keyworded with: the
@@ -123,14 +145,19 @@ func insertKeywordsTag(body []byte) []byte {
 }
 
 // convertMirrorBump applies convertMirrorKeywords to the candidate at
-// ebuildPath when the bump in update leaves ::gentoo behind. An unknown
-// ::gentoo (no tree) converts nothing; the apply summary says so once.
+// ebuildPath when its new version is one ::gentoo does not carry, of a package
+// ::gentoo does carry. The old version does not have to be a ::gentoo one:
+// a copy already ahead kept ::gentoo's keywords bump after bump, which left
+// 204 such versions in the overlay by 2026-12-21. The mirror header is only
+// rewritten when the bump leaves a ::gentoo version behind, because its new
+// wording names that version. An unknown ::gentoo (no tree) converts nothing;
+// the apply summary says so once.
 func (a *Applier) convertMirrorBump(ebuildPath, pkg string, update *PendingUpdate) error {
 	category, pn, ok := ebuilds.SplitPkgAtom(pkg)
 	if !ok {
 		return nil
 	}
-	if past, known := pastGentoo(a.gentooPath, category, pn, update.CurrentVersion, update.NewVersion); !past || !known {
+	if ahead, known := aheadOfGentoo(a.gentooPath, category, pn, update.NewVersion); !ahead || !known {
 		return nil
 	}
 	body, err := os.ReadFile(ebuildPath) //nolint:gosec // G304: ebuildPath is the candidate applySubstitutions was handed, inside the overlay or its staged tree
@@ -138,8 +165,10 @@ func (a *Applier) convertMirrorBump(ebuildPath, pkg string, update *PendingUpdat
 		return fmt.Errorf("reading %s to convert its mirror KEYWORDS: %w", ebuildPath, err)
 	}
 	converted, changed := convertMirrorKeywords(body)
-	if header, ok := rewriteMirrorHeader(converted, update.CurrentVersion, update.NewVersion); ok {
-		converted, changed = header, true
+	if past, _ := pastGentoo(a.gentooPath, category, pn, update.CurrentVersion, update.NewVersion); past {
+		if header, ok := rewriteMirrorHeader(converted, update.CurrentVersion, update.NewVersion); ok {
+			converted, changed = header, true
+		}
 	}
 	if !changed {
 		return nil

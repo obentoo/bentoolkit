@@ -893,16 +893,17 @@ version passes, since carrying it forward already gives ::gentoo's copy.
 #### When a bump leaves ::gentoo behind
 
 Many overlay ebuilds are same-version mirrors of ::gentoo that only widen
-`PYTHON_COMPAT`, and they keep ::gentoo's `KEYWORDS`. When a bump moves such a
-copy from a version ::gentoo carries to one it does not (revisions ignored on
-both sides), the copy is no longer a mirror, so the applier converts its
-mechanical half:
+`PYTHON_COMPAT`, and they keep ::gentoo's `KEYWORDS`. When a bump moves a
+copy of a package ::gentoo carries to a version ::gentoo does not (revisions
+ignored on both sides), the copy is no longer a mirror, so the applier converts
+its mechanical half. This holds whether or not the old version was a ::gentoo
+one: a copy already ahead used to keep ::gentoo's keywords bump after bump.
 
 - a single-line `KEYWORDS="…"` becomes `KEYWORDS="~amd64"`, the overlay
   baseline;
 - a `# BENTOO-DIVERGENCE: KEYWORDS - ~amd64 only: …` tag is added beside the
   other divergence tags, unless a KEYWORDS tag is already there;
-- the overlay's template header, exactly `# Mirrored from ::gentoo only to add
+- when the old version is one ::gentoo carries, the overlay's template header, exactly `# Mirrored from ::gentoo only to add
   python3_15: no code change is needed` / `# for it. Drop this copy once
   ::gentoo lists python3_15.`, becomes `# Based on ::gentoo's <old> ebuild,
   bumped ahead of ::gentoo to <new> with python3_15 added to PYTHON_COMPAT.`;
@@ -2027,6 +2028,12 @@ before it existed stays unreachable. When the URL still answers 404 but the
 origin, reached with a cache-busting query string, serves the right bytes, the
 error says to purge that URL from the CDN cache and re-run `--apply`. A cache
 rule that does not cache 404s avoids the purge.
+
+To keep a run from creating that cached 404 itself, every request made before
+the tarball is known to exist carries a fresh `?bentoo-verify=<n>` query string:
+the `--check` probe that decides to generate the tarball, and the `--apply`
+check for a manual upload. The bare URL, the one users fetch, is asked only
+after the origin has served the right bytes.
 
 `--timeout` (see [Timeouts](behaviour.md#timeouts)) also bounds the HEAD probe
 of an `--apply` run.
