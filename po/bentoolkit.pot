@@ -1537,6 +1537,16 @@ msgid "Note: no local ::gentoo tree could be read (set BENTOO_GENTOO_REPO), so n
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%d mirror(s) ::gentoo edited in place after we copied them, at the same version: re-derive each from ::gentoo's ebuild plus python3_15"
+msgid_plural "%d mirror(s) ::gentoo edited in place after we copied them, at the same version: re-derive each from ::gentoo's ebuild plus python3_15"
+msgstr[0] ""
+msgstr[1] ""
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "(no tag says what is ours)"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
 msgid "%d mirror(s) ::gentoo passed with python3_15 after dropping the version they copy: what differs cannot be attributed to the overlay, so compare each with ::gentoo's ebuild and retire it unless something of ours remains"
 msgid_plural "%d mirror(s) ::gentoo passed with python3_15 after dropping the version they copy: what differs cannot be attributed to the overlay, so compare each with ::gentoo's ebuild and retire it unless something of ours remains"
 msgstr[0] ""

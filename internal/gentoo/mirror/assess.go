@@ -39,6 +39,10 @@ const (
 	// tell our divergence from ::gentoo's own later edit, so neither "kept"
 	// nor "redundant" is claimed (Assessment.Unattributed).
 	StateUnattributed
+	// StateStale means both sides carry the same version, ::gentoo's without
+	// python3_15, and ::gentoo edited its ebuild after we copied it
+	// (Assessment.Stale): the mirror is needed, and it lacks that edit.
+	StateStale
 )
 
 // String is the state's word in logs and reports.
@@ -52,6 +56,8 @@ func (s State) String() string {
 		return "kept"
 	case StateUnattributed:
 		return "unattributed"
+	case StateStale:
+		return "stale"
 	case StateCurrent:
 		return "current"
 	}
@@ -82,9 +88,13 @@ type Assessment struct {
 	// Unattributed is, for StateUnattributed, what our copy has that no
 	// ::gentoo ebuild has, in one English phrase: evidence, not a divergence.
 	Unattributed string
+	// Stale is, for StateStale, how ::gentoo's ebuild and the files/ entries
+	// ours uses differ from our copy, in one English phrase.
+	Stale string
 	// PythonOnlyTags reports whether the ebuild's BENTOO-DIVERGENCE tags
 	// exist and declare nothing beyond the python target. With
-	// StateUnattributed it makes the mirror a retire candidate.
+	// StateUnattributed it makes the mirror a retire candidate, and with
+	// StateStale it makes the difference ::gentoo's.
 	PythonOnlyTags bool
 	// Acknowledged is, for StateKept, whether the ebuild's header and tags
 	// already say python3_15 is no longer its reason (Acknowledges): the
@@ -115,6 +125,8 @@ func (a Assessment) Detail() string {
 		}
 		return fmt.Sprintf("unattributed: %s now in ::gentoo (%s-%s, SLOT %s, above our %s), and ::gentoo no longer carries %s-%s, the version we mirrored: %s; %s",
 			Target, a.Package, a.Gentoo, a.Slot, a.Ours, a.Package[strings.IndexByte(a.Package, '/')+1:], a.Ours, a.Unattributed, advice)
+	case StateStale:
+		return a.staleDetail()
 	case StateCurrent:
 	}
 	return fmt.Sprintf("current: our mirror %s-%s (SLOT %s) is ahead of ::gentoo's %s", a.Package, a.Ours, a.Slot, a.Gentoo)
@@ -178,7 +190,9 @@ func best(vs []version) version {
 // ::gentoo's same version when it has one, else against all its ebuilds), or
 // whose files/ entries the ebuild uses are not ::gentoo's bytes
 // (FilesDiverging), is StateKept, never redundant. dev-debug/rr-5.10.0 adds an
-// OpenRC initd ::gentoo's lacks; retiring it would drop the service.
+// OpenRC initd ::gentoo's lacks; retiring it would drop the service. The same
+// content read makes a declared mirror of ::gentoo's very version, still without
+// python3_15 there, StateStale (staleness).
 //
 // It claims nothing without evidence: a slot it cannot resolve on either side,
 // a ::gentoo version without an amd64 keyword or masked by ::gentoo's
@@ -235,6 +249,14 @@ func Assess(overlay, gentoo, category, pn, patched string) ([]Assessment, error)
 				return nil, err
 			}
 			classifyCaughtUp(&a, top, pn, k)
+		case cmp == 0 && a.Declared:
+			if a.Stale, err = staleness(overlay, gentoo, category, pn, top, g); err != nil {
+				return nil, err
+			}
+			if a.Stale != "" {
+				a.State = StateStale
+				_, a.PythonOnlyTags = declaredBeyondTarget(top.body)
+			}
 		}
 		out = append(out, a)
 	}

@@ -1676,6 +1676,15 @@ msgid "Note: no local ::gentoo tree could be read (set BENTOO_GENTOO_REPO), so n
 msgstr "注意：无法读取本地 ::gentoo 树（请设置 BENTOO_GENTOO_REPO），因此未检查任何升级是否超过 ::gentoo"
 
 #: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%d mirror(s) ::gentoo edited in place after we copied them, at the same version: re-derive each from ::gentoo's ebuild plus python3_15"
+msgid_plural "%d mirror(s) ::gentoo edited in place after we copied them, at the same version: re-derive each from ::gentoo's ebuild plus python3_15"
+msgstr[0] "%d 个镜像在我们复制之后被 ::gentoo 就地修改（版本相同）：请根据 ::gentoo 的 ebuild 加上 python3_15 重新生成"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "(no tag says what is ours)"
+msgstr "（没有标签说明哪些是我们的改动）"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
 msgid "%d mirror(s) ::gentoo passed with python3_15 after dropping the version they copy: what differs cannot be attributed to the overlay, so compare each with ::gentoo's ebuild and retire it unless something of ours remains"
 msgid_plural "%d mirror(s) ::gentoo passed with python3_15 after dropping the version they copy: what differs cannot be attributed to the overlay, so compare each with ::gentoo's ebuild and retire it unless something of ours remains"
 msgstr[0] "%d 个镜像在 ::gentoo 删除其所复制的版本后被带有 python3_15 的更高版本超越：差异无法归因于 overlay，请逐一与 ::gentoo 的 ebuild 比较，除非仍有我们自己的改动，否则移除该镜像"

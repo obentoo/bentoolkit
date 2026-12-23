@@ -997,6 +997,15 @@ KEYWORDS):
   has no tag; either way it names the first differing line, so compare our
   copy with ::gentoo's ebuild and retire the mirror unless something of ours
   remains. Nothing is queued.
+- **stale** — a declared mirror of the very version ::gentoo carries, still
+  without `python3_15` there, whose ebuild (beyond `PYTHON_COMPAT`, `KEYWORDS`
+  and comments) or `files/` entries ::gentoo edited after we copied it. The
+  version numbers cannot show that: llvm-core/llvm-23.1.8 read as up to date
+  while ours lacked the patchset ::gentoo had added. The report names the
+  first line each side alone has. Re-derive the mirror from ::gentoo's ebuild
+  plus `python3_15`; with no `BENTOO-DIVERGENCE` tag, compare the two first. A
+  mirror whose tags declare more than the python target is not measured, since
+  a line that differs may be either side's. Nothing is queued.
 
 The candidate of a re-mirror is **::gentoo's new ebuild**, never our copy
 carried forward: its `PYTHON_COMPAT` widened with what ours adds, and our
@@ -1022,8 +1031,9 @@ more, or ::gentoo needs `files/` we lack, the bump falls back to carrying our
 ebuild forward, as before, and the log says why.
 
 After the check's report, a sweep of the whole overlay lists every overtaken,
-redundant, kept and unattributed mirror, with what the check did about each, and the stale lines
-of the mirror guard block (see [`--lint`](overlay.md)).
+redundant, kept, unattributed and stale mirror, with what the check did about
+each, and the stale lines of the mirror guard block (see
+[`--lint`](overlay.md)).
 
 #### The mirror guard follows the bump
 

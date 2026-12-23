@@ -31,6 +31,9 @@ func TestCompare_MirrorOvertakenNeedsRebase(t *testing.T) {
 	// revision that lists python3_15 and rewrote other lines.
 	writeVerifyEbuild(t, overlay, "sys-auth", "polkit", "128", ours("0")+"# BENTOO-DIVERGENCE: BDEPEND - python3_15 added to PYTHON_COMPAT, nothing else.\ninherit meson\n")
 	writeVerifyEbuild(t, gentoo, "sys-auth", "polkit", "128-r1", ours("0")+"inherit meson optfeature\n")
+	// llvm is llvm-core/llvm-23.1.8: ::gentoo edited its ebuild of our version.
+	writeVerifyEbuild(t, overlay, "llvm-core", "llvm", "23.1.8", ours("0"))
+	writeVerifyEbuild(t, gentoo, "llvm-core", "llvm", "23.1.8", gentooBody("0")+"LLVM_PATCHSET=23.1.6\n")
 	writeVerifyEbuild(t, overlay, "dev-libs", "slotted", "1.5", ours("1"))
 	writeVerifyEbuild(t, gentoo, "dev-libs", "slotted", "1.5", gentooBody("1"))
 	writeVerifyEbuild(t, gentoo, "dev-libs", "slotted", "2.0", gentooBody("2"))
@@ -40,6 +43,7 @@ func TestCompare_MirrorOvertakenNeedsRebase(t *testing.T) {
 		"dev-debug/rr":     {"5.10.0"},
 		"dev-debug/initd":  {"5.10.0"},
 		"sys-auth/polkit":  {"128-r1"},
+		"llvm-core/llvm":   {"23.1.8"},
 		"dev-libs/slotted": {"1.5", "2.0"},
 	}}
 	for _, tc := range []struct {
@@ -51,6 +55,7 @@ func TestCompare_MirrorOvertakenNeedsRebase(t *testing.T) {
 		{repo.PackageInfo{Category: "dev-debug", Package: "rr", LatestVersion: "5.10.0"}, VerdictUnknown, FindingMirrorRedundant},
 		{repo.PackageInfo{Category: "dev-debug", Package: "initd", LatestVersion: "5.10.0"}, VerdictUnknown, FindingMirrorKept},
 		{repo.PackageInfo{Category: "sys-auth", Package: "polkit", LatestVersion: "128"}, VerdictUnknown, FindingMirrorUnattributed},
+		{repo.PackageInfo{Category: "llvm-core", Package: "llvm", LatestVersion: "23.1.8"}, VerdictUnknown, FindingMirrorStale},
 		{repo.PackageInfo{Category: "dev-libs", Package: "slotted", LatestVersion: "1.5"}, VerdictUnknown, 0},
 	} {
 		got, findings := verifyRun(t, overlay, prov, tc.pkg, nil)
@@ -59,13 +64,16 @@ func TestCompare_MirrorOvertakenNeedsRebase(t *testing.T) {
 		}
 		var kinds []FindingKind
 		for _, f := range findings {
-			if f.Kind == FindingMirrorOvertaken || f.Kind == FindingMirrorRedundant || f.Kind == FindingMirrorKept || f.Kind == FindingMirrorUnattributed {
+			if f.Kind == FindingMirrorOvertaken || f.Kind == FindingMirrorRedundant || f.Kind == FindingMirrorKept || f.Kind == FindingMirrorUnattributed || f.Kind == FindingMirrorStale {
 				kinds = append(kinds, f.Kind)
 				if !strings.Contains(f.Detail, f.Upstream) || f.Atom != tc.pkg.Category+"/"+tc.pkg.Package {
 					t.Errorf("%s: finding %+v does not name ::gentoo's version", tc.pkg.Package, f)
 				}
 				if f.Kind == FindingMirrorUnattributed && (strings.Contains(f.Detail, "the mirror is kept") || !strings.Contains(f.Detail, "retire candidate")) {
 					t.Errorf("%s: unattributed finding %q must offer the retirement and never claim a kept divergence", tc.pkg.Package, f.Detail)
+				}
+				if f.Kind == FindingMirrorStale && !strings.Contains(f.Detail, "LLVM_PATCHSET=23.1.6") {
+					t.Errorf("%s: stale finding %q must name ::gentoo's edit", tc.pkg.Package, f.Detail)
 				}
 				if f.Kind == FindingMirrorKept && (strings.Contains(f.Detail, "retire") || !strings.Contains(f.Detail, "newinitd")) {
 					t.Errorf("%s: kept finding %q must name the divergence and never recommend removal", tc.pkg.Package, f.Detail)
@@ -79,7 +87,7 @@ func TestCompare_MirrorOvertakenNeedsRebase(t *testing.T) {
 			t.Errorf("%s: mirror findings %v, want one %v", tc.pkg.Package, kinds, tc.kind)
 		}
 	}
-	if FindingMirrorOvertaken.String() != "mirror-overtaken" || FindingMirrorRedundant.String() != "mirror-redundant" || FindingMirrorKept.String() != "mirror-kept" || FindingMirrorUnattributed.String() != "mirror-unattributed" {
+	if FindingMirrorOvertaken.String() != "mirror-overtaken" || FindingMirrorRedundant.String() != "mirror-redundant" || FindingMirrorKept.String() != "mirror-kept" || FindingMirrorUnattributed.String() != "mirror-unattributed" || FindingMirrorStale.String() != "mirror-stale" {
 		t.Error("finding words changed")
 	}
 }

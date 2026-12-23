@@ -79,6 +79,16 @@ func (m Meta) Keyworded(arch string) bool {
 	return KeywordedFor(m.Body, arch)
 }
 
+// Keywords returns the KEYWORDS Portage computed for the ebuild; ok is false
+// without a fresh md5-cache entry. The cache leaves the line out when the value
+// is empty, so "" with ok true is an unkeyworded ebuild.
+func (m Meta) Keywords() (value string, ok bool) {
+	if m.cache == nil {
+		return "", false
+	}
+	return m.cache["KEYWORDS"], true
+}
+
 // Slot prefers the cached SLOT, which Portage resolved with bash and eclasses,
 // over expanding the text.
 func (m Meta) Slot(version string) (main, sub string, ok bool) {

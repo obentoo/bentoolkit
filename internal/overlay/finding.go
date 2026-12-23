@@ -285,6 +285,10 @@ const (
 	// may be ::gentoo's own later edit, so it is a retire candidate to compare
 	// by hand, never a "kept" divergence.
 	FindingMirrorUnattributed
+	// FindingMirrorStale is a declared mirror of the very version ::gentoo
+	// carries, whose ebuild ::gentoo edited in place after we copied it. The
+	// version columns say "up-to-date"; the mirror has to be re-derived.
+	FindingMirrorStale
 	// FindingExitConditionMet is a patched copy whose registry text says when
 	// it can go ("once ::gentoo ships >=X"), and ::gentoo now meets that. It
 	// informs only: the copy is compared by hand before it is retired.
@@ -312,6 +316,8 @@ func (k FindingKind) String() string {
 		return "mirror-kept"
 	case FindingMirrorUnattributed:
 		return "mirror-unattributed"
+	case FindingMirrorStale:
+		return "mirror-stale"
 	case FindingExitConditionMet:
 		return "exit-condition-met"
 	case FindingUndeclaredDivergence:

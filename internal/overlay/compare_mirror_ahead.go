@@ -1,7 +1,6 @@
 package overlay
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/obentoo/bentoolkit/internal/common/provider"
 	"github.com/obentoo/bentoolkit/internal/gentoo/keywords"
+	"github.com/obentoo/bentoolkit/internal/gentoo/mirror"
 	"github.com/obentoo/bentoolkit/internal/gentoo/repo"
 )
 
@@ -26,7 +26,7 @@ var mirrorRevisionRe = regexp.MustCompile(`-r[0-9]+$`)
 type MirrorAhead struct {
 	Version string
 	// Keywords is true when KEYWORDS promises anything beyond ~amd64, the
-	// overlay baseline (keywords.IsAmd64TestingOnly); a multi-line value counts.
+	// overlay baseline; see baselineKeywords for a value the text leaves open.
 	Keywords bool
 	// Header is true when the ebuild text carries the mirror header.
 	Header bool
@@ -55,21 +55,40 @@ func mirrorAheadVersions(pkg repo.PackageInfo, prov provider.Provider, overlayPa
 		if carried[base] || strings.HasSuffix(base, "9999") {
 			continue
 		}
-		body, err := os.ReadFile(filepath.Join(overlayPath, pkg.Category, pkg.Package, pkg.Package+"-"+v+".ebuild")) //nolint:gosec // G304: an ebuild the overlay scan itself listed under overlayPath
-		if err != nil {
+		meta, ok := mirror.ReadMeta(filepath.Join(overlayPath, pkg.Category, pkg.Package), pkg.Package, v)
+		if !ok {
 			continue
 		}
-		value, singleLine, present := keywords.Read(body)
 		m := MirrorAhead{
 			Version:  v,
-			Keywords: present && (!singleLine || !keywords.IsAmd64TestingOnly(value)),
-			Header:   bytes.Contains(body, []byte(mirrorHeaderMarker)),
+			Keywords: !baselineKeywords(meta),
+			Header:   strings.Contains(meta.Body, mirrorHeaderMarker),
 		}
 		if m.Keywords || m.Header {
 			out = append(out, m)
 		}
 	}
 	return out
+}
+
+// baselineKeywords reports whether an ebuild promises no more than ~amd64. The
+// text answers when it assigns KEYWORDS once. One that assigns it in several
+// branches, as espeak-ng does for a snapshot and a release, is judged by the
+// value Portage cached; without a fresh cache entry it does not count as
+// baseline. An ebuild with no assignment promises nothing.
+func baselineKeywords(meta mirror.Meta) bool {
+	value, singleLine, present := keywords.Read([]byte(meta.Body))
+	if !present {
+		return true
+	}
+	if !singleLine {
+		cached, ok := meta.Keywords()
+		if !ok {
+			return false
+		}
+		value = cached
+	}
+	return keywords.IsAmd64TestingOnly(value)
 }
 
 // carriedBaseVersions reads the versions, without -rN, of the ebuilds in a
