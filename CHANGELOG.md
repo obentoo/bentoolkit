@@ -54,6 +54,10 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 - A registry fix that edited nothing is reported as such and counted as skipped.
   The run used to ask "Keep the edit anyway?" over an untouched `packages.toml`,
   and a `y` counted as "1 fixed" (app-emulation/qemu-guest-agent, 2026-12-23).
+- A registry record repaired during `--check` counts as checked in that run. The
+  report still said "could not be checked" under the line announcing the repair,
+  the exit code was still 2, and the bump the repair revealed waited for the next
+  `--check --llm` (app-emulation/qemu-guest-agent, 2026-12-23).
 - A build that dies before `src_prepare` says what killed it: the `die` message,
   the archive `tar` could not open, the unmet `REQUIRED_USE`, or the sandbox's
   own refusal. The reason used to be only that the build had stopped early.
