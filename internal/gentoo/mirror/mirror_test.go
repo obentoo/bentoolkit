@@ -102,10 +102,10 @@ func TestAssess(t *testing.T) {
 	// slotted: only SLOT 2 is newer in ::gentoo; our SLOT 1 mirror is current.
 	slot := func(body, s string) string { return strings.Replace(body, `SLOT="0"`, `SLOT="`+s+`"`, 1) }
 	tree(t, overlay, "dev-libs/slotted", map[string]string{"1.5": slot(oursGdb, "1")})
-	tree(t, gentoo, "dev-libs/slotted", map[string]string{"1.5": slot(gentooGdb("x"), "1"), "2.0": slot(gentooGdb("x"), "2")})
+	tree(t, gentoo, "dev-libs/slotted", map[string]string{"1.5": slot(gentooGdb(">=dev-libs/rocdbgapi-6.3"), "1"), "2.0": slot(gentooGdb("x"), "2")})
 	// masked: ::gentoo's newer version is in its package.mask.
 	tree(t, overlay, "dev-libs/masked", map[string]string{"1.0": oursGdb})
-	tree(t, gentoo, "dev-libs/masked", map[string]string{"1.0": gentooGdb("x"), "1.1": gentooGdb("x")})
+	tree(t, gentoo, "dev-libs/masked", map[string]string{"1.0": gentooGdb(">=dev-libs/rocdbgapi-6.3"), "1.1": gentooGdb("x")})
 	writeFile(t, filepath.Join(gentoo, "profiles", "package.mask"), "# broken\n=dev-libs/masked-1.1\n")
 	// undeclared: no header, no patched text, but ::gentoo's higher version
 	// still wins without python3_15 (vim's shape).

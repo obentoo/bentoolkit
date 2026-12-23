@@ -1722,6 +1722,16 @@ msgid "Note: no local ::gentoo tree could be read (set BENTOO_GENTOO_REPO), so n
 msgstr "Nota: nenhuma árvore local do ::gentoo pôde ser lida (defina BENTOO_GENTOO_REPO), então nenhum bump foi verificado quanto a deixar o ::gentoo para trás"
 
 #: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "%d mirror(s) ::gentoo edited in place after we copied them, at the same version: re-derive each from ::gentoo's ebuild plus python3_15"
+msgid_plural "%d mirror(s) ::gentoo edited in place after we copied them, at the same version: re-derive each from ::gentoo's ebuild plus python3_15"
+msgstr[0] "%d espelho que o ::gentoo editou depois da nossa cópia, na mesma versão: refaça-o a partir do ebuild do ::gentoo mais python3_15"
+msgstr[1] "%d espelhos que o ::gentoo editou depois da nossa cópia, na mesma versão: refaça cada um a partir do ebuild do ::gentoo mais python3_15"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
+msgid "(no tag says what is ours)"
+msgstr "(nenhuma tag diz o que é nosso)"
+
+#: cmd/bentoo/overlay_autoupdate_mirror.go
 msgid "%d mirror(s) ::gentoo passed with python3_15 after dropping the version they copy: what differs cannot be attributed to the overlay, so compare each with ::gentoo's ebuild and retire it unless something of ours remains"
 msgid_plural "%d mirror(s) ::gentoo passed with python3_15 after dropping the version they copy: what differs cannot be attributed to the overlay, so compare each with ::gentoo's ebuild and retire it unless something of ours remains"
 msgstr[0] "%d espelho que o ::gentoo ultrapassou com python3_15 depois de remover a versão que ele copia: a diferença não pode ser atribuída ao overlay, então compare-o com o ebuild do ::gentoo e aposente-o, a menos que reste algo nosso"

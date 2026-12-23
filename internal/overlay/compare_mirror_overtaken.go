@@ -9,8 +9,7 @@ import (
 )
 
 // mirrorStates measures every SLOT of pkg whose best ebuild lists python3_15
-// against ::gentoo (mirror.Assess) and keeps the overtaken, redundant, kept
-// and unattributed ones.
+// against ::gentoo (mirror.Assess) and keeps every one that is not current.
 // Like mirrorAheadVersions it needs ::gentoo's package directory on disk, so an
 // API-only provider yields nothing; a tree that cannot be read yields nothing
 // too, since an unread tree proves no overtake.
@@ -47,9 +46,9 @@ func mirrorOvertaken(states []mirror.Assessment) bool {
 	return false
 }
 
-// mirrorStateFindings turns every result's overtaken, redundant, kept and
-// unattributed mirrors into findings. The overtaken ones already set the verdict to needs-rebase;
-// these say why.
+// mirrorStateFindings turns every result's mirrors that are not current into
+// findings. The overtaken ones already set the verdict to needs-rebase; these
+// say why.
 func mirrorStateFindings(results []CompareResult) []Finding {
 	var out []Finding
 	for _, r := range results {
@@ -62,6 +61,8 @@ func mirrorStateFindings(results []CompareResult) []Finding {
 				kind = FindingMirrorKept
 			case mirror.StateUnattributed:
 				kind = FindingMirrorUnattributed
+			case mirror.StateStale:
+				kind = FindingMirrorStale
 			case mirror.StateRedundant, mirror.StateCurrent:
 			}
 			out = append(out, Finding{

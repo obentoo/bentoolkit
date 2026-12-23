@@ -380,8 +380,11 @@ it at INFO. When ::gentoo dropped the version we
 copied and lists `python3_15` in a higher one, a line of ours missing from
 its ebuilds may be ::gentoo's own later edit: the finding is
 `mirror-unattributed`, a retire candidate (or "cannot tell" for an ebuild
-with no tag) to compare by hand. A newer version in
-another SLOT is not an overtake. `bentoo overlay autoupdate --check` reports
+with no tag) to compare by hand. When both sides carry the same version and
+::gentoo edited its ebuild after we copied it, the row still reads
+`up-to-date`, and the finding is `mirror-stale`: it names the line only one
+side has, and the mirror is to be re-derived from ::gentoo's ebuild. A newer
+version in another SLOT is not an overtake. `bentoo overlay autoupdate --check` reports
 the same and queues the re-mirror (see
 [When ::gentoo overtakes a mirror](autoupdate.md#when-gentoo-overtakes-a-mirror)).
 

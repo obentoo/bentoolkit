@@ -11,6 +11,11 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ### Added
 
+- `overlay autoupdate --check` and `overlay compare` report **stale** mirrors:
+  copies of the very version ::gentoo carries, whose ebuild ::gentoo edited
+  after we copied it. Comparing versions called eight of them up to date, among
+  them llvm-core/llvm-23.1.8 without the patchset ::gentoo had added
+  (2026-12-23).
 - The `patches` gate also tries the patches this host's USE leaves out. After a
   build that passed on the host backend, `src_prepare` runs again with the USE
   that selects them; one that no longer applies fails the gate, naming the
@@ -63,6 +68,10 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   the rest, instead of printing the 180 of libreoffice-l10n.
 - The host build gates work when `DISTDIR` is a symbolic link; `bwrap` refuses to
   mount over one, and every build died before its first phase.
+- `overlay compare` no longer calls a version ahead of ::gentoo "still shaped as
+  a mirror" because its ebuild sets KEYWORDS in more than one branch. It judges
+  the value Portage computed, from the md5-cache; app-accessibility/espeak-ng was
+  already `~amd64` (2026-12-23).
 - The Chinese "still failing after fix" line had the package and the model the
   wrong way round, and the help of `overlay autoupdate` in Portuguese, `overlay
   manifest` in Spanish and `notice` in Russian repeated half sentences.

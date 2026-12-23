@@ -60,6 +60,37 @@ func TestMirrorAheadBinaryKeywordsAreBaseline(t *testing.T) {
 	}
 }
 
+// TestMirrorAheadReadsTheKeywordsPortageComputed covers an ebuild that sets
+// KEYWORDS in more than one branch, as espeak-ng does for a snapshot and for a
+// release. The text alone cannot say which one applies; a fresh md5-cache entry
+// can. A stale entry decides nothing, and the text stays ambiguous.
+func TestMirrorAheadReadsTheKeywordsPortageComputed(t *testing.T) {
+	const body = "if [[ ${PV} == *_p* ]]; then\n\tKEYWORDS=\"~amd64\"\nelse\n\tKEYWORDS=\"~amd64 ~arm64\"\nfi\n"
+	for name, tc := range map[string]struct {
+		fresh   bool
+		cache   []string
+		flagged bool
+	}{
+		"stale entry":                       {fresh: false, cache: []string{"KEYWORDS=~amd64"}, flagged: true},
+		"fresh entry, keywords of ::gentoo": {fresh: true, cache: []string{"KEYWORDS=~amd64 ~arm64"}, flagged: true},
+		"fresh entry, unkeyworded":          {fresh: true, flagged: true},
+		"fresh entry, the overlay baseline": {fresh: true, cache: []string{"KEYWORDS=~amd64"}, flagged: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			overlay, gentoo := t.TempDir(), t.TempDir()
+			writeMirrorAheadEbuild(t, gentoo, "dev-libs", "p", "1.0", "KEYWORDS=\"amd64\"\n")
+			writeMirrorAheadEbuild(t, overlay, "dev-libs", "p", "1.0_p1", body)
+			writeMd5Cache(t, overlay, "dev-libs", "p", "1.0_p1", tc.fresh, tc.cache...)
+			pkg := repo.PackageInfo{Category: "dev-libs", Package: "p", Versions: []string{"1.0_p1"}}
+
+			got := mirrorAheadVersions(pkg, &localRootedFakeProvider{root: gentoo}, overlay)
+			if flagged := len(got) == 1 && got[0].Keywords; flagged != tc.flagged {
+				t.Errorf("flagged = %v, want %v (got %+v)", flagged, tc.flagged, got)
+			}
+		})
+	}
+}
+
 // TestMirrorAheadFindingForShownVersionLeads pins the order the report relies
 // on: its first finding becomes the row's reason, so the sentence beside a row
 // showing 9.20.0 must be about 9.20.0, not the older 9.19.0 the scan met first.

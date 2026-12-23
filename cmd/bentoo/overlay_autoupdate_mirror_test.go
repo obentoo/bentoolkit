@@ -130,6 +130,36 @@ func TestReportMirrors_BaseGoneIsARetireCandidate(t *testing.T) {
 	}
 }
 
+// TestReportMirrors_NamesTheOnesGentooEditedInPlace is llvm-core/llvm-23.1.8:
+// ::gentoo added a patchset to its ebuild of the version we mirror, and no
+// comparison of versions shows that.
+func TestReportMirrors_NamesTheOnesGentooEditedInPlace(t *testing.T) {
+	root := t.TempDir()
+	overlay, gentoo := filepath.Join(root, "overlay"), filepath.Join(root, "gentoo")
+	theirs := "EAPI=8\nPYTHON_COMPAT=( python3_{12..14} )\nSLOT=\"23\"\nKEYWORDS=\"~amd64\"\n"
+	header := "# Mirrored from ::gentoo only to add python3_15.\n"
+	tag := "# BENTOO-DIVERGENCE: BDEPEND - python3_15 added to PYTHON_COMPAT, nothing else.\n"
+	ours := strings.Replace(theirs, "{12..14}", "{12..15}", 1)
+	for name, head := range map[string]string{"llvm": header + tag, "untagged": header} {
+		writeMirrorFile(t, filepath.Join(overlay, "llvm-core", name, name+"-23.1.8.ebuild"), head+ours)
+		writeMirrorFile(t, filepath.Join(gentoo, "llvm-core", name, name+"-23.1.8.ebuild"), theirs+"LLVM_PATCHSET=23.1.6\n")
+	}
+	t.Setenv("BENTOO_GENTOO_REPO", gentoo)
+
+	out := captureStdout(t, func() {
+		testAutoupdateRun(testAutoupdateOptions()).reportMirrors(overlay, nil, "")
+	})
+	for _, want := range []string{
+		"2 mirror(s) ::gentoo edited in place after we copied them",
+		`llvm-core/llvm:23  23.1.8 — ::gentoo's has "LLVM_PATCHSET=23.1.6"` + "\n",
+		`llvm-core/untagged:23  23.1.8 — ::gentoo's has "LLVM_PATCHSET=23.1.6" (no tag says what is ours)` + "\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
 func TestMirrorDisposition(t *testing.T) {
 	f := autoupdate.MirrorFinding{Record: "a/b"}
 	for want, c := range map[string]struct {
