@@ -828,8 +828,8 @@ msgid "SKIP the compile gate rather than run it without a verified network names
 msgstr "ПРОПУСТИТЕ контрольную точку компиляции вместо того, чтобы запускать её без проверенного сетевого пространства имён. Без этого по-прежнему выполняется неизолированная компиляция, и ее прохождение помечается как «непроверенная изоляция». Для создания пространства имен требуются привилегии, которыми не обладает обычный пользователь, и Portage в любом случае сообщает о network-sandbox в FEATURES."
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "With --apply: sweep that package's directory after a successful apply. WITHOUT --apply: sweep the whole overlay — every package directory holding an ebuild no registry entry claims — optionally narrowed by a positional <category> or <category/package>. The full plan is printed BEFORE the confirmation, and the ebuilds are DELETED from the overlay's working tree, where the next commit and push publish the deletion, which is why an unattended sweep requires --yes. A directory whose entry has no version pin, or that no entry claims, is reported and left alone"
-msgstr "С флагом --apply: очистить каталог этого пакета после успешного применения. БЕЗ --apply: очистить весь оверлей — каждый каталог пакета, содержащий ebuild, на который не претендует ни одна запись реестра, — при желании можно сузить область действия с помощью позиционного <category> или <category/package>. Полный план выводится ПЕРЕД подтверждением, а ebuild-файлы УДАЛЯЮТСЯ из рабочего дерева оверлея, где следующий коммит и push опубликуют удаление, поэтому для автоматического выполнения очистки требуется флаг --yes. Каталог, запись которого не имеет привязки к версии или на который не претендует ни одна запись, регистрируется и остается без изменений."
+msgid "With --apply: sweep that package's directory after a successful apply. WITHOUT --apply: sweep the whole overlay — every package directory holding an ebuild no registry entry claims — optionally narrowed by a positional <category> or <category/package>. The full plan is printed BEFORE the confirmation, and the ebuilds, with the files/ entries only they used, are DELETED from the overlay's working tree, where the next commit and push publish the deletion, which is why an unattended sweep requires --yes. A directory whose entry has no version pin, or that no entry claims, is reported and left alone"
+msgstr "С флагом --apply: очистить каталог этого пакета после успешного применения. БЕЗ --apply: очистить весь оверлей — каждый каталог пакета, содержащий ebuild, на который не претендует ни одна запись реестра, — при желании можно сузить область действия с помощью позиционного <category> или <category/package>. Полный план выводится ПЕРЕД подтверждением, а ebuild-файлы вместе с файлами из files/, которые использовали только они, УДАЛЯЮТСЯ из рабочего дерева оверлея, где следующий коммит и push опубликуют удаление, поэтому для автоматического выполнения очистки требуется флаг --yes. Каталог, запись которого не имеет привязки к версии или на который не претендует ни одна запись, регистрируется и остается без изменений."
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "max parallel checks/applies (1-100). A standalone --clean sweep does NOT take this default: it runs one directory at a time unless the flag is passed explicitly, because whether concurrent pkgdev manifest runs contend on DISTDIR or on pkgdev's own locking was never measured"
@@ -1999,6 +1999,10 @@ msgstr[1] "Чтобы удалить (%d ebuild-файла в %d каталог�
 msgstr[2] "Чтобы удалить (%d ebuild-файлов в %d каталогах):"
 
 #: cmd/bentoo/overlay_autoupdate_sweep.go
+msgid "%s (used by no other ebuild)"
+msgstr "%s (не используется другими ebuild)"
+
+#: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "keeps %s"
 msgstr "сохраняет %s"
 
@@ -2070,6 +2074,10 @@ msgid_plural "Remove %d ebuild(s) from %d director(ies)?"
 msgstr[0] "Удалить %d ebuild из %d каталогов?"
 msgstr[1] "Удалить %d ebuild из %d каталогов?"
 msgstr[2] "Удалить %d ebuild-файлов из %d каталогов?"
+
+#: cmd/bentoo/overlay_autoupdate_sweep.go
+msgid "Removed: %s (used by no other ebuild)"
+msgstr "Удалено: %s (не используется другими ebuild)"
 
 #: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "Sweep Result"

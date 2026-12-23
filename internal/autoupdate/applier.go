@@ -166,6 +166,8 @@ type ApplyResult struct {
 	// ascending. It is the executed plan, not the intended one: a sweep stopped
 	// by a removal failure reports the prefix it managed to delete.
 	CleanRemoved []string
+	// CleanRemovedFiles lists the "files/<name>" paths --clean deleted with them.
+	CleanRemovedFiles []string
 	// CleanWarning records a non-fatal failure of the --clean step (the update
 	// itself still succeeded). Empty on success.
 	CleanWarning string
@@ -2044,6 +2046,7 @@ func (a *Applier) completeApply(ctx context.Context, pkg, newVersion string, res
 		plan, err := a.cleanPackageDir(ctx, pkg, newVersion)
 		result.CleanKept = plan.Keep
 		result.CleanRemoved = plan.Remove
+		result.CleanRemovedFiles = plan.Files
 		if n := len(plan.Remove); n > 0 {
 			// The legacy single-version view: Remove is ascending, so its last
 			// entry is the highest version actually removed. Set even when the
@@ -2481,7 +2484,7 @@ func (a *Applier) cleanPackageDir(ctx context.Context, pkg, newVersion string) (
 	if !claimed {
 		// Report what an authorised sweep would have done, delete nothing.
 		if len(plan.Remove) > 0 {
-			plan.WouldRemove, plan.Remove = plan.Remove, nil
+			plan.WouldRemove, plan.Remove, plan.Files = plan.Remove, nil, nil
 		}
 		return plan, fmt.Errorf("nothing removed from %s: no packages.toml entry claims it, "+
 			"so nothing here says which ebuilds are kept%s", pkg, wouldRemoveSuffix(plan.WouldRemove))

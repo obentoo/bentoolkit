@@ -821,8 +821,8 @@ msgid "SKIP the compile gate rather than run it without a verified network names
 msgstr "IGNORE o gate de compilação em vez de executá-lo sem um namespace de rede verificado. Sem isso, uma compilação não isolada ainda é executada, e sua aprovação é rotulada como \"isolamento não verificado\" — criar o namespace requer privilégios que um usuário comum não possui, e o Portage informa network-sandbox em FEATURES de qualquer forma."
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "With --apply: sweep that package's directory after a successful apply. WITHOUT --apply: sweep the whole overlay — every package directory holding an ebuild no registry entry claims — optionally narrowed by a positional <category> or <category/package>. The full plan is printed BEFORE the confirmation, and the ebuilds are DELETED from the overlay's working tree, where the next commit and push publish the deletion, which is why an unattended sweep requires --yes. A directory whose entry has no version pin, or that no entry claims, is reported and left alone"
-msgstr "Com --apply: limpar o diretório desse pacote após uma aplicação bem-sucedida. SEM --apply: limpar todo o overlay — todos os diretórios de pacotes que contêm um ebuild não reivindicado por nenhuma entrada do registro — opcionalmente restringido por uma <category> ou <category/package> posicional. O plano completo é impresso ANTES da confirmação, e os ebuilds são EXCLUÍDOS da árvore de trabalho do overlay, onde o próximo commit e push publicam a exclusão, razão pela qual uma limpeza não supervisionada requer --yes. Um diretório cuja entrada não tenha vinculação de versão, ou que nenhuma entrada reivindique, é relatado e deixado intocado"
+msgid "With --apply: sweep that package's directory after a successful apply. WITHOUT --apply: sweep the whole overlay — every package directory holding an ebuild no registry entry claims — optionally narrowed by a positional <category> or <category/package>. The full plan is printed BEFORE the confirmation, and the ebuilds, with the files/ entries only they used, are DELETED from the overlay's working tree, where the next commit and push publish the deletion, which is why an unattended sweep requires --yes. A directory whose entry has no version pin, or that no entry claims, is reported and left alone"
+msgstr "Com --apply: limpar o diretório desse pacote após uma aplicação bem-sucedida. SEM --apply: limpar todo o overlay — todos os diretórios de pacotes que contêm um ebuild não reivindicado por nenhuma entrada do registro — opcionalmente restringido por uma <category> ou <category/package> posicional. O plano completo é impresso ANTES da confirmação, e os ebuilds, junto com os arquivos de files/ que só eles usavam, são EXCLUÍDOS da árvore de trabalho do overlay, onde o próximo commit e push publicam a exclusão, razão pela qual uma limpeza não supervisionada requer --yes. Um diretório cuja entrada não tenha vinculação de versão, ou que nenhuma entrada reivindique, é relatado e deixado intocado"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "max parallel checks/applies (1-100). A standalone --clean sweep does NOT take this default: it runs one directory at a time unless the flag is passed explicitly, because whether concurrent pkgdev manifest runs contend on DISTDIR or on pkgdev's own locking was never measured"
@@ -1944,6 +1944,10 @@ msgstr[0] "Para remover (%d ebuild no diretório %d):"
 msgstr[1] "Para remover (%d ebuilds em %d diretórios):"
 
 #: cmd/bentoo/overlay_autoupdate_sweep.go
+msgid "%s (used by no other ebuild)"
+msgstr "%s (nenhum outro ebuild usa)"
+
+#: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "keeps %s"
 msgstr "mantém %s"
 
@@ -2012,6 +2016,10 @@ msgid "Remove %d ebuild(s) from %d director(ies)?"
 msgid_plural "Remove %d ebuild(s) from %d director(ies)?"
 msgstr[0] "Remover %d ebuild do diretório %d?"
 msgstr[1] "Remover %d ebuilds de %d diretórios?"
+
+#: cmd/bentoo/overlay_autoupdate_sweep.go
+msgid "Removed: %s (used by no other ebuild)"
+msgstr "Removidos: %s (nenhum outro ebuild usa)"
 
 #: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "Sweep Result"

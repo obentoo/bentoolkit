@@ -733,6 +733,22 @@ read, with `-rN` and `:SLOT[/SUB]` as Portage compares them; a line qualified
 with another repository (`::gentoo`, the mirror guard's) masks nothing in the
 overlay. A `package.mask` that cannot be read leaves the directory unplanned.
 
+#### The `files/` entries of a swept ebuild
+
+`--clean`, standalone or with `--apply`, deletes with each ebuild the `files/`
+entries only it used (a patch, an init script). The plan lists them before the
+confirmation, and the report after it:
+`files/1.0/0001-fix.patch (used by no other ebuild)`. In doubt an entry stays:
+
+- it goes only when a swept ebuild names it, or a directory above it, as a
+  `${FILESDIR}` path the version alone expands (`${P}`, `${PV}`, `${PN}`, ...);
+- it stays when an ebuild that remains could need it: a glob, a variable or a
+  directory that reaches it, its name anywhere in that ebuild, or a
+  `README.gentoo*` under `readme.gentoo-r1`.
+
+An entry no swept ebuild names is never touched, so what sweeps before this
+rule left behind has to be deleted by hand.
+
 #### Multi-slot packages
 
 Some packages ship several SLOTs out of one directory, distinguished by the
