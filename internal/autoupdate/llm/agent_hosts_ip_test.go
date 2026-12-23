@@ -151,8 +151,17 @@ func TestUpstreamHosts_KeepsDigitLabelDNSNames(t *testing.T) {
 			t.Errorf("webFetchDomainRule(%q) = %q, want %q", h, rule, "WebFetch(domain:"+h+")")
 		}
 	}
-	if len(hosts) != len(digitLabelDNSNames)+len(githubHosts) {
-		t.Errorf("upstreamHosts = %q, want the %d DNS names plus the %d GitHub hosts", hosts, len(digitLabelDNSNames), len(githubHosts))
+	granted := hostSet(githubHosts)
+	for _, h := range digitLabelDNSNames {
+		granted[h]++
+		for _, site := range siteHosts(h) {
+			granted[site]++
+		}
+	}
+	for _, h := range hosts {
+		if granted[h] == 0 {
+			t.Errorf("host %q is not a DNS name given, its site or a GitHub host; hosts = %q", h, hosts)
+		}
 	}
 }
 

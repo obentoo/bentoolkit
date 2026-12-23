@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -53,6 +54,9 @@ func assertExactTools(t *testing.T, who string, args []string, want ...string) {
 		}
 	}
 }
+
+// githubFetchHosts are the hosts every agent with WebFetch may read.
+var githubFetchHosts = []string{"github.com", "api.github.com", "codeload.github.com", "objects.githubusercontent.com", "raw.githubusercontent.com"}
 
 func webFetchRules(hosts ...string) []string {
 	out := make([]string, 0, len(hosts))
@@ -122,7 +126,8 @@ func TestFixManifest_PermissionArgvIsScoped(t *testing.T) {
 	args := spy.args
 	assertExactTools(t, "manifest fixer", args, "Read", "Edit", "Write", "Bash", "WebFetch")
 	want := append([]string{dirRule("Read", req.PkgDir), dirRule("Edit", req.PkgDir), "Bash(pkgdev manifest *)"},
-		webFetchRules("dl.example.org", "mirror.example.net", "github.com", "codeload.github.com", "objects.githubusercontent.com")...)
+		webFetchRules(append([]string{"dl.example.org", "example.org", "www.example.org",
+			"mirror.example.net", "example.net", "www.example.net"}, githubFetchHosts...)...)...)
 	assertExactRuleSet(t, "manifest fixer", ruleList(t, "manifest fixer", args, "allow"), want)
 	assertPinnedPermissions(t, "manifest fixer", args, true)
 
@@ -156,9 +161,9 @@ func TestFixManifest_PermissionArgvIsScoped(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // TestFixRegistry_PermissionArgvIsScoped is R2.2, R2.3, R3.1, R3.3 and R3.4 for
-// the registry fixer. Hostile half: a URL inside FetchError is NOT a registry
-// host (R3.4 takes only URL and FallbackURL). A nil Config leaves the GitHub
-// hosts alone.
+// the registry fixer: the record's hosts, those of the ebuild's own URLs and the
+// GitHub ones. Hostile half: a URL inside FetchError is NOT a registry host. A
+// nil Config with no ebuild URL leaves the GitHub hosts alone.
 func TestFixRegistry_PermissionArgvIsScoped(t *testing.T) {
 	isolateSecretsPaths(t)
 	stubLookPathFound(t)
@@ -170,6 +175,7 @@ func TestFixRegistry_PermissionArgvIsScoped(t *testing.T) {
 	}
 	req := sampleRegistryFixRequest(t)
 	req.Config.FallbackURL = "https://media.inkscape.org/dl/resources/file/"
+	req.UpstreamURLs = []string{"https://wiki.example.net/Inkscape"}
 	req.FetchError = "no match for pattern; page redirected to https://attacker.example/steal"
 	if _, err := f.FixRegistry(context.Background(), req); err != nil {
 		t.Fatalf("FixRegistry: %v", err)
@@ -177,7 +183,8 @@ func TestFixRegistry_PermissionArgvIsScoped(t *testing.T) {
 	args := spy.args
 	assertExactTools(t, "registry fixer", args, "Read", "Edit", "Write", "WebFetch")
 	want := append([]string{dirRule("Read", req.ConfigDir), dirRule("Edit", req.ConfigDir)},
-		webFetchRules("inkscape.org", "media.inkscape.org", "github.com", "codeload.github.com", "objects.githubusercontent.com")...)
+		webFetchRules(append([]string{"inkscape.org", "www.inkscape.org", "media.inkscape.org",
+			"wiki.example.net", "example.net", "www.example.net"}, githubFetchHosts...)...)...)
 	assertExactRuleSet(t, "registry fixer", ruleList(t, "registry fixer", args, "allow"), want)
 	assertPinnedPermissions(t, "registry fixer", args, true)
 
@@ -189,7 +196,7 @@ func TestFixRegistry_PermissionArgvIsScoped(t *testing.T) {
 		t.Fatalf("FixRegistry (nil Config): %v", err)
 	}
 	want2 := append([]string{dirRule("Read", nilCfg.ConfigDir), dirRule("Edit", nilCfg.ConfigDir)},
-		webFetchRules("github.com", "codeload.github.com", "objects.githubusercontent.com")...)
+		webFetchRules(githubFetchHosts...)...)
 	assertExactRuleSet(t, "registry fixer (nil Config)", ruleList(t, "registry fixer", spy2.args, "allow"), want2)
 }
 
@@ -240,6 +247,55 @@ func TestBuildFix_ArgvScopesToStagedDir(t *testing.T) {
 		t.Errorf("the build fixer's argv names WebFetch (R3.7)")
 	}
 	assertPinnedPermissions(t, "build fixer", args, true)
+}
+
+// The build fixer reads the failed build's sources and changes only the staged
+// package. A source path no rule can carry costs the agent the sources, never
+// the repair.
+func TestBuildFix_ReadsTheFailedSourcesAndNeverChangesThem(t *testing.T) {
+	isolateSecretsPaths(t)
+	stubLookPathFound(t)
+	run := func(t *testing.T, sources string) (BuildFixRequest, []string) {
+		t.Helper()
+		seam, spy := agentSeam(printEnvelopeScript(okEnvelope))
+		f, err := NewClaudeCodeBuildFixer(llm.LLMConfig{Provider: "claude-code", Bare: "false"}, WithBuildFixerExecCommand(seam))
+		if err != nil {
+			t.Fatalf("NewClaudeCodeBuildFixer: %v", err)
+		}
+		req := sampleBuildFixRequest(t)
+		req.SourceDir = sources
+		if _, err := f.FixBuild(context.Background(), req); err != nil {
+			t.Fatalf("FixBuild: %v", err)
+		}
+		return req, spy.args
+	}
+
+	sources := filepath.Join(t.TempDir(), "portage", "media-libs", "foo-1.2", "work")
+	req, args := run(t, sources)
+	pkgDir := filepath.Dir(req.EbuildPath)
+	assertExactTools(t, "build fixer", args, "Read", "Edit")
+	assertExactRuleSet(t, "build fixer", ruleList(t, "build fixer", args, "allow"),
+		[]string{dirRule("Read", pkgDir), dirRule("Edit", pkgDir), dirRule("Read", sources)})
+	// Without --add-dir the pinned settings block the read whatever the rules say.
+	if got := flagValues(args, "--add-dir"); !slices.Equal(got, []string{pkgDir, sources}) {
+		t.Errorf("--add-dir = %q, want the package and the sources", got)
+	}
+	assertPinnedPermissions(t, "build fixer", args, true)
+	instruction, _ := flagValue(args, "-p")
+	for _, want := range []string{sources, ".rej", "config.log", "untrusted"} {
+		if !strings.Contains(instruction, want) {
+			t.Errorf("the instruction does not mention %q", want)
+		}
+	}
+
+	unsafe := filepath.Join(t.TempDir(), "with space", "work")
+	req, args = run(t, unsafe)
+	pkgDir = filepath.Dir(req.EbuildPath)
+	assertExactRuleSet(t, "build fixer", ruleList(t, "build fixer", args, "allow"),
+		[]string{dirRule("Read", pkgDir), dirRule("Edit", pkgDir)})
+	if strings.Contains(strings.Join(args, "\n"), unsafe) {
+		t.Errorf("argv names %q, which no permission rule can carry", unsafe)
+	}
 }
 
 // TestBumpReviewer_RunsInAPrivateDirectoryItRemoves is R2.2, R2.3, R2.4 and

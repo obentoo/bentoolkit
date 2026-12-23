@@ -1,15 +1,19 @@
 package autoupdate
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 
+	"github.com/obentoo/bentoolkit/internal/autoupdate/ebuilds"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/fixer"
+	"github.com/obentoo/bentoolkit/internal/autoupdate/llm"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/registry"
 	"github.com/obentoo/bentoolkit/internal/common/fileutil"
 )
@@ -35,6 +39,10 @@ const (
 	// RegistryFixStillFailing means the re-check still fails; the edit is on
 	// disk and the caller settles it by keeping it or calling Revert.
 	RegistryFixStillFailing
+	// RegistryFixUnchanged means the fixer ran and left packages.toml as it was,
+	// so there is no edit to keep or revert. RecheckErr is nil when the record
+	// passes again on its own: the failure was the server's.
+	RegistryFixUnchanged
 )
 
 // RegistryFixStage names the step a Skipped or Reverted attempt stopped at, so
@@ -74,7 +82,8 @@ type RegistryFixAttempt struct {
 	// Recheck is the fresh re-check's result; nil unless a re-check ran.
 	Recheck *CheckResult
 	// RecheckErr is the still-failing error shown to the operator: the
-	// re-check's own Error when it is set, the CheckPackage error otherwise.
+	// re-check's own Error when it is set, the CheckPackage error otherwise. It
+	// is set whenever the re-check extracted no version, and nil when it did.
 	RecheckErr error
 	// Err is the RAW cause of a Skipped or Reverted attempt, with no extra
 	// wrapping, so the caller's printed %v text is unchanged; nil otherwise.
@@ -95,6 +104,9 @@ type RegistryFixAttempt struct {
 // re-checks the package through a FRESH Checker from newChecker so the edited
 // config is reloaded from disk. Success is decided by that re-check, never by
 // the agent's summary.
+//
+// An agent that edited nothing is RegistryFixUnchanged whatever the re-check
+// says: it repaired nothing, and there is nothing for the operator to settle.
 //
 // It never returns with packages.toml in a half-edited state except when Status
 // is RegistryFixStillFailing, which the caller settles with Revert or by keeping
@@ -142,6 +154,8 @@ func AttemptRegistryFix(ctx context.Context, overlayPath, pkg string, fetchErr e
 		Config:     &cfg,
 		FetchError: fetchText,
 		ConfigDir:  configDir,
+
+		UpstreamURLs: ebuildURLs(overlayPath, pkg),
 	}
 
 	res, err := registryFixer.FixRegistry(ctx, req)
@@ -157,6 +171,8 @@ func AttemptRegistryFix(ctx context.Context, overlayPath, pkg string, fetchErr e
 		return a.revertAfter(RegistryFixStageScope, err)
 	}
 
+	unchanged := a.unchanged()
+
 	c, err := newChecker()
 	if err != nil {
 		return a.revertAfter(RegistryFixStageChecker, err)
@@ -168,17 +184,57 @@ func AttemptRegistryFix(ctx context.Context, overlayPath, pkg string, fetchErr e
 	// warning leaves checkErr nil with UpstreamVersion set, so the gate is
 	// checkErr == nil && version != "", NOT checkRes.Error (which may hold a
 	// non-fatal cache warning).
-	if checkErr == nil && checkRes != nil && checkRes.UpstreamVersion != "" {
-		a.Status = RegistryFixPassed
-		return a
+	passed := checkErr == nil && checkRes != nil && checkRes.UpstreamVersion != ""
+	if !passed {
+		a.RecheckErr = recheckFailure(checkRes, checkErr)
 	}
-
-	a.Status = RegistryFixStillFailing
-	a.RecheckErr = checkErr
-	if checkRes != nil && checkRes.Error != nil {
-		a.RecheckErr = checkRes.Error
+	switch {
+	case unchanged:
+		a.Status = RegistryFixUnchanged
+	case passed:
+		a.Status = RegistryFixPassed
+	default:
+		a.Status = RegistryFixStillFailing
 	}
 	return a
+}
+
+// recheckFailure is the error shown for a re-check that extracted no version. It
+// is never nil: a nil RecheckErr says the record passes.
+func recheckFailure(res *CheckResult, err error) error {
+	switch {
+	case res != nil && res.Error != nil:
+		return res.Error
+	case err != nil:
+		return err
+	default:
+		return errors.New("the re-check extracted no version")
+	}
+}
+
+// unchanged reports whether packages.toml still holds the snapshot's bytes. A
+// file that cannot be read counts as changed, so the caller still offers the
+// revert.
+func (a *RegistryFixAttempt) unchanged() bool {
+	after, err := os.ReadFile(a.configPath)
+	return err == nil && bytes.Equal(after, a.snapshot)
+}
+
+// ebuildURLs returns the http(s) URLs of pkg's newest ebuild, HOMEPAGE first,
+// without those whose host is a shell variable. No ebuild means no URL and no
+// error: the registry entry's own hosts remain.
+func ebuildURLs(overlayPath, pkg string) []string {
+	meta, err := ebuilds.ExtractEbuildMetadata(overlayPath, pkg)
+	if err != nil {
+		return nil
+	}
+	var urls []string
+	for _, raw := range llm.UpstreamURLsIn(meta.Homepage + "\n" + meta.SrcURI) {
+		if u, err := url.Parse(raw); err == nil && !strings.Contains(u.Host, "$") {
+			urls = append(urls, raw)
+		}
+	}
+	return urls
 }
 
 // skip records a Skipped attempt that stopped at stage with the raw cause err.
@@ -221,9 +277,10 @@ func (a *RegistryFixAttempt) checkScope(pkg string) error {
 // first; with a directory snapshot every other file under .autoupdate is then
 // restored and any file the fix created is removed. A Skipped attempt (the zero
 // Status) never edited anything and may hold no snapshot, so reverting it is a
-// no-op rather than a write of empty bytes.
+// no-op rather than a write of empty bytes; an Unchanged one has nothing to
+// restore either.
 func (a *RegistryFixAttempt) Revert() error {
-	if a.Status == RegistryFixSkipped {
+	if a.Status == RegistryFixSkipped || a.Status == RegistryFixUnchanged {
 		return nil
 	}
 	if err := fileutil.WriteFileAtomic(a.configPath, a.snapshot, a.mode.Perm()); err != nil {

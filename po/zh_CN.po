@@ -1439,12 +1439,24 @@ msgid "warning: %s extracted version %q is not orderable against the current ver
 msgstr "警告：%s 提取的版本 %q 无法与当前版本进行比较；解析器可能需要进一步处理"
 
 #: cmd/bentoo/overlay_autoupdate_fixregistry.go
+msgid "%s: passes again without an edit (resolved upstream %s)"
+msgstr "%s：未作修改即恢复正常（找到的上游版本：%s）"
+
+#: cmd/bentoo/overlay_autoupdate_fixregistry.go
+msgid ""
+"%s: no edit made using %s: %s%s\n"
+"  error: %v"
+msgstr ""
+"%s：使用 %s 未作任何修改：%s%s\n"
+"  error: %v"
+
+#: cmd/bentoo/overlay_autoupdate_fixregistry.go
 msgid ""
 "%s still failing after fix using %s: %s%s\n"
 "  error: %v"
 msgstr ""
-"使用 %s 进行修复后，%s 仍未通过： %s%s\n"
-"  error: %v"
+"使用 %[2]s 进行修复后，%[1]s 仍未通过：%[3]s%[4]s\n"
+"  error: %[5]v"
 
 #: cmd/bentoo/overlay_autoupdate_fixregistry.go
 msgid "Keep the edit anyway? [y/N]"

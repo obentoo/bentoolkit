@@ -97,6 +97,14 @@ type BuildDeps struct {
 	// why not. It defaults to ProbeHostSandbox and is read only when a
 	// BuildRequest asks for HostSandbox.
 	SandboxProbe func() (bool, string)
+
+	// KeepSources, when set, takes over the source tree of a sandboxed build
+	// that ran and failed, which is otherwise deleted with the sandbox. dir is
+	// the package's work directory (${WORKDIR}), cleared of every link that
+	// leads out of it; discard deletes the whole build tree and is the callee's
+	// to call, once dir was read. A build that passed, was interrupted or
+	// unpacked nothing hands over nothing.
+	KeepSources func(dir string, discard func())
 }
 
 // commandFactory is the command builder a call must use: the injected seam when

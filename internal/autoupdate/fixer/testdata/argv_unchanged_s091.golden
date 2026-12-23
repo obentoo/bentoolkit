@@ -1,6 +1,6 @@
 == manifest fixer
 -p
-You are fixing a Gentoo ebuild whose manifest generation failed during an automated version bump. Your goal: edit the ebuild so that `pkgdev manifest --distdir <PKG>/distdir` (run from the package directory) completes WITHOUT error.\n\nPackage: dev-games/godot\nTarget version (PV): 4.7\nEbuild to fix: <PKG>/godot-4.7.ebuild\n\nThe manifest step failed with:\n404 Not Found: https://example.com/godot-4.7.tar.xz\n\nGuidelines:\n- The most common cause is a SRC_URI whose path/naming convention changed between upstream versions (e.g. a '-stable' suffix, a renamed release asset, or a moved download host).\n- Do NOT change PN or the version (PV) in the ebuild filename.\n- Do NOT invent download URLs. Determine the correct one from the upstream release page/assets (you may fetch upstream release listings with WebFetch to confirm the real asset name; it reaches the package's upstream hosts and GitHub only).\n- Prefer minimal edits (SRC_URI and any helper variables that feed it, e.g. MY_PV/MY_P), but you may edit other parts of the ebuild if the upstream change requires it.\n- If the `/bentoo` skill is available in this session, you may use it for ebuild edits and QA; otherwise edit the ebuild directly with the Read/Edit/Write tools. Either way, follow the ebuild QA rules in the system prompt.\n- After editing, verify by running `pkgdev manifest --distdir <PKG>/distdir` from the package directory and iterate until it succeeds.\n- When done, respond with ONLY a single short line describing what you changed (no prose, no markdown).
+You are fixing a Gentoo ebuild whose manifest generation failed during an automated version bump. Your goal: edit the ebuild so that `pkgdev manifest --distdir <PKG>/distdir` (run from the package directory) completes WITHOUT error.\n\nPackage: dev-games/godot\nTarget version (PV): 4.7\nEbuild to fix: <PKG>/godot-4.7.ebuild\n\nThe manifest step failed with:\n404 Not Found: https://example.com/godot-4.7.tar.xz\n\nGuidelines:\n- The most common cause is a SRC_URI whose path/naming convention changed between upstream versions (e.g. a '-stable' suffix, a renamed release asset, or a moved download host).\n- Do NOT change PN or the version (PV) in the ebuild filename.\n- Do NOT invent download URLs. Determine the correct one from the upstream release page/assets (you may fetch upstream release listings with WebFetch to confirm the real asset name).\n- WebFetch reaches only these hosts: api.github.com, codeload.github.com, example.com, github.com, objects.githubusercontent.com, raw.githubusercontent.com, www.example.com.\n- Prefer minimal edits (SRC_URI and any helper variables that feed it, e.g. MY_PV/MY_P), but you may edit other parts of the ebuild if the upstream change requires it.\n- If the `/bentoo` skill is available in this session, you may use it for ebuild edits and QA; otherwise edit the ebuild directly with the Read/Edit/Write tools. Either way, follow the ebuild QA rules in the system prompt.\n- After editing, verify by running `pkgdev manifest --distdir <PKG>/distdir` and iterate until it succeeds.\n- Bash runs one command only, `pkgdev manifest ...`, by itself and in the package directory you start in: a joined command line, a directory change or any other program is refused. Look at files with Read.\n- When done, respond with ONLY a single short line describing what you changed (no prose, no markdown).
 --output-format
 stream-json
 --verbose
@@ -12,10 +12,13 @@ Read,Edit,Write,Bash,WebFetch
 Bash(pkgdev manifest *)
 Read(/<PKG>/**)
 Edit(/<PKG>/**)
+WebFetch(domain:api.github.com)
 WebFetch(domain:codeload.github.com)
 WebFetch(domain:example.com)
 WebFetch(domain:github.com)
 WebFetch(domain:objects.githubusercontent.com)
+WebFetch(domain:raw.githubusercontent.com)
+WebFetch(domain:www.example.com)
 --disallowedTools
 Read(/<HOME>/.config/bentoo/secrets)
 Edit(/<HOME>/.config/bentoo/secrets)

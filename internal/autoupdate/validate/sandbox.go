@@ -177,6 +177,8 @@ func probeSandboxAt(path string) (bool, string) {
 // Portage runs as inside the sandbox.
 type buildSandbox struct {
 	tmpdir, user, group string
+	// handedOver is set once handOver gave the tree to its caller.
+	handedOver bool
 }
 
 // newBuildSandbox creates the private PORTAGE_TMPDIR under root (see
@@ -193,18 +195,23 @@ func newBuildSandbox(ctx context.Context, root string) (*buildSandbox, error) {
 	return &buildSandbox{tmpdir: dir, user: userName, group: groupName}, nil
 }
 
-// remove deletes the build directory. A build may leave directories without
-// write permission, which os.RemoveAll cannot descend into, so permissions are
-// restored first. Removal is best-effort: a leftover directory under the tmp
-// root is litter, never a wrong verdict.
+// remove deletes the build directory. Removal is best-effort: a leftover
+// directory under the tmp root is litter, never a wrong verdict.
 func (s *buildSandbox) remove() {
+	s.makeWritable()
+	_ = os.RemoveAll(s.tmpdir)
+}
+
+// makeWritable restores the owner's access to every directory of the build tree.
+// A build may leave directories without write permission, which nothing under
+// them can be deleted from.
+func (s *buildSandbox) makeWritable() {
 	_ = filepath.WalkDir(s.tmpdir, func(path string, d fs.DirEntry, err error) error {
 		if err == nil && d.IsDir() {
 			_ = os.Chmod(path, 0o700) //nolint:gosec // G302: a private directory this process created
 		}
 		return nil
 	})
-	_ = os.RemoveAll(s.tmpdir)
 }
 
 // sandboxRefusedReason words a build refused because the sandbox is missing.

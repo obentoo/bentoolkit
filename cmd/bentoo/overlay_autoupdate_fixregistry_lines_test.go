@@ -265,6 +265,30 @@ func TestPromptRegistryFixes_PrintsHEADLines(t *testing.T) {
 			want: linesPrompt + linesStillWrong + linesKeep + linesRestoreWarn + "fixed 0 · reverted 1 · skipped 0\n",
 		},
 		{
+			// No linesKeep: nothing was edited, so there is nothing to keep. The
+			// second answer belongs to no prompt and must stay unread.
+			name: "no edit, still failing, asks nothing and is not a fix",
+			setup: func(t *testing.T, o *linesOverlay) (fixer.RegistryFixer, map[string]error, io.Reader, func() (*autoupdate.Checker, error)) {
+				res := alias
+				res.Summary = "No change made"
+				return &linesFixer{res: res}, linesFailures(), answers("y\n", "y\n"), o.newChecker
+			},
+			want: linesPrompt +
+				"  " + linesPkg + ": no edit made using model alias \"sonnet\": No change made (agent was refused: WebFetch(example.com))\n" +
+				"  error: failed to fetch upstream version: all version extraction methods failed: failed to parse version: JSON path not found in response: field \"nonexistent\" not found\n" +
+				"fixed 0 · reverted 0 · skipped 1\n",
+		},
+		{
+			name: "no edit, the record passes again",
+			setup: func(t *testing.T, o *linesOverlay) (fixer.RegistryFixer, map[string]error, io.Reader, func() (*autoupdate.Checker, error)) {
+				o.write(t, "version")
+				return &linesFixer{res: pinned}, linesFailures(), answers("y\n"), o.newChecker
+			},
+			want: linesPrompt +
+				"  " + linesPkg + ": passes again without an edit (resolved upstream 2.0.0)\n" +
+				"fixed 0 · reverted 0 · skipped 1\n",
+		},
+		{
 			name: "n then a over several packages, non-fetch failures never offered",
 			setup: func(t *testing.T, o *linesOverlay) (fixer.RegistryFixer, map[string]error, io.Reader, func() (*autoupdate.Checker, error)) {
 				f := linesFailures("app-misc/aaa", "app-misc/bbb")

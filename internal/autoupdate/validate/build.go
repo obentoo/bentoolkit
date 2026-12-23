@@ -318,7 +318,7 @@ func RunBuildGates(ctx context.Context, req BuildRequest, deps BuildDeps) ([]Gat
 		if err != nil {
 			return declinedGates(req.Depth, label.clean(sandboxRefusedReason(label.pv, err.Error())), DeclineHost), nil
 		}
-		defer sandbox.remove()
+		defer sandbox.close()
 		name, args = sandboxBinary, sandboxArgs([]string{stagedRoot, req.Distdir}, sandbox.tmpdir, stagedRoot, name, args)
 	}
 	cmd := deps.commandFactory()(ctx, name, args...)
@@ -434,6 +434,9 @@ func RunBuildGates(ctx context.Context, req BuildRequest, deps BuildDeps) ([]Gat
 	}
 	if runErr != nil {
 		run.logNote = retainedLogNote(req.LogDir, atom, version, output)
+		if sandbox != nil {
+			sandbox.handOver(deps.KeepSources, category, pkg+"-"+version)
+		}
 	}
 
 	var gates []GateResult

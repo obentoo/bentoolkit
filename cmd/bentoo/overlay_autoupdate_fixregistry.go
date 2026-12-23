@@ -34,9 +34,9 @@ import (
 // Each attempt is one autoupdate.AttemptRegistryFix: snapshot-guarded,
 // re-checked through a FRESH Checker and decided by the re-check rather than
 // the agent summary. A pass keeps the edit; a still-failing re-check prompts
-// keep/revert and reverts atomically on N. A fixer error has already been
-// reverted by the transaction and is NON-FATAL, which is why the function
-// returns no error at all.
+// keep/revert and reverts atomically on N; an agent that edited nothing counts
+// as skipped. A fixer error has already been reverted by the transaction and is
+// NON-FATAL, which is why the function returns no error at all.
 //
 // in is the prompt source (os.Stdin in production, a strings.Reader in tests);
 // newChecker constructs a fresh Checker over the same overlay on each call.
@@ -99,6 +99,17 @@ loop:
 				fmt.Printf("  "+i18n.T("warning: %s extracted version %q is not orderable against the current version; the parser may need more work")+"\n", pkg, a.Recheck.UpstreamVersion)
 			}
 			fixed++
+
+		case autoupdate.RegistryFixUnchanged:
+			// Nothing was edited: no keep/revert question, and never counted as
+			// fixed. The refused tools are named here for the same reason as below.
+			if a.RecheckErr == nil {
+				fmt.Printf("  "+i18n.T("%s: passes again without an edit (resolved upstream %s)")+"\n", pkg, a.Recheck.UpstreamVersion)
+			} else {
+				fmt.Printf("  "+i18n.T("%s: no edit made using %s: %s%s\n  error: %v")+"\n",
+					pkg, fixer.FormatModelUsed(a.Result.Model), a.Result.Summary, llm.RefusedToolsNote(a.Result.DeniedTools), a.RecheckErr)
+			}
+			skipped++
 
 		case autoupdate.RegistryFixStillFailing:
 			// The still-failing line carries the model record too: an edit the

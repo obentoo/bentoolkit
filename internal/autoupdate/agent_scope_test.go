@@ -57,7 +57,7 @@ func TestManifestFix_UpstreamHostsFromConfigAndError(t *testing.T) {
 		t.Fatalf("the manifest fixer spawned %d agents, want 1", spy.spawns())
 	}
 	allow := ruleList(t, "manifest fixer", spy.args, "allow")
-	for _, h := range []string{"upstream.example.org", "fallback.example.net", "dist.example.com", "github.com", "codeload.github.com", "objects.githubusercontent.com"} {
+	for _, h := range []string{"upstream.example.org", "fallback.example.net", "dist.example.com", "github.com", "api.github.com", "codeload.github.com", "objects.githubusercontent.com", "raw.githubusercontent.com"} {
 		if countOf(allow, "WebFetch(domain:"+h+")") != 1 {
 			t.Errorf("WebFetch(domain:%s) missing or repeated (R3.3, R3.5); allow = %q", h, allow)
 		}
