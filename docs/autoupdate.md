@@ -1890,6 +1890,11 @@ An agent that leaves `packages.toml` as it was fixed nothing, even when the
 re-check passes because the server answers again: it is counted as skipped, not
 as fixed, with `no edit made` or `passes again without an edit`.
 
+A record that passes the re-check, edited or not, counts as checked in the run
+that repaired it: the report shows its version, `--llm` validates the bump it
+reveals, and it no longer makes the exit code 1 or 2. Its `ERROR` line stays on
+stderr, printed before the question was asked.
+
 #### Repairing a failed bump
 
 When `--check --llm` leaves a bump to the maintainer (HUMAN), the staged tree

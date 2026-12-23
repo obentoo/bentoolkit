@@ -1132,7 +1132,7 @@ func (ar *autoupdateRun) runCheck(ctx context.Context, overlayPath, configDir st
 		fixer = nil
 	}
 	if fixer != nil && ar.deps.checkInteractive() && !ar.behindReadOnly {
-		promptRegistryFixes(ctx, overlayPath, fixer, result.Failures, os.Stdin, newChecker)
+		result = withRepaired(result, promptRegistryFixes(ctx, overlayPath, fixer, result.Failures, os.Stdin, newChecker))
 	}
 
 	// A held update is never queued, so this report is the only place that can

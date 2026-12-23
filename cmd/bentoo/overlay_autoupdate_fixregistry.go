@@ -10,9 +10,11 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate"
@@ -21,29 +23,28 @@ import (
 	"github.com/obentoo/bentoolkit/internal/common/i18n"
 )
 
-// promptRegistryFixes drives the interactive per-package LLM registry-fix loop.
+// promptRegistryFixes drives the interactive per-package LLM registry-fix loop
+// and returns the re-check of every record that passes now, edited or not, for
+// withRepaired to file as checked.
 //
-// It offers a fix only for packages whose failure wraps autoupdate.ErrFetchFailed
-// and not autoupdate.ErrUpstreamUnreachable, in deterministic lexical order
-// (autoupdate.RepairableFetchFailures). A transport failure — a timeout, a TLS
-// EOF — is one the record did not cause, so offering to rewrite the record would
-// invite a distracted "y" to break an entry that was correct.
+// It offers a fix only for the packages autoupdate.RepairableFetchFailures
+// names. A transport failure, a timeout or a TLS EOF, is one the record did not
+// cause: offering to rewrite it would invite a distracted "y" to break an entry
+// that was correct.
+//
 // Prompts are y/N/a/q: `y` fixes, `a` fixes this and all remaining without
-// asking, `n`/empty skips, `q` stops the loop.
-//
-// Each attempt is one autoupdate.AttemptRegistryFix: snapshot-guarded,
-// re-checked through a FRESH Checker and decided by the re-check rather than
-// the agent summary. A pass keeps the edit; a still-failing re-check prompts
-// keep/revert and reverts atomically on N; an agent that edited nothing counts
-// as skipped. A fixer error has already been reverted by the transaction and is
-// NON-FATAL, which is why the function returns no error at all.
+// asking, `n`/empty skips, `q` stops the loop. Each attempt is one
+// autoupdate.AttemptRegistryFix, decided by a re-check through a FRESH Checker
+// rather than by the agent's summary. A record that still fails prompts
+// keep/revert. A fixer error is NON-FATAL, already reverted by the transaction,
+// which is why the function returns no error at all.
 //
 // in is the prompt source (os.Stdin in production, a strings.Reader in tests);
 // newChecker constructs a fresh Checker over the same overlay on each call.
-func promptRegistryFixes(ctx context.Context, overlayPath string, registryFixer fixer.RegistryFixer, failures map[string]error, in io.Reader, newChecker func() (*autoupdate.Checker, error)) {
+func promptRegistryFixes(ctx context.Context, overlayPath string, registryFixer fixer.RegistryFixer, failures map[string]error, in io.Reader, newChecker func() (*autoupdate.Checker, error)) []autoupdate.CheckResult {
 	pkgs := autoupdate.RepairableFetchFailures(failures)
 	if len(pkgs) == 0 {
-		return
+		return nil
 	}
 
 	// One reader for the whole loop: re-creating a bufio.Reader per package would
@@ -52,7 +53,10 @@ func promptRegistryFixes(ctx context.Context, overlayPath string, registryFixer 
 	reader := bufio.NewReader(in)
 	applyAll := false
 
-	var fixed, reverted, skipped int
+	var (
+		passing                  []autoupdate.CheckResult
+		fixed, reverted, skipped int
+	)
 
 loop:
 	for _, pkg := range pkgs {
@@ -98,6 +102,7 @@ loop:
 			if a.Recheck.NotComparable {
 				fmt.Printf("  "+i18n.T("warning: %s extracted version %q is not orderable against the current version; the parser may need more work")+"\n", pkg, a.Recheck.UpstreamVersion)
 			}
+			passing = append(passing, *a.Recheck)
 			fixed++
 
 		case autoupdate.RegistryFixUnchanged:
@@ -105,6 +110,7 @@ loop:
 			// fixed. The refused tools are named here for the same reason as below.
 			if a.RecheckErr == nil {
 				fmt.Printf("  "+i18n.T("%s: passes again without an edit (resolved upstream %s)")+"\n", pkg, a.Recheck.UpstreamVersion)
+				passing = append(passing, *a.Recheck)
 			} else {
 				fmt.Printf("  "+i18n.T("%s: no edit made using %s: %s%s\n  error: %v")+"\n",
 					pkg, fixer.FormatModelUsed(a.Result.Model), a.Result.Summary, llm.RefusedToolsNote(a.Result.DeniedTools), a.RecheckErr)
@@ -131,6 +137,19 @@ loop:
 	}
 
 	fmt.Printf(i18n.T("fixed %d · reverted %d · skipped %d")+"\n", fixed, reverted, skipped)
+	return passing
+}
+
+// withRepaired files the re-check of each repaired record as the scan's own
+// answer for that package. The report, the gates and the exit code read result,
+// so none of them may still hold the failure the operator just saw repaired.
+func withRepaired(result autoupdate.BatchResult[autoupdate.CheckResult], repaired []autoupdate.CheckResult) autoupdate.BatchResult[autoupdate.CheckResult] {
+	for _, item := range repaired {
+		delete(result.Failures, item.Package)
+		result.Items = append(result.Items, item)
+	}
+	slices.SortStableFunc(result.Items, func(a, b autoupdate.CheckResult) int { return cmp.Compare(a.Package, b.Package) })
+	return result
 }
 
 // registryFixStageLine is the wording each stopped stage has always printed
