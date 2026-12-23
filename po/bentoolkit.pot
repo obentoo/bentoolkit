@@ -1287,6 +1287,16 @@ msgid "warning: %s extracted version %q is not orderable against the current ver
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate_fixregistry.go
+msgid "%s: passes again without an edit (resolved upstream %s)"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate_fixregistry.go
+msgid ""
+"%s: no edit made using %s: %s%s\n"
+"  error: %v"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate_fixregistry.go
 msgid ""
 "%s still failing after fix using %s: %s%s\n"
 "  error: %v"

@@ -3356,6 +3356,8 @@ type buildAttempt struct {
 	// its context stopped is not a failure: err then wraps ctx.Err() and never
 	// ErrCompileFailed.
 	err error
+	// sources is what a sandboxed failure left for the build fixer to read.
+	sources failedSources
 }
 
 // refuseBuildFixOnMachineFault decides whether a failed build is one the build

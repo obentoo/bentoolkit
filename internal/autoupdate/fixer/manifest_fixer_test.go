@@ -198,6 +198,17 @@ func TestFixManifest_InstructionCarriesContext(t *testing.T) {
 	if !strings.Contains(instruction, "/bentoo") {
 		t.Error("instruction should offer the /bentoo skill when available")
 	}
+	// What the agent holds is stated in full. On 2026-12-23 it opened with a
+	// joined shell command, was refused, took Bash for unavailable and never ran
+	// the `pkgdev manifest` it is granted.
+	for _, want := range []string{
+		"WebFetch reaches only these hosts: ", "www.example.com", "raw.githubusercontent.com",
+		"Bash runs one command only, `pkgdev manifest",
+	} {
+		if !strings.Contains(instruction, want) {
+			t.Errorf("instruction missing %q", want)
+		}
+	}
 }
 
 // TestFixManifest_BareModeKeyNeverInArgv asserts that in bare mode the API key is

@@ -161,6 +161,12 @@ func TestFixRegistry_InstructionCarriesContext(t *testing.T) {
 			t.Errorf("instruction missing %q", want)
 		}
 	}
+	// The reachable hosts are stated, so no turn is spent on a refused one.
+	for _, want := range []string{"WebFetch reaches only these hosts: ", "www.inkscape.org", "api.github.com"} {
+		if !strings.Contains(instruction, want) {
+			t.Errorf("instruction missing %q", want)
+		}
+	}
 }
 
 // TestFixRegistry_BareModeKeyNeverInArgv pins R2.5: in bare mode the API key is

@@ -804,6 +804,8 @@ func (a *Applier) runBuildGates(ctx context.Context, cand candidatePaths, pkg, v
 	// place the exit status is observable is the runner this applier supplies.
 	attempt := buildAttempt{pkg: pkg}
 	deps.RunAttached = a.recordingRunner(ctx, &attempt)
+	deps.KeepSources = a.sourceKeeper(pkg, version, &attempt.sources)
+	defer func() { attempt.sources.drop() }()
 
 	req := a.buildRequest(ctx, cand, pkg, version, depth)
 	req.TargetEnv = targetEnv
@@ -996,6 +998,7 @@ func (a *Applier) repairBuildGatesAndRerun(ctx context.Context, cand candidatePa
 			Gate:       gate,
 			StagedDir:  cand.repoRoot,
 			EbuildPath: cand.ebuildPath,
+			SourceDir:  first.sources.dir,
 			BuildLog:   first.transcript,
 			Attempt:    1,
 			Progress:   progress,
@@ -1003,6 +1006,9 @@ func (a *Applier) repairBuildGatesAndRerun(ctx context.Context, cand candidatePa
 		})
 	})
 	progressDone()
+	// Before the re-run unpacks its own: two trees of a browser fill a disk.
+	first.sources.drop()
+	deps.KeepSources = nil
 	// Recorded whatever the attempt's outcome, for the repair bundle.
 	if fixRes.SessionID != "" {
 		result.FixerSession = fixRes.SessionID

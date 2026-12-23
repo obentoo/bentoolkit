@@ -124,31 +124,43 @@ refused call's input) instead of being retried with more.
 | Agent | Tools | Files reachable | Network |
 | ----- | ----- | --------------- | ------- |
 | Text client (version extraction, reviews) | none | none; runs in a private 0700 directory created per call and removed after | none |
-| Manifest fixer | `Read`, `Edit`, `Write`, `Bash(pkgdev *)`, `WebFetch` | the package directory | WebFetch to the package's upstream hosts |
-| Registry fixer | `Read`, `Edit`, `Write`, `WebFetch` | the `.autoupdate` config directory | WebFetch to the registry entry's hosts |
-| Build fixer | `Read`, `Edit` | the staged package directory | none |
+| Manifest fixer | `Read`, `Edit`, `Write`, `Bash(pkgdev manifest *)`, `WebFetch` | the package directory | WebFetch to the package's upstream hosts |
+| Registry fixer | `Read`, `Edit`, `Write`, `WebFetch` | the `.autoupdate` config directory | WebFetch to the hosts of the registry entry and of the ebuild |
+| Build fixer | `Read`, `Edit` | the staged package directory; read-only, the unpacked sources of the build that failed | none |
 | Bump reviewer | `Read` | a private 0700 directory created per review and removed after | none |
 
 - **Directory scope.** `Read` is granted as `Read(//<dir>/**)` and writes as
   `Edit(//<dir>/**)` (the CLI applies Edit rules to every file-writing tool). A
   directory containing anything outside `[A-Za-z0-9._+@/-]` — a space, for
   example — is refused before the agent is spawned.
+- **Sources of a failed build.** The build fixer gets no `Edit` rule for them.
+  They are upstream's, and the bump's own code ran over them, so before the
+  agent starts bentoo deletes from the tree every symbolic link that leads out
+  of it, every special file, and every file the CLI obeys instead of reading
+  (`CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude`, in any case and at any
+  depth). A tree it cannot search completely is withheld. The tree is deleted
+  when the agent returns.
 - **Secrets files are denied by path.** Every agent is denied `Read` of
   `$XDG_CONFIG_HOME/bentoo/secrets` (else `~/.config/bentoo/secrets`) and of
   `/etc/bentoo/secrets`; an agent that can edit is also denied `Edit` of both.
 - **WebFetch host rule.** WebFetch is granted only as `WebFetch(domain:<host>)`
   for the package's upstream hosts — the hosts of its registry `url`,
-  `mirrors` and `fallback_url`, and, for the manifest fixer, of the http(s) URLs `pkgdev`
-  printed — plus `github.com`, `codeload.github.com` and
-  `objects.githubusercontent.com`. A host that is not a lowercase DNS name is
-  dropped with a warning, so a value in `packages.toml` or in `pkgdev` output
-  cannot widen a rule or forge a second one. So is an IPv4 literal — any host
-  whose last label is a number (`127.0.0.1`, `169.254.169.254`, `127.1`,
-  `127.0.0.0x1`). The check reads how a host is **spelled**, not where it
-  **resolves**: a DNS name that points at loopback, a private network or a
-  metadata endpoint (for example `169.254.169.254.nip.io`) is still granted if
-  it appears in a URL upstream printed. No agent holds `curl`, `wget`, `cat` or
-  `ls`.
+  `mirrors` and `fallback_url`; for the manifest fixer, also of the http(s) URLs
+  `pkgdev` printed; for the registry fixer, also of the ebuild's `HOMEPAGE` and
+  `SRC_URI` — plus `github.com`, `api.github.com`, `codeload.github.com`,
+  `objects.githubusercontent.com` and `raw.githubusercontent.com`. Each upstream
+  host also grants the domain one label above it and that domain's `www.`
+  (`download.qemu.org` grants `qemu.org` and `www.qemu.org`), because that is
+  where a project announces a moved download; a sibling host is not granted. On a
+  shared platform (`foo.github.io`) the domain above is the platform's. A host
+  that is not a lowercase DNS name is dropped with a warning, so a value in
+  `packages.toml` or in `pkgdev` output cannot widen a rule or forge a second
+  one. So is an IPv4 literal — any host whose last label is a number
+  (`127.0.0.1`, `169.254.169.254`, `127.1`, `127.0.0.0x1`). The check reads how a
+  host is **spelled**, not where it **resolves**: a DNS name that points at
+  loopback, a private network or a metadata endpoint (for example
+  `169.254.169.254.nip.io`) is still granted if it appears in a URL upstream
+  printed. No agent holds `curl`, `wget`, `cat` or `ls`.
 - **Pinned settings.** Every agent runs with `--permission-mode dontAsk` (a
   call that is not pre-approved is refused, never prompted), loads no user,
   project or local settings — so neither `~/.claude/settings.json` nor an

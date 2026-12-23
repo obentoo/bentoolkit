@@ -1466,6 +1466,18 @@ msgid "warning: %s extracted version %q is not orderable against the current ver
 msgstr "advertencia: la versión %[2]q extraída de %[1]s no se puede ordenar en relación con la versión actual; es posible que el analizador sintáctico necesite más trabajo"
 
 #: cmd/bentoo/overlay_autoupdate_fixregistry.go
+msgid "%s: passes again without an edit (resolved upstream %s)"
+msgstr "%s: vuelve a pasar sin ninguna edición (versión upstream encontrada: %s)"
+
+#: cmd/bentoo/overlay_autoupdate_fixregistry.go
+msgid ""
+"%s: no edit made using %s: %s%s\n"
+"  error: %v"
+msgstr ""
+"%s: no se hizo ninguna edición con %s: %s%s\n"
+"  error: %v"
+
+#: cmd/bentoo/overlay_autoupdate_fixregistry.go
 msgid ""
 "%s still failing after fix using %s: %s%s\n"
 "  error: %v"
@@ -2813,7 +2825,7 @@ msgid ""
 msgstr ""
 "Volver a generar los archivos Manifest para uno o más paquetes del overlay.\n"
 "\n"
-"De forma predeterminada, el archivo Manifest existente se deja a un lado antes de que se ejecute pkgdev, de modo que se genere un\n"
+"De forma predeterminada, el archivo Manifest existente se deja a un lado antes de que se ejecute pkgdev, de modo que\n"
 "se genere un archivo nuevo (regeneración limpia). Se restaura la copia de seguridad\n"
 "automáticamente si pkgdev falla. Utilice --keep para omitir el paso de limpieza y permitir que\n"
 "pkgdev reconcilie el Manifest existente.\n"

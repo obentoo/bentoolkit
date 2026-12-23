@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -40,8 +41,11 @@ var agentDirChars = regexp.MustCompile(`^[A-Za-z0-9._+@/-]+$`)
 var dnsHost = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
 
 // agentFixedHosts are reachable by every agent that holds WebFetch: GitHub is
-// where most upstream tarballs and release listings live.
-var agentFixedHosts = []string{"github.com", "codeload.github.com", "objects.githubusercontent.com"}
+// where most upstream tarballs and release listings live. The API host answers
+// the tag and release queries half of the registry is written with, and the raw
+// one serves a single file at a tag; the agents of the 2026-12-23 run were
+// refused both.
+var agentFixedHosts = []string{"github.com", "api.github.com", "codeload.github.com", "objects.githubusercontent.com", "raw.githubusercontent.com"}
 
 // agentPinnedSettings is the inline --settings document every agent runs
 // under. blockReadsOutsideWorkingDirectories is what actually
@@ -62,6 +66,11 @@ type AgentPermissions struct {
 	// Dir is the agent's own absolute directory: the only place its Read, Edit
 	// and Write reach. It may be empty only when tools holds none of the three.
 	Dir string
+	// ReadDirs are further absolute directories the agent may Read and never
+	// change; ignored unless Tools holds Read. The caller also passes each as
+	// --add-dir: agentPinnedSettings blocks every read outside the working
+	// directories, whatever the allow rules say.
+	ReadDirs []string
 	// Tools lists the built-in Tools the agent holds. An entry is a bare name
 	// ("Read", "WebFetch") or a name with one specifier ("Bash(pkgdev *)"); the
 	// name goes to --Tools, and a specifier entry is also granted verbatim as an
@@ -118,6 +127,12 @@ func AgentPermissionArgs(p AgentPermissions) ([]string, error) {
 	}
 	if holdsRead {
 		allow = append(allow, "Read(/"+p.Dir+"/**)")
+		for _, dir := range p.ReadDirs {
+			if err := checkAgentDir(dir); err != nil {
+				return nil, fmt.Errorf("agent permissions for %s: read directory %q: %w", p.Agent, dir, err)
+			}
+			allow = append(allow, "Read(/"+dir+"/**)")
+		}
 	}
 	if holdsEdit {
 		allow = append(allow, "Edit(/"+p.Dir+"/**)")
@@ -234,8 +249,9 @@ func UpstreamURLsIn(text string) []string {
 }
 
 // UpstreamHosts returns the WebFetch host set for pkg: the lowercased host of
-// every http or https URL in urls that is a DNS name, plus agentFixedHosts,
-// de-duplicated and sorted so the argv is stable.
+// every http or https URL in urls that is a DNS name, the project site it
+// belongs to (siteHosts), and agentFixedHosts, de-duplicated and sorted so the
+// argv is stable.
 //
 // A URL that does not parse, uses another scheme, or whose host is not a
 // lowercase DNS name after lowercasing, or is an IPv4 literal, is left out with
@@ -264,6 +280,14 @@ func UpstreamHosts(log *slog.Logger, pkg string, urls ...string) []string {
 			continue
 		}
 		set[host] = struct{}{}
+		if slices.Contains(agentFixedHosts, host) {
+			continue
+		}
+		for _, site := range siteHosts(host) {
+			if checkWebFetchHost(site) == nil {
+				set[site] = struct{}{}
+			}
+		}
 	}
 	hosts := make([]string, 0, len(set))
 	for h := range set {
@@ -271,6 +295,21 @@ func UpstreamHosts(log *slog.Logger, pkg string, urls ...string) []string {
 	}
 	sort.Strings(hosts)
 	return hosts
+}
+
+// siteHosts returns the project site a download, mirror or wiki host belongs to:
+// the domain one label up (the host itself when there is none) and its www. When
+// such a host stops answering, the site is where the new address is published.
+//
+// This widens the grant upwards only. A domain is run by whoever delegated the
+// host below it, so the site is no less trusted than the host already granted;
+// a sibling host gets nothing.
+func siteHosts(host string) []string {
+	site, isWWW := strings.CutPrefix(host, "www.")
+	if !isWWW && strings.Count(host, ".") > 1 {
+		_, site, _ = strings.Cut(host, ".")
+	}
+	return []string{site, "www." + site}
 }
 
 // RefusedToolsNote renders the tools an agent was refused as the suffix a

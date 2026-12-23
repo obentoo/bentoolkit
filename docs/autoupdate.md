@@ -1773,6 +1773,16 @@ them can lose some, and bentoo then logs one warning with the package, the
 stage and how many were dropped. No line is added once the agent's run has
 returned. In plain mode they are `[<cat/pkg>] …` lines on stderr.
 
+Each agent that may fetch is told which hosts it reaches: the package's own
+(for the registry fixer, the record's and those of the ebuild's `HOMEPAGE` and
+`SRC_URI`), the site one level above each, and GitHub; see
+[SECURITY.md](../SECURITY.md#llm-agents).
+
+The build fixer also reads what the failed build on the host backend left
+unpacked: the rejected hunks of a patch (`*.rej`), `config.log`, the file a
+patch was cut against. It cannot change those sources, and they are deleted when
+it returns.
+
 The manifest fixer's only shell command is `pkgdev manifest`. It reads text it
 cannot trust (pkgdev's output quoting upstream URLs, upstream pages), so the
 rest of pkgdev is refused: an injected `pkgdev commit` or `pkgdev push` would
@@ -1797,6 +1807,10 @@ outside the failed package's entry" and what changed, when it:
 - adds or changes a header of the failed entry whose value expands `${VAR}`;
 - creates, changes or deletes any other file under `.autoupdate`, `scripts/`
   included.
+
+An agent that leaves `packages.toml` as it was fixed nothing, even when the
+re-check passes because the server answers again: it is counted as skipped, not
+as fixed, with `no edit made` or `passes again without an edit`.
 
 #### Repairing a failed bump
 

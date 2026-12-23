@@ -296,10 +296,10 @@ msgid ""
 "built from. Both files share one ID. No git operation is performed: review,\n"
 "commit and push each repository yourself."
 msgstr ""
-"Добавьте уведомление в оверлей в виде новости GLEP 42 и, если указан параметр notice.site_path,\n"
-"настроена, в репозиторий сайта в виде YAML-файла, из которого формируется лента уведомлений,\n"
-"из которого формируется лента уведомлений. Оба файла имеют один и тот же идентификатор. Операции Git не выполняются: просмотрите,\n"
-"самостоятельно выполняйте коммит и push для каждого репозитория."
+"Добавить уведомление в оверлей в виде новости GLEP 42 и, если настроен notice.site_path,\n"
+"в репозиторий сайта в виде YAML-файла, из которого формируется лента уведомлений.\n"
+"Оба файла имеют один и тот же идентификатор. Операции Git не выполняются: просмотр,\n"
+"коммит и push в каждом репозитории остаются за вами."
 
 #: cmd/bentoo/notice.go
 msgid "Write a new notice to the overlay and the site"
@@ -1491,6 +1491,18 @@ msgstr "✔ %s исправлено с помощью %s: %s (устранено
 #: cmd/bentoo/overlay_autoupdate_fixregistry.go
 msgid "warning: %s extracted version %q is not orderable against the current version; the parser may need more work"
 msgstr "warning: %s извлечённая версия %q не может быть упорядочена относительно текущей версии; возможно, синтаксический анализатор требует доработки"
+
+#: cmd/bentoo/overlay_autoupdate_fixregistry.go
+msgid "%s: passes again without an edit (resolved upstream %s)"
+msgstr "%s: снова проходит проверку без правок (найдена версия апстрима: %s)"
+
+#: cmd/bentoo/overlay_autoupdate_fixregistry.go
+msgid ""
+"%s: no edit made using %s: %s%s\n"
+"  error: %v"
+msgstr ""
+"%s: %s не внёс никаких правок: %s%s\n"
+"  error: %v"
 
 #: cmd/bentoo/overlay_autoupdate_fixregistry.go
 msgid ""

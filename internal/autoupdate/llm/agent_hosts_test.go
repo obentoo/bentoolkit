@@ -9,6 +9,8 @@ package llm
 
 import (
 	"fmt"
+	"slices"
+	"sort"
 	"strings"
 	"testing"
 	"unicode"
@@ -18,7 +20,7 @@ import (
 // 2.2 — upstream hosts and WebFetch domain rules
 // ---------------------------------------------------------------------------
 
-var githubHosts = []string{"github.com", "codeload.github.com", "objects.githubusercontent.com"}
+var githubHosts = []string{"github.com", "api.github.com", "codeload.github.com", "objects.githubusercontent.com", "raw.githubusercontent.com"}
 
 func hostSet(hosts []string) map[string]int {
 	m := map[string]int{}
@@ -119,9 +121,39 @@ func TestUpstreamHosts_RejectsHostileValues(t *testing.T) {
 // quoteForWarn renders v as %q does.
 func quoteForWarn(v string) string { return fmt.Sprintf("%q", v) }
 
+// TestUpstreamHosts_IncludesTheSiteOfADownloadHost: when a download host stops
+// answering, the replacement is on the project's own site. On 2026-12-23 the
+// agent repairing qemu-guest-agent, whose record read download.qemu.org, was
+// refused www.qemu.org and gave up. Only the site itself is added: never a
+// sibling host, a wildcard, or a bare top-level domain.
+func TestUpstreamHosts_IncludesTheSiteOfADownloadHost(t *testing.T) {
+	for _, tc := range []struct {
+		url  string
+		want []string
+	}{
+		{"https://download.qemu.org/qemu-11.2.0.tar.xz", []string{"download.qemu.org", "qemu.org", "www.qemu.org"}},
+		{"https://www.softmaker.net/down/x.tgz", []string{"softmaker.net", "www.softmaker.net"}},
+		{"https://qemu.org/download/", []string{"qemu.org", "www.qemu.org"}},
+		{"https://a.b.example.org/x", []string{"a.b.example.org", "b.example.org", "www.b.example.org"}},
+		// The parent of a look-alike is the look-alike's owner, not example.com.
+		{"https://example.com.evil.test/x", []string{"example.com.evil.test", "com.evil.test", "www.com.evil.test"}},
+		// GitHub is granted in full already.
+		{"https://codeload.github.com/o/r/tar.gz/v1", nil},
+		// A rejected host brings no site along.
+		{"https://127.0.0.1/x", nil},
+		{"https://*.example.com/x", nil},
+	} {
+		want := append(append([]string(nil), githubHosts...), tc.want...)
+		sort.Strings(want)
+		if got := UpstreamHosts(nil, "dev-libs/foo", tc.url); !slices.Equal(got, want) {
+			t.Errorf("UpstreamHosts(%s)\n got %q\nwant %q", tc.url, got, want)
+		}
+	}
+}
+
 // TestUpstreamHosts_AlwaysIncludesGitHub is R3.3's fixed part: with no URL at
-// all the set is exactly the three GitHub hosts, and a GitHub URL does not
-// duplicate one of them.
+// all the set is exactly the GitHub hosts, and a GitHub URL does not duplicate
+// one of them.
 func TestUpstreamHosts_AlwaysIncludesGitHub(t *testing.T) {
 	for _, urls := range [][]string{nil, {"https://github.com/o/r/archive/v1.tar.gz", "https://codeload.github.com/o/r/tar.gz/v1"}} {
 		hosts := UpstreamHosts(nil, "dev-libs/foo", urls...)

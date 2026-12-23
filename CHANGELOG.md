@@ -9,6 +9,32 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Added
+
+- The LLM build fixer can read what the failed build left unpacked (host
+  backend): rejected hunks, `config.log`, the sources a patch was cut against.
+  The one sent to repair net-wireless/mt7927-dkms 2.19 was refused the `.rej`
+  file that held the answer (2026-12-23).
+
+### Changed
+
+- The registry and manifest fixers reach more upstream pages: the domain one
+  label above each upstream host and its `www.`, `api.github.com` and
+  `raw.githubusercontent.com`, and, for the registry fixer, the hosts of the
+  ebuild's `HOMEPAGE` and `SRC_URI`. Both are told which hosts those are. The one
+  repairing app-emulation/qemu-guest-agent was refused `www.qemu.org`, where the
+  moved download page is linked, and gave up (2026-12-23). `SECURITY.md` has the
+  full list.
+
+### Fixed
+
+- A registry fix that edited nothing is reported as such and counted as skipped.
+  The run used to ask "Keep the edit anyway?" over an untouched `packages.toml`,
+  and a `y` counted as "1 fixed" (app-emulation/qemu-guest-agent, 2026-12-23).
+- The Chinese "still failing after fix" line had the package and the model the
+  wrong way round, and the help of `overlay autoupdate` in Portuguese, `overlay
+  manifest` in Spanish and `notice` in Russian repeated half sentences.
+
 ## [0.62.1] - 2026-12-22
 
 ### Fixed

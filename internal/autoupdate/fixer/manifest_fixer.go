@@ -357,6 +357,20 @@ func NewClaudeCodeFixer(cfg llm.LLMConfig, opts ...ClaudeCodeFixerOption) (*Clau
 	return f, nil
 }
 
+// manifestFixHosts are the hosts the agent's WebFetch reaches for req: those of
+// the package's registry entry and of the URLs pkgdev printed. log receives the
+// rejected ones; the instruction passes nil, so each is logged once.
+func manifestFixHosts(log *slog.Logger, req ManifestFixRequest) []string {
+	urls := append(append([]string(nil), req.UpstreamURLs...), llm.UpstreamURLsIn(req.ManifestError)...)
+	return llm.UpstreamHosts(log, req.Package, urls...)
+}
+
+// fetchHostsNote states the WebFetch grant to the agent. A refused call costs a
+// turn, and an agent that finds out by refusal stops early.
+func fetchHostsNote(hosts []string) string {
+	return "WebFetch reaches only these hosts: " + strings.Join(hosts, ", ")
+}
+
 // buildFixArgs assembles the agentic CLI argument vector. The instruction is the
 // value of -p; the per-package facts (paths, error) travel inside the instruction
 // because they are bentoo-generated text, not untrusted page content. The agent is
@@ -365,12 +379,11 @@ func NewClaudeCodeFixer(cfg llm.LLMConfig, opts ...ClaudeCodeFixerOption) (*Clau
 // that directory, and WebFetch to the package's upstream hosts plus GitHub. A
 // PkgDir the rules cannot carry safely is an error, and nothing is spawned.
 func (f *ClaudeCodeFixer) buildFixArgs(instruction string, req ManifestFixRequest) ([]string, error) {
-	hosts := llm.UpstreamHosts(f.logger(), req.Package, append(append([]string(nil), req.UpstreamURLs...), llm.UpstreamURLsIn(req.ManifestError)...)...)
 	perms, err := llm.AgentPermissionArgs(llm.AgentPermissions{
 		Agent: "manifest fixer",
 		Dir:   req.PkgDir,
 		Tools: manifestFixAllowedTools,
-		Hosts: hosts,
+		Hosts: manifestFixHosts(f.logger(), req),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("manifest fixer for %s: %w", req.Package, err)
@@ -479,15 +492,19 @@ func buildManifestFixInstruction(req ManifestFixRequest) string {
 	sb.WriteString("(e.g. a '-stable' suffix, a renamed release asset, or a moved download host).\n")
 	sb.WriteString("- Do NOT change PN or the version (PV) in the ebuild filename.\n")
 	sb.WriteString("- Do NOT invent download URLs. Determine the correct one from the upstream release page/assets ")
-	sb.WriteString("(you may fetch upstream release listings with WebFetch to confirm the real asset name; ")
-	sb.WriteString("it reaches the package's upstream hosts and GitHub only).\n")
+	sb.WriteString("(you may fetch upstream release listings with WebFetch to confirm the real asset name).\n")
+	sb.WriteString("- ")
+	sb.WriteString(fetchHostsNote(manifestFixHosts(nil, req)))
+	sb.WriteString(".\n")
 	sb.WriteString("- Prefer minimal edits (SRC_URI and any helper variables that feed it, e.g. MY_PV/MY_P), ")
 	sb.WriteString("but you may edit other parts of the ebuild if the upstream change requires it.\n")
 	sb.WriteString("- If the `/bentoo` skill is available in this session, you may use it for ebuild edits and QA; ")
 	sb.WriteString("otherwise edit the ebuild directly with the Read/Edit/Write tools. Either way, follow the ebuild QA rules in the system prompt.\n")
 	sb.WriteString("- After editing, verify by running `pkgdev manifest --distdir ")
 	sb.WriteString(req.DistDir)
-	sb.WriteString("` from the package directory and iterate until it succeeds.\n")
+	sb.WriteString("` and iterate until it succeeds.\n")
+	sb.WriteString("- Bash runs one command only, `pkgdev manifest ...`, by itself and in the package directory you start in: ")
+	sb.WriteString("a joined command line, a directory change or any other program is refused. Look at files with Read.\n")
 	sb.WriteString("- When done, respond with ONLY a single short line describing what you changed (no prose, no markdown).")
 	return sb.String()
 }
