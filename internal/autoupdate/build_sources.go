@@ -30,7 +30,7 @@ func (a *Applier) sourceKeeper(pkg, version string, into *failedSources) func(di
 				"package", pkg, "version", version, "err", err)
 			return
 		}
-		into.drop()
+		into.drop() // of an earlier src_prepare: see buildAttempt.settle
 		*into = failedSources{dir: dir, discard: discard}
 	}
 }

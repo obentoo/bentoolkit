@@ -3,6 +3,8 @@ package mirror
 import (
 	"slices"
 	"strings"
+
+	"github.com/obentoo/bentoolkit/internal/common/ebuild"
 )
 
 // AcknowledgedMarker is the header phrase by which a kept mirror says that
@@ -36,7 +38,7 @@ func Acknowledges(body, pn, pvr, line string, files []string) bool {
 	}
 	var covered []string
 	for _, span := range spans {
-		covered = append(covered, filesRefs([]byte(strings.Join(span, "\n")), pn, pvr)...)
+		covered = append(covered, ebuild.FilesRefs([]byte(strings.Join(span, "\n")), pn, pvr)...)
 	}
 	for _, f := range files {
 		if !slices.Contains(covered, f) {

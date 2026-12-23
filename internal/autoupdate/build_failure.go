@@ -142,6 +142,9 @@ func buildFaultVerdict(ev buildFaultEvidence) error {
 	// Except go-module fetching modules in src_unpack: that death is the
 	// ebuild's (it ships no module tree), and no host change clears it.
 	if !validate.SourcePrepareStarted(ev.transcript) && !validate.UnpackFetchesGoModules(ev.transcript) {
+		if cause := validate.EarlyDeathCause(ev.transcript); cause != "" {
+			return fmt.Errorf("%w: %w: %s", ErrBuildEnvironment, errBuildBeforePrepare, cause)
+		}
 		return fmt.Errorf("%w: %w", ErrBuildEnvironment, errBuildBeforePrepare)
 	}
 

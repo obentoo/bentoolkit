@@ -53,6 +53,8 @@ var (
 	// failed in transport — retries exhausted, a timeout, an open circuit
 	// breaker — rather than on what the record asked for. Nothing in the record
 	// is wrong, so the interactive registry repair must not offer to rewrite it.
+	// A manifest step whose distfile host is down wraps it beside
+	// ErrManifestEnvironment, for the same reason about the ebuild.
 	ErrUpstreamUnreachable = errors.New("upstream unreachable")
 	// ErrRequirementUnresolved is returned (wrapped) when a record's `requires`
 	// entry could not be captured for the detected version. The bump is held,

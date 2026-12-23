@@ -44,32 +44,38 @@ type prefetchStats struct {
 // names; the count in Failed stays exact.
 const maxPrefetchFailuresLogged = 8
 
-// uriSet is a set of URLs safe for concurrent use. A nil set holds nothing
-// and ignores additions.
+// uriSet is a set of URLs safe for concurrent use, each with the failure that
+// put it there. A nil set holds nothing and ignores additions.
 type uriSet struct {
 	mu sync.Mutex
-	m  map[string]struct{}
+	m  map[string]error
 }
 
-func newURISet() *uriSet { return &uriSet{m: make(map[string]struct{})} }
+func newURISet() *uriSet { return &uriSet{m: make(map[string]error)} }
 
-func (u *uriSet) add(uri string) {
+func (u *uriSet) add(uri string, why error) {
 	if u == nil {
 		return
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.m[uri] = struct{}{}
+	u.m[uri] = why
 }
 
 func (u *uriSet) has(uri string) bool {
+	_, ok := u.why(uri)
+	return ok
+}
+
+// why returns the failure uri was added with, and whether it is in the set.
+func (u *uriSet) why(uri string) (error, bool) { //nolint:revive // the error is the value looked up, not this call's failure
 	if u == nil {
-		return false
+		return nil, false
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	_, ok := u.m[uri]
-	return ok
+	err, ok := u.m[uri]
+	return err, ok
 }
 
 // prefetchPlan turns the candidate's SRC_URI members into the files the
@@ -113,36 +119,40 @@ func prefetchPlan(fetchables []vendor.Fetchable, restrict []string) []prefetchIt
 // into distdir in parallel, before pkgdev manifest runs, so pkgdev finds them
 // present and only digests them. It is best effort and never fails the
 // package: a file it could not download is left absent, and pkgdev fetches it
-// as it always has. pkgdev verifies every digest, so nothing is checked here,
-// but a file only ever appears under its final name once it is complete.
+// as it always has. A file only ever appears under its final name once it is
+// complete. Nothing is checked here: checkDistfileIdentity reads the files
+// after pkgdev, so it covers the ones pkgdev fetched too.
+//
+// It returns the plan it worked from, for the checks that follow the manifest
+// run; nil when the candidate's SRC_URI could not be read.
 //
 // ctx is the manifest run's own context, so the watch's stall timeout and
 // ceiling bound the prefetch too, and the bytes it writes into distdir count
 // as the run's progress.
-func (s *sweeper) prefetchStagedDistfiles(ctx context.Context, stagedRoot, pkg, version, distdir string) {
+func (s *sweeper) prefetchStagedDistfiles(ctx context.Context, stagedRoot, pkg, version, distdir string) []prefetchItem {
 	if s.httpClient == nil {
-		return
+		return nil
 	}
 	category, pkgName, ok := ebuilds.SplitPkgAtom(pkg)
 	if !ok {
-		return
+		return nil
 	}
 	entry, err := s.stagedMetadataEntry(ctx, stagedRoot, category, pkgName, version)
 	if err != nil {
-		s.log.Warn("prefetch: skipped; pkgdev downloads every distfile",
+		s.log.Warn("prefetch: skipped; pkgdev downloads every distfile, and none is compared with its URI",
 			"package", pkg, "version", version, "reason", "cannot read the candidate's fetchables", "error", err)
-		return
+		return nil
 	}
 	fetchables, restrict, err := vendor.EntryFetchables(entry)
 	_ = entry.Close() // read-only handle: a failed close cannot lose data
 	if err != nil {
-		s.log.Warn("prefetch: skipped; pkgdev downloads every distfile",
+		s.log.Warn("prefetch: skipped; pkgdev downloads every distfile, and none is compared with its URI",
 			"package", pkg, "version", version, "reason", "cannot parse the candidate's fetchables", "error", err)
-		return
+		return nil
 	}
 	items := prefetchPlan(fetchables, restrict)
 	if len(items) == 0 {
-		return
+		return nil
 	}
 
 	s.reporter.TaskStage(pkg, "prefetch")
@@ -152,7 +162,7 @@ func (s *sweeper) prefetchStagedDistfiles(ctx context.Context, stagedRoot, pkg, 
 	if stats.Fetched == 0 && stats.Failed == 0 {
 		s.log.Debug("prefetch: every distfile already present",
 			"package", pkg, "version", version, "present", stats.Present)
-		return
+		return items
 	}
 	attrs := []any{"package", pkg, "version", version, "fetched", stats.Fetched, "bytes", stats.Bytes,
 		"failed", stats.Failed, "present", stats.Present, "jobs", s.manifestLimits.withDefaults().FetchJobs,
@@ -168,6 +178,7 @@ func (s *sweeper) prefetchStagedDistfiles(ctx context.Context, stagedRoot, pkg, 
 		s.reporter.Log("info", fmt.Sprintf(i18n.TCount("prefetched %d distfile(s) in parallel for %s", stats.Fetched),
 			stats.Fetched, pkg))
 	}
+	return items
 }
 
 // prefetchDistfiles downloads every item absent from distdir with a pool of
@@ -265,10 +276,15 @@ func (s *sweeper) prefetchOne(ctx context.Context, distdir string, it prefetchIt
 		if err == nil {
 			return n, nil
 		}
-		// A 404 is definite: the download is not retried, and the answer is
-		// kept so the classification that may follow does not ask again.
-		if isNotFound(err) {
-			s.notFound.add(uri)
+		// Both are kept for the classification a failed manifest run gets: a
+		// 404 is definite and not asked again, and a host that never answered
+		// says nothing about the ebuild. The run's own cancellation is not the
+		// host's doing.
+		switch {
+		case isNotFound(err):
+			s.notFound.add(uri, err)
+		case noServerAnswer(err) && ctx.Err() == nil:
+			s.unreachable.add(uri, err)
 		}
 		errs = append(errs, err)
 	}

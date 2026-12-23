@@ -2,6 +2,7 @@ package autoupdate
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -820,6 +821,7 @@ func (a *Applier) runBuildGates(ctx context.Context, cand candidatePaths, pkg, v
 		// caller's bug, so it is wrapped and surfaced as this apply's own failure.
 		return nil, fmt.Errorf("running the build gates for %s-%s: %w", pkg, version, err)
 	}
+	attempt.settle(gates)
 	if partners != nil {
 		// Never handed to the build fixer: with a dependency missing, a
 		// failure is this host's, as buildFaultVerdict reads it.
@@ -878,9 +880,10 @@ func (a *Applier) buildRequest(ctx context.Context, cand candidatePaths, pkg, ve
 // own) is run captured, under the package's task (runCaptured); only a child
 // that left stdin nil goes through runAttached, which may hand it the terminal.
 //
-// It is a seam and not a field because the capture is scoped to ONE call: the
-// build runs at most once per invocation, and a shared field would make the
-// attribution of a concurrent apply depend on which package finished last.
+// It is a seam and not a field because the capture is scoped to ONE call: a
+// shared field would make the attribution of a concurrent apply depend on which
+// package finished last. RunBuildGates may run src_prepare again after a build
+// that passed; the last failure is the one kept (buildAttempt.settle).
 func (a *Applier) recordingRunner(ctx context.Context, into *buildAttempt) func(cmd *exec.Cmd) ([]byte, error) {
 	return func(cmd *exec.Cmd) ([]byte, error) {
 		cmd = a.adaptBuildChild(ctx, cmd)
@@ -983,7 +986,7 @@ func (a *Applier) repairBuildGatesAndRerun(ctx context.Context, cand candidatePa
 		return nil, machineErr
 	}
 
-	gate := gateForDepth(req.Depth)
+	gate := cmp.Or(first.gate, gateForDepth(req.Depth))
 	fixLine := fmt.Sprintf(i18n.T("the %s gate failed for %s-%s; invoking the LLM build fixer to repair the staged ebuild"), gate, pkg, version)
 	a.logger().Info("gate failed; invoking the LLM build fixer to repair the staged ebuild",
 		"gate", gate, "package", pkg, "version", version)
@@ -1048,6 +1051,7 @@ func (a *Applier) repairBuildGatesAndRerun(ctx context.Context, cand candidatePa
 	if err != nil {
 		return nil, fmt.Errorf("re-running the build gates for %s-%s after the LLM fix: %w", pkg, version, err)
 	}
+	second.settle(gates)
 	if second.err != nil {
 		return nil, fmt.Errorf("%w (the build fixer edited the staged ebuild and the %s gate still failed on the re-run: %v)",
 			first.err, gate, second.err) //nolint:errorlint // secondary error is context; wrapping it would let errors.Is match it
@@ -1063,10 +1067,11 @@ func (a *Applier) repairBuildGatesAndRerun(ctx context.Context, cand candidatePa
 }
 
 // gateForDepth names the deepest gate a depth runs, which is the gate a repair is
-// asked to fix. It is spelled through the same table the reach calculation reads,
-// so the gate NAMED to the fixer and the gate the authoritative re-run decides on
-// cannot drift apart — a fixer told to fix configure followed by a re-run of a
-// shallower phase would produce a green that proves nothing.
+// asked to fix when none of them reports that it failed. It is spelled through
+// the same table the reach calculation reads, so the gate NAMED to the fixer and
+// the gate the authoritative re-run decides on cannot drift apart — a fixer told
+// to fix configure followed by a re-run of a shallower phase would produce a
+// green that proves nothing.
 func gateForDepth(d validate.Depth) string {
 	// The zero value is the gate of the shallowest rung that builds anything: a
 	// depth below it reaches no build and therefore no repair, so this fallback

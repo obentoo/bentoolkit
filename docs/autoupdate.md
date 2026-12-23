@@ -1068,7 +1068,7 @@ Each planned bump ends in one of four states, shown in the STATE column of
 | State | Meaning | What to do |
 |---|---|---|
 | READY | proven at the depth the policy asked for | `--apply` may publish it |
-| WAIT | only the environment stood in the way: a missing or blocking package, an upstream timeout or 5xx, a file upstream has not published yet, a full disk, another bump this one requires | run the check again later, or fix the host |
+| WAIT | only the environment stood in the way: a missing or blocking package, an upstream timeout or 5xx, a host that does not answer, a file upstream has not published yet or served wrong, a full disk, another bump this one requires | run the check again later, or fix the host |
 | HUMAN | a gate failed, the candidate itself could not be read, or nothing recorded whose fault it was | look at the ebuild or the registry entry |
 | EXCLUDED | the policy asked for no gate (`depth = none`) | nothing was proven; raise the depth to validate it |
 
@@ -1206,6 +1206,30 @@ a deeper pass covers: the bump is not READY on a passing `patches` or
 gate), and `--apply` does not publish it (`not promoted: the options gate of …
 could not run`). An archive that is simply not on disk keeps the older reading:
 a skip beside the selected depth's pass.
+
+#### Patches behind a USE flag
+
+A build applies the patches this host's USE selects and says nothing about the
+others: sci-libs/vtk-9.7.2 was published with five patches upstream had already
+merged, and `src_prepare` stopped for whoever enabled `gdal` or `cuda`. So after
+a build that passed on the host backend, the gates look in its `src_prepare` for
+patches that only `use` tests kept out (`use cuda && eapply …`, `if use vtkm;
+then …`) and run `src_prepare` once more with the USE that selects them. Nothing
+is configured or compiled again.
+
+- A patch that does not apply there fails the `patches` gate, which names the
+  flags: `with USE="gdal", which this host leaves off, src_prepare failed for …`.
+  The bump is not published, and the build fixer gets that run's log.
+- Otherwise the pass says what it covered: `with USE="cuda vtkm" it applied
+  vtk-9.6.2-cccl-3.0.patch as well`.
+- A run that stops for any other reason, such as a dependency the flag needs,
+  fails nothing. The reason lists the patches it leaves unproven under `this
+  pass does not cover …`, with the cause.
+
+All of them go in one run. When those flags cannot be set together, each
+condition gets its own, up to 6 runs in total. A condition that tests anything
+but USE (`[[ ${CHOST} == *-darwin* ]]`) is not evaluated, and its patches are not
+mentioned.
 
 #### The QA gate
 
@@ -1369,9 +1393,9 @@ network. Inside the sandbox:
   which hides your files and keys, other builds, and the host's sockets
   (ssh-agent, D-Bus, `docker.sock`, the DNS resolver's);
 - the network holds only loopback, and IPC and process IDs are separate;
-- the staged tree and the distdir are readable, and a private
-  `PORTAGE_TMPDIR`, created under the host's own and removed after the build,
-  is the only writable place;
+- the staged tree and the distdir are readable (a `DISTDIR` that is a symbolic
+  link is resolved first), and a private `PORTAGE_TMPDIR`, created under the
+  host's own and removed after the build, is the only writable place;
 - Portage runs as your user and group (`PORTAGE_USERNAME`,
   `PORTAGE_GRPNAME`), and `ccache` is off, because a build that could write
   the shared cache could plant objects a later, real build links.
@@ -1620,6 +1644,15 @@ The reason names both URLs:
 dev-util/goose-bin-1.62.0: upstream has not published goose-bin-1.62.0-amd64.tar.bz2 yet: https://github.com/aaif-goose/goose/releases/download/v1.62.0/goose-x86_64-unknown-linux-gnu.tar.bz2 answers HTTP 404, while https://github.com/aaif-goose/goose/releases/download/v1.61.1/goose-x86_64-unknown-linux-gnu.tar.bz2 of the published 1.61.1 still answers; retry later, …
 ```
 
+**A host that does not answer.** The bump is also WAIT, with the fixer not
+called, when a distfile is missing because the host of its first SRC_URI
+address gave no answer: a connection refused or dropped, a timeout, a DNS
+server that failed. No ebuild edit brings a server back, and the fixer asked
+anyway rewrote the correct SRC_URI of sci-libs/vtk while `gitlab.kitware.com`
+was down. The first address decides because it is upstream's own; a fallback that
+is down says nothing about the ebuild. A host name that does not exist, a refused
+certificate and every HTTP status are left to the rules around this one.
+
 Any other 404 still goes to the fixer, which can point SRC_URI elsewhere: a
 URL no published version used (a changed template), or a published URL that
 fails too (the host moved). So does any other status, a probe that could not
@@ -1638,6 +1671,25 @@ rewrites SRC_URI, and the fixer is not called:
 ```text
 app-arch/rpm-6.1.1: upstream HAS published rpm-6.1.1.tar.bz2, at https://github.com/rpm-software-management/rpm/releases/download/rpm-6.1.1-release/rpm-6.1.1.tar.bz2 (an asset of the release https://api.github.com/repos/rpm-software-management/rpm/releases/latest lists), but SRC_URI fetches https://ftp.osuosl.org/pub/rpm/releases/rpm-6.1.x/rpm-6.1.1.tar.bz2, which answers HTTP 404; point the ebuild's SRC_URI at the release asset by hand …
 ```
+
+**A file that is not the one its address names.** A new version has no digest to
+compare with, so whatever the server sent would be digested and published, and
+users who later download the right file would fail on it. After `pkgdev
+manifest`, the bump is WAIT with `upstream served a different file than the URI
+names` when a distfile:
+
+- opens as another format than its extension promises (a `.tar.gz` that is
+  bzip2, an archive that is an HTML page); or
+- is a GitLab source archive (`/-/archive/<ref>/…`) whose top directory is not
+  the one GitLab gives that ref, or is not a plain name (it holds `..` or a
+  character that does not print; the message does not repeat it).
+
+`gitlab.freedesktop.org` did the first two from 2026-12-22: it finds a generated
+archive in its cache by commit alone, so the address of a commit can return the
+archive of a branch, or another compression. The answer changes within hours, so
+running the check again later is the way out. Nothing in the ebuild is wrong and
+the fixer is not called. Contents the check does not recognise are left to the
+gates.
 
 Portage downloads one package's distfiles one after another, so a staged
 manifest first downloads the missing ones itself, in parallel:

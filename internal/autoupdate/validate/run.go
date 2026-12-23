@@ -1604,6 +1604,7 @@ func selectDistfile(names []string, source distNameSource, distdir, pn, version 
 	// itself: parallel's parallel-20261122.tar.bz2.sig once made the pick
 	// "cannot tell which of 2 distfiles" for a release with one archive.
 	present = withoutSignatures(present)
+	wanted := archiveVersion(names, version)
 
 	switch len(present) {
 	case 0:
@@ -1612,13 +1613,13 @@ func selectDistfile(names []string, source distNameSource, distdir, pn, version 
 		// fetch once read as the first for as long as no message said where the
 		// search happened.
 		return "", fmt.Errorf("no distfile %s is present in the directory searched, %s: %s",
-			source.listed, distdir, strings.Join(names, ", "))
+			source.listed, distdir, namedFiles(names))
 	case 1:
 		// Safe when this file is this ebuild's, or when no candidate name tells
 		// releases apart at all. Otherwise the shortcut is a guess, and it
 		// declines by name.
 		only := present[0]
-		if carriesVersion(only, version) || !anyNameCarriesAVersion(names) {
+		if carriesVersion(only, wanted) || !anyNameCarriesAVersion(names) {
 			return filepath.Join(distdir, only), nil
 		}
 		return "", fmt.Errorf("the only distfile present in %s is %s, which does not belong to version %s; "+
@@ -1630,9 +1631,9 @@ func selectDistfile(names []string, source distNameSource, distdir, pn, version 
 	// it does the revision-stripped version decide.
 	// matched is kept because mainArchive needs the version exactly as the
 	// matching names write it to tell <pn>-<version>.<ext> from its siblings.
-	matched := version
-	matching := namesMatchingVersion(present, version)
-	for _, spelling := range versionSpellings(revisionSuffix.ReplaceAllString(version, "")) {
+	matched := wanted
+	matching := namesMatchingVersion(present, wanted)
+	for _, spelling := range versionSpellings(revisionSuffix.ReplaceAllString(wanted, "")) {
 		if len(matching) > 0 {
 			break
 		}
@@ -1644,13 +1645,13 @@ func selectDistfile(names []string, source distNameSource, distdir, pn, version 
 	}
 	if len(matching) == 0 {
 		return "", fmt.Errorf("none of the %d distfiles present in %s carries version %s, so this release's own archive is not on disk: %s%s",
-			len(present), distdir, version, strings.Join(present, ", "), source.attributed)
+			len(present), distdir, version, namedFiles(present), source.attributed)
 	}
 	if main, ok := mainArchive(matching, matched, pn, runtime.GOARCH); ok {
 		return filepath.Join(distdir, main), nil
 	}
 	return "", &ambiguousArchiveError{msg: fmt.Sprintf("cannot tell which of %d distfiles in %s belongs to version %s: %s%s",
-		len(present), distdir, version, strings.Join(present, ", "), source.attributed)}
+		len(present), distdir, version, namedFiles(present), source.attributed)}
 }
 
 // ambiguousArchiveError is selectDistfile's refusal when several present
