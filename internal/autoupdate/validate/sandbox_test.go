@@ -148,6 +148,35 @@ func TestRunBuildGates_RunsEbuildInsideTheSandbox(t *testing.T) {
 	}
 }
 
+// bubblewrap refuses to mount over a link, so a DISTDIR that is one, like the
+// maintainer's /var/cache/distfiles, stopped every build before it began.
+func TestRunBuildGates_MountsWhatALinkedDistdirPointsAt(t *testing.T) {
+	real, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "distfiles")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	spy := &buildSpy{}
+	deps := buildSeam(spy, configureOKLog, nil)
+	deps.SandboxProbe = func() (bool, string) { return true, "" }
+	req := buildRequestFor(t, DepthConfigure)
+	req.HostSandbox, req.SandboxTmpRoot, req.Distdir = true, t.TempDir(), link
+
+	if _, err := RunBuildGates(context.Background(), req, deps); err != nil {
+		t.Fatalf("RunBuildGates: %v", err)
+	}
+	argv := strings.Join(spy.argv[0], " ")
+	if strings.Contains(argv, link) || !strings.Contains(argv, "--ro-bind-try "+real+" "+real) {
+		t.Errorf("the sandbox mounts the link and not its target:\n%s", argv)
+	}
+	if !slices.Contains(spy.envAtSpawn, "DISTDIR="+real) {
+		t.Errorf("DISTDIR does not name the mounted directory: %q", spy.envAtSpawn)
+	}
+}
+
 // TestRunBuildGates_SandboxSatisfiesRequireIsolation: an operator who
 // requires isolation gets the build on a host whose Portage cannot create a
 // network namespace, because the sandbox can.

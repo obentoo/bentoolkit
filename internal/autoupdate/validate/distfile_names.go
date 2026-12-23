@@ -3,6 +3,7 @@ package validate
 import (
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -285,6 +286,22 @@ func versionSpellings(version string) []string {
 		spellings = append(spellings, m[1]+"-"+m[2])
 	}
 	return spellings
+}
+
+// bareSuffix is a Gentoo version suffix without a number.
+var bareSuffix = regexp.MustCompile(`_(?:alpha|beta|pre|rc|p)$`)
+
+// archiveVersion is the version to look for among names. A suffix without a
+// number can be Gentoo's alone: app-office/libreoffice 27.2.0.1_pre is built
+// from libreoffice-27.2.0.1.tar.xz. It is dropped only when no name spells it
+// out, so 1.5_alpha never settles for 1.5 while m-1.5alpha.tar.xz is listed.
+func archiveVersion(names []string, version string) string {
+	unrevised := revisionSuffix.ReplaceAllString(version, "")
+	plain := bareSuffix.ReplaceAllString(unrevised, "")
+	if plain == unrevised || slices.ContainsFunc(names, func(name string) bool { return carriesVersion(name, version) }) {
+		return version
+	}
+	return plain
 }
 
 // patchLevelSuffix is Gentoo's _pN where upstream publishes a release number

@@ -51,6 +51,18 @@ var sandboxBaseArgs = []string{
 	"--proc", "/proc",
 }
 
+// mountableDir is dir with its links followed: bubblewrap refuses to mount over
+// one, and a DISTDIR may be a link.
+func mountableDir(dir string) string {
+	if dir == "" {
+		return "" // EvalSymlinks would answer "."
+	}
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		return real
+	}
+	return dir
+}
+
 // sandboxArgs returns the bubblewrap argv (without the binary) for a build
 // that may read readOnly paths, write tmpdir, starts in dir, and runs name
 // with arg. A hidden directory the host lacks is not mounted, and a read-only

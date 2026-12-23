@@ -5,40 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
-	"slices"
-	"strings"
+
+	"github.com/obentoo/bentoolkit/internal/common/ebuild"
 )
-
-// filesdirRefRe is a ${FILESDIR} path: "${FILESDIR}"/${PN}-1.0-fix.patch,
-// $FILESDIR/foo.conf, "${FILESDIR}/${P}-x.patch".
-var filesdirRefRe = regexp.MustCompile(`\$\{?FILESDIR\}?"?/([^"'\s;|&)]+)`)
-
-// filesRefs lists, once each and in order, the names under files/ that body
-// references at version pvr of pn, leaving out a reference only bash could
-// expand and one that would leave files/.
-func filesRefs(body []byte, pn, pvr string) []string {
-	pv := StripRevision(pvr)
-	pr := "r0"
-	if pv != pvr {
-		pr = strings.TrimPrefix(pvr[len(pv):], "-")
-	}
-	vars := strings.NewReplacer(
-		"${PN}", pn, "$PN", pn,
-		"${PVR}", pvr, "${PV}", pv, "$PV", pv,
-		"${PF}", pn+"-"+pvr, "${P}", pn+"-"+pv, "$P", pn+"-"+pv,
-		"${PR}", pr,
-	)
-	var out []string
-	for _, m := range filesdirRefRe.FindAllSubmatch(body, -1) {
-		rel := filepath.Clean(vars.Replace(strings.Trim(string(m[1]), `"'`)))
-		if strings.ContainsAny(rel, "$`*?[") || strings.HasPrefix(rel, "..") || filepath.IsAbs(rel) || slices.Contains(out, rel) {
-			continue
-		}
-		out = append(out, rel)
-	}
-	return out
-}
 
 // FilesNeeded lists the files under ::gentoo's files/ that the ebuild at
 // version pvr references and our files/ lacks or holds with other bytes. A
@@ -48,7 +17,7 @@ func filesRefs(body []byte, pn, pvr string) []string {
 // the gates read those.
 func FilesNeeded(body []byte, pn, pvr, oursFiles, gentooFiles string) ([]string, error) {
 	var out []string
-	for _, rel := range filesRefs(body, pn, pvr) {
+	for _, rel := range ebuild.FilesRefs(body, pn, pvr) {
 		theirs, err := os.ReadFile(filepath.Join(gentooFiles, rel)) //nolint:gosec // G304: a relative name confined under ::gentoo's files/ (no "..", not absolute)
 		if err != nil {
 			continue
@@ -73,7 +42,7 @@ func FilesNeeded(body []byte, pn, pvr, oursFiles, gentooFiles string) ([]string,
 // cannot satisfy is not reported: the gates read those.
 func FilesDiverging(body []byte, pn, pvr, oursFiles, gentooFiles string) ([]string, error) {
 	var out []string
-	for _, rel := range filesRefs(body, pn, pvr) {
+	for _, rel := range ebuild.FilesRefs(body, pn, pvr) {
 		ours, err := os.ReadFile(filepath.Join(oursFiles, rel)) //nolint:gosec // G304: a relative name confined under our files/ (no "..", not absolute)
 		if err != nil {
 			continue

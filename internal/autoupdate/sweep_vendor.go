@@ -322,7 +322,15 @@ func (s *sweeper) headStatus(ctx context.Context, uri string) (int, error) {
 func (s *sweeper) getInto(ctx context.Context, uri string, w io.Writer) error {
 	dctx, cancel := context.WithTimeout(ctx, vendorDownloadTimeout)
 	defer cancel()
-	resp, err := s.httpClient.Download(dctx, uri)
+	req, err := http.NewRequestWithContext(dctx, http.MethodGet, uri, nil)
+	if err != nil {
+		return fmt.Errorf("GET %s: %w", uri, err)
+	}
+	// The bytes as they are, the way wget asks. Left unset, Go's client offers
+	// gzip and unpacks a .tar.gz the server labels "Content-Encoding: gzip",
+	// so the digest would be of a file nobody else downloads.
+	req.Header.Set("Accept-Encoding", "identity")
+	resp, err := s.httpClient.DownloadRequest(req)
 	if err != nil {
 		return fmt.Errorf("GET %s: %w", uri, err)
 	}

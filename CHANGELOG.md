@@ -11,6 +11,12 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ### Added
 
+- The `patches` gate also tries the patches this host's USE leaves out. After a
+  build that passed on the host backend, `src_prepare` runs again with the USE
+  that selects them; one that no longer applies fails the gate, naming the
+  flags. sci-libs/vtk 9.7.2 was published with five patches upstream had already
+  merged, so it stopped in `src_prepare` for whoever set `USE=gdal` or
+  `USE="cuda vtkm"`.
 - The LLM build fixer can read what the failed build left unpacked (host
   backend): rejected hunks, `config.log`, the sources a patch was cut against.
   The one sent to repair net-wireless/mt7927-dkms 2.19 was refused the `.rej`
@@ -28,9 +34,32 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ### Fixed
 
+- A distfile that is not the one its address names is no longer digested and
+  published. `gitlab.freedesktop.org` answered the address of media-libs/mesa's
+  commit with the archive of another ref, and asked for a `.tar.gz` it can send
+  a bzip2; users who later fetched the right file would have failed on the
+  digest. The bump is now WAIT, naming the file (mesa and mesa_clc
+  27.0.0_pre20261222).
+- A bump whose distfile host does not answer is WAIT and the LLM manifest fixer
+  is not called. With `gitlab.kitware.com` down, it had rewritten the correct
+  `SRC_URI` of sci-libs/vtk 9.7.3 (2026-12-23).
 - A registry fix that edited nothing is reported as such and counted as skipped.
   The run used to ask "Keep the edit anyway?" over an untouched `packages.toml`,
   and a `y` counted as "1 fixed" (app-emulation/qemu-guest-agent, 2026-12-23).
+- A build that dies before `src_prepare` says what killed it: the `die` message,
+  the archive `tar` could not open, the unmet `REQUIRED_USE`, or the sandbox's
+  own refusal. The reason used to be only that the build had stopped early.
+- The excerpt shown for a patch that does not apply holds the hunk that failed.
+  The lines of the patches that did apply used to push it out.
+- The "invoking the LLM build fixer" line names the gate that failed. It named
+  the deepest one asked for: "the configure gate failed" for a patch of
+  mt7927-dkms 2.19 that did not apply.
+- The option gate finds the archive of a version with a bare Gentoo suffix:
+  app-office/libreoffice 27.2.0.1_pre is built from `libreoffice-27.2.0.1.tar.xz`,
+  and the gate was SKIPPED. A reason that lists distfiles names six and counts
+  the rest, instead of printing the 180 of libreoffice-l10n.
+- The host build gates work when `DISTDIR` is a symbolic link; `bwrap` refuses to
+  mount over one, and every build died before its first phase.
 - The Chinese "still failing after fix" line had the package and the model the
   wrong way round, and the help of `overlay autoupdate` in Portuguese, `overlay
   manifest` in Spanish and `notice` in Russian repeated half sentences.

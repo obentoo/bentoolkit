@@ -177,16 +177,13 @@ func (s *sweeper) publishedFetchables(category, pkgName, version string) []publi
 	return out
 }
 
-// refuseFixOnUnpublishedUpstream returns an error wrapping both
-// ErrManifestEnvironment and ErrUpstreamUnpublished when the failed manifest
-// step met a file upstream has not published yet (see
-// findUnpublishedDistfile), and nil otherwise, which leaves the failure to the
-// LLM fixer as before. When the record's GitHub release carries the file,
-// ErrPublishedElsewhere replaces ErrUpstreamUnpublished (see
-// publishedElsewhereError). Only a staged candidate is classified: its expanded
-// SRC_URI is read with egencache, and its private distdir says which files
-// the run could not fetch.
-func (a *Applier) refuseFixOnUnpublishedUpstream(ctx context.Context, sw *sweeper, cand candidatePaths,
+// refuseFixOnMissingDistfile returns why a failed manifest step has to wait
+// when it lacks a distfile no ebuild edit can bring: the file's host did not
+// answer, or upstream has not published the file yet. nil leaves the failure
+// to the LLM fixer. Only a staged candidate is classified: its expanded SRC_URI
+// is read with egencache, and its private distdir says which files the run
+// could not fetch.
+func (a *Applier) refuseFixOnMissingDistfile(ctx context.Context, sw *sweeper, cand candidatePaths,
 	pkg, version, distdir string, firstErr error) error {
 	if !cand.staged || sw.httpClient == nil || distdir == "" {
 		return nil
@@ -195,26 +192,44 @@ func (a *Applier) refuseFixOnUnpublishedUpstream(ctx context.Context, sw *sweepe
 	if !ok {
 		return nil
 	}
-	published := sw.publishedFetchables(category, pkgName, version)
-	if len(published) == 0 {
-		return nil
-	}
 	entry, err := sw.stagedMetadataEntry(ctx, cand.repoRoot, category, pkgName, version)
 	if err != nil {
-		a.logger().Debug("unpublished check: cannot read the candidate's fetchables", "package", pkg, "version", version, "error", err)
+		a.logger().Debug("missing distfile check: cannot read the candidate's fetchables", "package", pkg, "version", version, "error", err)
 		return nil
 	}
 	fetchables, restrict, err := vendor.EntryFetchables(entry)
 	_ = entry.Close() // read-only handle: a failed close cannot lose data
 	if err != nil {
-		a.logger().Debug("unpublished check: cannot parse the candidate's fetchables", "package", pkg, "version", version, "error", err)
+		a.logger().Debug("missing distfile check: cannot parse the candidate's fetchables", "package", pkg, "version", version, "error", err)
 		return nil
 	}
+	items, present := prefetchPlan(fetchables, restrict), distfilePresent(distdir)
 
-	present := func(name string) bool {
+	// First, because it asks no server: the prefetch already knows.
+	if err := a.refuseFixOnUnreachableUpstream(sw, pkg, version, items, present, firstErr); err != nil {
+		return err
+	}
+	published := sw.publishedFetchables(category, pkgName, version)
+	return a.refuseFixOnUnpublishedUpstream(ctx, sw, pkg, version, items, published, present, firstErr)
+}
+
+// distfilePresent returns a predicate that reports whether distdir holds a
+// distfile of that name.
+func distfilePresent(distdir string) func(name string) bool {
+	return func(name string) bool {
 		_, err := os.Lstat(filepath.Join(distdir, name)) //nolint:gosec // G703: prefetchPlan keeps bare file names only
 		return err == nil
 	}
+}
+
+// refuseFixOnUnpublishedUpstream returns an error wrapping both
+// ErrManifestEnvironment and ErrUpstreamUnpublished when the failed manifest
+// step met a file upstream has not published yet (see
+// findUnpublishedDistfile), and nil otherwise. When the record's GitHub
+// release carries the file, ErrPublishedElsewhere replaces
+// ErrUpstreamUnpublished (see publishedElsewhereError).
+func (a *Applier) refuseFixOnUnpublishedUpstream(ctx context.Context, sw *sweeper, pkg, version string,
+	items []prefetchItem, published []publishedFetchable, present func(name string) bool, firstErr error) error {
 	probe := func(ctx context.Context, uri string) (int, error) {
 		// The prefetch of this apply already got a 404 from uri: that answer
 		// is seconds old and definite, so the server is not asked again.
@@ -225,7 +240,7 @@ func (a *Applier) refuseFixOnUnpublishedUpstream(ctx context.Context, sw *sweepe
 		defer cancel()
 		return sw.headStatus(pctx, uri)
 	}
-	found, ok := findUnpublishedDistfile(ctx, prefetchPlan(fetchables, restrict), published, present, probe)
+	found, ok := findUnpublishedDistfile(ctx, items, published, present, probe)
 	if !ok {
 		return nil
 	}
@@ -233,7 +248,7 @@ func (a *Applier) refuseFixOnUnpublishedUpstream(ctx context.Context, sw *sweepe
 	if elsewhere := a.publishedElsewhereError(ctx, sw, pkg, version, found, firstErr); elsewhere != nil {
 		return elsewhere
 	}
-	err = fmt.Errorf("%s-%s: upstream has not published %s yet: %s answers HTTP 404, while %s of the published %s still answers; retry later, or edit SRC_URI by hand if upstream renamed the file "+
+	err := fmt.Errorf("%s-%s: upstream has not published %s yet: %s answers HTTP 404, while %s of the published %s still answers; retry later, or edit SRC_URI by hand if upstream renamed the file "+
 		"(%w; %w; the LLM fixer was not invoked: no ebuild edit creates a file upstream has not published): %w",
 		pkg, version, found.Name, found.URI, found.PublishedURI, found.PublishedVersion,
 		ErrUpstreamUnpublished, ErrManifestEnvironment, firstErr)

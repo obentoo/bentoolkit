@@ -2896,10 +2896,10 @@ func (a *Applier) runManifestAndFix(ctx context.Context, cand candidatePaths, pk
 		return distdir, firstErr
 	}
 
-	// A file upstream has not uploaded yet, at a URL of the shape the
-	// published version fetched: the bump waits. Before the nil-fixer return,
-	// as the environment gate is, because the verdict is a fact about upstream.
-	if waitErr := a.refuseFixOnUnpublishedUpstream(ctx, sw, cand, pkg, version, distdir, firstErr); waitErr != nil {
+	// A file whose host is down, or one upstream has not uploaded yet: the bump
+	// waits. Before the nil-fixer return, as the environment gate is, because
+	// the verdict is a fact about upstream.
+	if waitErr := a.refuseFixOnMissingDistfile(ctx, sw, cand, pkg, version, distdir, firstErr); waitErr != nil {
 		return distdir, waitErr
 	}
 
@@ -3196,10 +3196,11 @@ func environmentVerdict(firstErr error) error {
 		return fmt.Errorf("%w: %w", ErrManifestEnvironment, firstErr)
 	}
 
-	// Upstream trouble: the run hit its deadline, or the fetcher reported a
-	// server-side HTTP error and no 4xx. Neither is something an ebuild edit
-	// can repair, and a fixer handed one edits a correct SRC_URI.
-	if errors.Is(firstErr, ErrManifestTimedOut) {
+	// Upstream trouble: the run hit its deadline, the server sent another file
+	// than the one asked for, or the fetcher reported a server-side HTTP error
+	// and no 4xx. None is something an ebuild edit can repair, and a fixer
+	// handed one edits a correct SRC_URI.
+	if errors.Is(firstErr, ErrManifestTimedOut) || errors.Is(firstErr, ErrDistfileIdentity) {
 		return fmt.Errorf("%w: %w", ErrManifestEnvironment, firstErr)
 	}
 	if code, ok := upstreamServerError(firstErr); ok {
@@ -3358,6 +3359,22 @@ type buildAttempt struct {
 	err error
 	// sources is what a sandboxed failure left for the build fixer to read.
 	sources failedSources
+	// gate is the gate that failed, once settle has read the gates.
+	gate string
+}
+
+// settle reads the gates the attempt was made for. validate.RunBuildGates may run
+// src_prepare again after a build that passed, with the USE that selects the
+// patches left out; when every gate still passes, the failure recorded here is of
+// a run that could not start, on a flag this host cannot set, and is dropped.
+func (b *buildAttempt) settle(gates []validate.GateResult) {
+	at := slices.IndexFunc(gates, func(g validate.GateResult) bool { return g.Outcome != validate.OutcomePass })
+	switch {
+	case at >= 0 && gates[at].Outcome == validate.OutcomeFailed:
+		b.gate = gates[at].Gate
+	case at < 0 && len(gates) > 0:
+		b.err = nil
+	}
 }
 
 // refuseBuildFixOnMachineFault decides whether a failed build is one the build

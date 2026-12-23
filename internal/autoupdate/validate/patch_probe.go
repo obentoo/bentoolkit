@@ -73,3 +73,25 @@ func failedPatch(transcript string) string {
 	}
 	return path.Base(m[1])
 }
+
+// patchChatter is what patch and eapply print about the part that worked.
+var patchChatter = regexp.MustCompile(`^(?:Hunk #\d+ succeeded at .*|patching file .*|\[ (?:ok|!!) \])$`)
+
+// causeLines drops from a failed src_prepare's output everything about patches
+// that applied: the announcements before the last one, and patchChatter. It used
+// to take up most of the excerpt and push the hunk that failed out of it.
+func causeLines(window []string) []string {
+	first := 0
+	for i, line := range window {
+		if _, ok := appliedPatch(line); ok {
+			first = i
+		}
+	}
+	var kept []string
+	for _, line := range window[first:] {
+		if !patchChatter.MatchString(line) {
+			kept = append(kept, line)
+		}
+	}
+	return kept
+}

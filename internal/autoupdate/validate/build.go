@@ -74,6 +74,11 @@ type BuildRequest struct {
 	// then says which implementation it proved (TargetEnvNote).
 	TargetEnv []string
 
+	// Use holds changes to this host's USE, as the variable spells them ("gdal",
+	// "-piper"). RunBuildGates sets it on the second src_prepare of an ebuild
+	// with patches this host's USE leaves out (proveLeftOut).
+	Use []string
+
 	// HostSandbox runs `ebuild` inside the bubblewrap sandbox (see sandbox.go).
 	// Set it when the build runs on this host; a container or VM backend is
 	// already a separate machine. The zero value runs `ebuild` as it is, for
@@ -150,10 +155,10 @@ func SourcePrepareStarted(transcript string) bool {
 // thousand lines into a JSON report.
 const excerptLines = 12
 
-// patchNamesShown bounds how many patch names one PASS reason lists, for the
+// fileNamesShown bounds how many patches or distfiles one reason lists, for the
 // same reason: a package carrying thirty patches should not turn one gate's
 // reason into a page. The COUNT is always exact.
-const patchNamesShown = 6
+const fileNamesShown = 6
 
 // labelUnverifiedIsolation is the applier's own wording for a pass that ran
 // without a proven network namespace, reused verbatim rather than reworded. The
@@ -195,7 +200,8 @@ const buildEnvAllowedPrefix = "PORTAGE_"
 var privilegeTools = []string{"doas", "sudo"}
 
 // RunBuildGates runs the staged candidate's build phases ONCE and reports every
-// build gate the depth covers from that single run.
+// build gate the depth covers from that single run. Only src_prepare may run
+// again, for the patches gate alone (proveLeftOut).
 //
 // It invokes the DEEPEST phase the depth requires exactly once and derives every
 // shallower gate from the markers `ebuild` prints: the patch gate passes at
@@ -314,6 +320,7 @@ func RunBuildGates(ctx context.Context, req BuildRequest, deps BuildDeps) ([]Gat
 	name, args := "ebuild", []string{ebuildPath, "clean", phase.String()}
 	var sandbox *buildSandbox
 	if req.HostSandbox {
+		req.Distdir = mountableDir(req.Distdir)
 		sandbox, err = newBuildSandbox(ctx, req.SandboxTmpRoot)
 		if err != nil {
 			return declinedGates(req.Depth, label.clean(sandboxRefusedReason(label.pv, err.Error())), DeclineHost), nil
@@ -368,7 +375,7 @@ func RunBuildGates(ctx context.Context, req BuildRequest, deps BuildDeps) ([]Gat
 	// above, because secureboot_pkg_setup asks for the key in pkg_setup, before
 	// the shallowest gate's first marker.
 	cmd.Env = WithSigningDisabled(cmd.Env)
-	cmd.Env = append(cmd.Env, req.TargetEnv...)
+	cmd.Env = append(withUse(cmd.Env, req.Use), req.TargetEnv...)
 
 	// The resolved distdir is ASSIGNED, not allow-listed, and the two are
 	// different mechanisms on purpose: the filter above exists so the parent's
@@ -443,6 +450,9 @@ func RunBuildGates(ctx context.Context, req BuildRequest, deps BuildDeps) ([]Gat
 	eachBuildGate(req.Depth, func(gate string, gatePhase buildPhase) {
 		gates = append(gates, run.gateFor(gate, gatePhase))
 	})
+	if sandbox != nil && runErr == nil && len(req.Use) == 0 {
+		return run.proveLeftOut(ctx, req, deps, sandbox, category, pkg, version, gates)
+	}
 	return gates, nil
 }
 
@@ -584,9 +594,22 @@ func TargetEnvNote(env []string) string {
 }
 
 // withIncrementalSubtracted returns env with each token subtracted from the
-// incremental variable key (FEATURES, USE), as exactly one assignment; see
-// withSrcTestDisabled for why it is composed rather than appended.
+// incremental variable key (FEATURES, USE); see withIncremental.
 func withIncrementalSubtracted(env []string, key string, tokens ...string) []string {
+	words := make([]string, 0, len(tokens))
+	for _, token := range tokens {
+		words = append(words, "-"+token)
+	}
+	return withIncremental(env, key, words...)
+}
+
+// withIncremental returns env with words added to the incremental variable key,
+// as exactly one assignment; see withSrcTestDisabled for why it is composed
+// rather than appended.
+func withIncremental(env []string, key string, words ...string) []string {
+	if len(words) == 0 {
+		return env
+	}
 	prefix := key + "="
 
 	value, found := "", false
@@ -596,8 +619,8 @@ func withIncrementalSubtracted(env []string, key string, tokens ...string) []str
 		}
 	}
 
-	for _, token := range tokens {
-		value += " -" + token
+	for _, word := range words {
+		value += " " + word
 	}
 	// TrimSpace so a parent carrying no value yields `FEATURES=-test` rather
 	// than `FEATURES= -test`, whose empty first token is a value nobody wrote.
@@ -1070,7 +1093,7 @@ func (r buildRun) passReason(gate string) string {
 			return fmt.Sprintf("%s applies no patch, so src_prepare had nothing to apply: this gate passed with nothing to do, not because a patch still applies", r.label.pv)
 		}
 		return fmt.Sprintf("src_prepare applied the ebuild's %s cleanly to the new sources of %s: %s",
-			patchCount(len(r.trace.patches)), r.label.pv, namedPatches(r.trace.patches))
+			patchCount(len(r.trace.patches)), r.label.pv, namedFiles(r.trace.patches))
 
 	case GateConfigure:
 		return fmt.Sprintf("the configure phase completed for %s; a configure pass does not cover compilation, which this depth never ran", r.label.pv)
@@ -1179,6 +1202,9 @@ func (r buildRun) notReachedReason(gate string, phase buildPhase) string {
 	reason := fmt.Sprintf("the run failed in the %s phase, before the %s phase started, so this gate measured nothing about %s%s",
 		r.trace.lastStarted(), phase, r.label.pv, r.logNote)
 
+	if cause := EarlyDeathCause(r.transcript); cause != "" && !r.trace.started[phasePrepare] {
+		reason += "; it died with: " + cause
+	}
 	if gate == GatePatches {
 		// Said out loud: before `>>> Source prepared.` the failure is the
 		// host's or the distfile's, and reporting it as the ebuild's would send a
@@ -1233,6 +1259,9 @@ func (r buildRun) failureExcerpt() []string {
 	// die's own message is the line AFTER it.
 	if at := dieBannerIndex(excerpt); at >= 0 {
 		cause := excerpt[:at]
+		if r.trace.lastStarted() == phasePrepare {
+			cause = causeLines(cause)
+		}
 		if len(cause) > excerptLines {
 			cause = cause[len(cause)-excerptLines:]
 		}
@@ -1312,13 +1341,13 @@ func patchCount(n int) string {
 	return fmt.Sprintf("%d patches", n)
 }
 
-// namedPatches lists the patches by name, capped at patchNamesShown so one
+// namedFiles lists patches or distfiles by name, capped at fileNamesShown so one
 // gate's reason stays a sentence. The count beside it is never capped.
-func namedPatches(patches []string) string {
-	if len(patches) <= patchNamesShown {
-		return strings.Join(patches, ", ")
+func namedFiles(names []string) string {
+	if len(names) <= fileNamesShown {
+		return strings.Join(names, ", ")
 	}
-	return fmt.Sprintf("%s, and %d more", strings.Join(patches[:patchNamesShown], ", "), len(patches)-patchNamesShown)
+	return fmt.Sprintf("%s, and %d more", strings.Join(names[:fileNamesShown], ", "), len(names)-fileNamesShown)
 }
 
 // retainedLogNote retains a failed run's log and returns the sentence naming it,

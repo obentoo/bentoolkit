@@ -115,6 +115,9 @@ type sweeper struct {
 	// the unpublished-distfile classification of the same apply reuses that
 	// answer instead of asking the server again.
 	notFound *uriSet
+	// unreachable holds the URLs whose host gave the prefetch no answer at
+	// all, for the same classification.
+	unreachable *uriSet
 }
 
 // sweeperOption configures a sweeper at construction.
@@ -172,7 +175,7 @@ func withSweeperChildLogsDir(dir string) sweeperOption {
 // with an error. A suite that only ever constructs one through a fully-populated
 // helper never sees it.
 func newSweeper(overlayPath string, opts ...sweeperOption) *sweeper {
-	s := &sweeper{overlayPath: overlayPath, notFound: newURISet()}
+	s := &sweeper{overlayPath: overlayPath, notFound: newURISet(), unreachable: newURISet()}
 	for _, opt := range opts {
 		if opt != nil {
 			opt(s)
