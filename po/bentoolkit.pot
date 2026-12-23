@@ -647,7 +647,7 @@ msgid "SKIP the compile gate rather than run it without a verified network names
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "With --apply: sweep that package's directory after a successful apply. WITHOUT --apply: sweep the whole overlay — every package directory holding an ebuild no registry entry claims — optionally narrowed by a positional <category> or <category/package>. The full plan is printed BEFORE the confirmation, and the ebuilds are DELETED from the overlay's working tree, where the next commit and push publish the deletion, which is why an unattended sweep requires --yes. A directory whose entry has no version pin, or that no entry claims, is reported and left alone"
+msgid "With --apply: sweep that package's directory after a successful apply. WITHOUT --apply: sweep the whole overlay — every package directory holding an ebuild no registry entry claims — optionally narrowed by a positional <category> or <category/package>. The full plan is printed BEFORE the confirmation, and the ebuilds, with the files/ entries only they used, are DELETED from the overlay's working tree, where the next commit and push publish the deletion, which is why an unattended sweep requires --yes. A directory whose entry has no version pin, or that no entry claims, is reported and left alone"
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
@@ -1759,6 +1759,10 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: cmd/bentoo/overlay_autoupdate_sweep.go
+msgid "%s (used by no other ebuild)"
+msgstr ""
+
+#: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "keeps %s"
 msgstr ""
 
@@ -1827,6 +1831,10 @@ msgid "Remove %d ebuild(s) from %d director(ies)?"
 msgid_plural "Remove %d ebuild(s) from %d director(ies)?"
 msgstr[0] ""
 msgstr[1] ""
+
+#: cmd/bentoo/overlay_autoupdate_sweep.go
+msgid "Removed: %s (used by no other ebuild)"
+msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "Sweep Result"

@@ -117,6 +117,9 @@ type sweepPlan struct {
 	// so the report reads oldest-first and two runs never disagree on order.
 	// It is empty on any blocked plan.
 	Remove []string
+	// Files lists, sorted, the "files/<name>" paths deleted with Remove: those
+	// no remaining ebuild uses (orphanedFiles). Empty whenever Remove is.
+	Files []string
 	// WouldRemove lists the versions the sweep would have deleted had it not
 	// been blocked, ascending. Empty on an unblocked plan — a caller reads
 	// Remove there. Exists because a blocked directory must still report
@@ -238,6 +241,9 @@ func planSweepHolding(log *slog.Logger, overlayPath string, cfgs map[string]regi
 	}
 
 	plan.Remove = candidates
+	if plan.Files, err = orphanedFiles(pkgDir, pkgName, plan.Remove); err != nil {
+		return sweepPlan{}, fmt.Errorf("cannot plan sweep for %s/%s: %w", category, pkgName, err)
+	}
 	if floorSurvivor != "" {
 		plan.Keep[floorSurvivor] = ""
 	}

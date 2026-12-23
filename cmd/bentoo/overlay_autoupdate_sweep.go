@@ -184,6 +184,9 @@ func displaySweepRemovable(totalRemove int, removable []autoupdate.SweepDirPlan)
 		for _, v := range d.Remove {
 			fmt.Printf("    %-45s %s-%s.ebuild\n", d.Atom, pkgName, v)
 		}
+		for _, f := range d.Files {
+			fmt.Printf("    %-45s "+i18n.T("%s (used by no other ebuild)")+"\n", d.Atom, f)
+		}
 		for _, line := range keptLines(d.Keep) {
 			output.Info.Printf("      "+i18n.T("keeps %s")+"\n", line)
 		}
@@ -300,6 +303,14 @@ func (ar *autoupdateRun) confirmSweep(batch autoupdate.SweepBatch) bool {
 		i18n.TCount("Remove %d ebuild(s) from %d director(ies)?", batch.TotalRemove), batch.TotalRemove, dirs))
 }
 
+// displayRemovedFiles names the files/ entries that were deleted with their
+// ebuild. An empty list prints nothing.
+func displayRemovedFiles(files []string) {
+	if len(files) > 0 {
+		fmt.Printf("    "+i18n.T("Removed: %s (used by no other ebuild)")+"\n", strings.Join(files, ", "))
+	}
+}
+
 // displaySweepReport prints what actually happened, per directory and in total.
 //
 // It reuses the apply-time sweep's vocabulary ("Removed:", "Kept: … claimed
@@ -324,6 +335,7 @@ func displaySweepReport(report autoupdate.SweepReport) {
 			}
 			fmt.Printf("    "+i18n.T("Removed: %s")+"\n", strings.Join(names, ", "))
 		}
+		displayRemovedFiles(r.RemovedFiles)
 		if lines := keptLines(r.Kept); len(lines) > 0 {
 			fmt.Println("    " + i18n.T("Kept:"))
 			for _, l := range lines {

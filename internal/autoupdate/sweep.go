@@ -203,8 +203,9 @@ func (s *sweeper) ebuildPath(pkg, version string) string {
 	return filepath.Join(s.overlayPath, category, pkgName, fmt.Sprintf("%s-%s.ebuild", pkgName, version))
 }
 
-// execute removes every version in plan.Remove and regenerates the Manifest
-// once, returning the plan with Remove narrowed to what actually went away.
+// execute removes every version in plan.Remove, then plan.Files, and regenerates
+// the Manifest once, returning the plan with both narrowed to what actually went
+// away.
 //
 // manifestVersion is the version handed to the Manifest step. It is NOT
 // cosmetic: runManifest forwards it to prefetchAuthDistfile, which downloads a
@@ -217,7 +218,8 @@ func (s *sweeper) ebuildPath(pkg, version string) string {
 func (s *sweeper) execute(ctx context.Context, pkg string, plan sweepPlan, manifestVersions ...string) (sweepPlan, error) {
 	// Remove is ascending, so a sweep cut short by a failure still hands back an
 	// ascending prefix of what it intended.
-	planned := plan.Remove
+	planned, files := plan.Remove, plan.Files
+	plan.Files = nil
 	var removed []string
 	for _, version := range planned {
 		path := s.ebuildPath(pkg, version)
@@ -249,6 +251,11 @@ func (s *sweeper) execute(ctx context.Context, pkg string, plan sweepPlan, manif
 	if len(removed) == 0 {
 		return plan, nil
 	}
+	orphans, err := removeOrphans(filepath.Dir(s.ebuildPath(pkg, removed[0])), files)
+	plan.Files = orphans
+	if err != nil {
+		return plan, fmt.Errorf("removed %s from %s but not every file only they used: %w", strings.Join(removed, ", "), pkg, err)
+	}
 	if err := s.runManifest(ctx, pkg, manifestVersions...); err != nil {
 		return plan, fmt.Errorf("removed %s from %s but failed to regenerate the Manifest: %w",
 			strings.Join(removed, ", "), pkg, err)
@@ -269,6 +276,8 @@ type SweepDirPlan struct {
 	// Remove lists the versions to delete, ascending in Gentoo order. Empty on
 	// any blocked plan.
 	Remove []string
+	// Files lists the "files/<name>" paths that go with them, sorted.
+	Files []string
 	// Keep maps a kept version to the entry key claiming it. An empty value
 	// means the version is kept by a rule (the live-ebuild rule or the
 	// last-non-live floor) rather than by an entry.
@@ -510,6 +519,7 @@ func PlanOverlaySweep(log *slog.Logger, overlayPath string, cfgs map[string]regi
 		dir := SweepDirPlan{
 			Atom:        a,
 			Remove:      plan.Remove,
+			Files:       plan.Files,
 			Keep:        plan.Keep,
 			Blocked:     plan.Blocked,
 			WouldRemove: plan.WouldRemove,
@@ -1044,6 +1054,8 @@ type SweepDirResult struct {
 	// intended. A report that claims a file still on disk is worse than no
 	// report.
 	Removed []string
+	// RemovedFiles lists the "files/<name>" paths that went away with them.
+	RemovedFiles []string
 	// Kept mirrors the plan's Keep so a report can name the entry claiming each
 	// surviving version.
 	Kept map[string]string
@@ -1245,13 +1257,14 @@ func sweepOneDir(ctx context.Context, s *sweeper, dir SweepDirPlan) SweepDirResu
 		}
 	}
 
-	plan := sweepPlan{Keep: dir.Keep, Remove: dir.Remove}
+	plan := sweepPlan{Keep: dir.Keep, Remove: dir.Remove, Files: dir.Files}
 	executed, err := s.execute(ctx, dir.Atom, plan, kept...)
 	return SweepDirResult{
-		Atom:    dir.Atom,
-		Removed: executed.Remove,
-		Kept:    dir.Keep,
-		Err:     err,
+		Atom:         dir.Atom,
+		Removed:      executed.Remove,
+		RemovedFiles: executed.Files,
+		Kept:         dir.Keep,
+		Err:          err,
 	}
 }
 

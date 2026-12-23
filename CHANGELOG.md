@@ -17,6 +17,9 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   flags. sci-libs/vtk 9.7.2 was published with five patches upstream had already
   merged, so it stopped in `src_prepare` for whoever set `USE=gdal` or
   `USE="cuda vtkm"`.
+- `--clean` deletes with each ebuild the `files/` entries only that ebuild used,
+  and names them in the plan and in the report. Sweeps had left 27 unused
+  patches in the overlay.
 - The LLM build fixer can read what the failed build left unpacked (host
   backend): rejected hunks, `config.log`, the sources a patch was cut against.
   The one sent to repair net-wireless/mt7927-dkms 2.19 was refused the `.rej`

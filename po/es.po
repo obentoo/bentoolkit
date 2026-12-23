@@ -821,8 +821,8 @@ msgid "SKIP the compile gate rather than run it without a verified network names
 msgstr "OMITA la puerta de compilación en lugar de ejecutarla sin un espacio de nombres de red verificado. Sin esto, sigue ejecutándose una compilación no aislada, y su paso se etiqueta como «aislamiento no verificado». Crear el espacio de nombres requiere un privilegio que un usuario normal no tiene, y Portage informa de network-sandbox en FEATURES en cualquier caso."
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "With --apply: sweep that package's directory after a successful apply. WITHOUT --apply: sweep the whole overlay — every package directory holding an ebuild no registry entry claims — optionally narrowed by a positional <category> or <category/package>. The full plan is printed BEFORE the confirmation, and the ebuilds are DELETED from the overlay's working tree, where the next commit and push publish the deletion, which is why an unattended sweep requires --yes. A directory whose entry has no version pin, or that no entry claims, is reported and left alone"
-msgstr "Con --apply: limpiar el directorio de ese paquete después de una aplicación correcta. SIN --apply: barrer toda el overlay (todos los directorios de paquetes que contengan un ebuild al que no corresponda ninguna entrada del registro), opcionalmente restringido por una <category> o una <category/package> posicional. El plan completo se imprime ANTES de la confirmación, y los ebuilds se ELIMINAN del árbol de trabajo del overlay, donde el próximo commit y push publican la eliminación, por lo que una limpieza desatendida requiere --yes. Se informa de un directorio cuya entrada no tiene una versión fijada o que ninguna entrada reclama, y se deja tal cual."
+msgid "With --apply: sweep that package's directory after a successful apply. WITHOUT --apply: sweep the whole overlay — every package directory holding an ebuild no registry entry claims — optionally narrowed by a positional <category> or <category/package>. The full plan is printed BEFORE the confirmation, and the ebuilds, with the files/ entries only they used, are DELETED from the overlay's working tree, where the next commit and push publish the deletion, which is why an unattended sweep requires --yes. A directory whose entry has no version pin, or that no entry claims, is reported and left alone"
+msgstr "Con --apply: limpiar el directorio de ese paquete después de una aplicación correcta. SIN --apply: barrer todo el overlay (todos los directorios de paquetes que contengan un ebuild al que no corresponda ninguna entrada del registro), opcionalmente restringido por una <category> o una <category/package> posicional. El plan completo se imprime ANTES de la confirmación, y los ebuilds, junto con los archivos de files/ que solo ellos usaban, se ELIMINAN del árbol de trabajo del overlay, donde el próximo commit y push publican la eliminación, por lo que una limpieza desatendida requiere --yes. Se informa de un directorio cuya entrada no tiene una versión fijada o que ninguna entrada reclama, y se deja tal cual."
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "max parallel checks/applies (1-100). A standalone --clean sweep does NOT take this default: it runs one directory at a time unless the flag is passed explicitly, because whether concurrent pkgdev manifest runs contend on DISTDIR or on pkgdev's own locking was never measured"
@@ -1944,6 +1944,10 @@ msgstr[0] "Para eliminar (%d ebuild en el directorio %d):"
 msgstr[1] "Para eliminar (%d ebuilds en %d directorios):"
 
 #: cmd/bentoo/overlay_autoupdate_sweep.go
+msgid "%s (used by no other ebuild)"
+msgstr "%s (ningún otro ebuild lo usa)"
+
+#: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "keeps %s"
 msgstr "mantiene %s"
 
@@ -2012,6 +2016,10 @@ msgid "Remove %d ebuild(s) from %d director(ies)?"
 msgid_plural "Remove %d ebuild(s) from %d director(ies)?"
 msgstr[0] "¿Eliminar %d ebuild del directorio %d?"
 msgstr[1] "¿Eliminar %d ebuilds de %d directorios?"
+
+#: cmd/bentoo/overlay_autoupdate_sweep.go
+msgid "Removed: %s (used by no other ebuild)"
+msgstr "Eliminados: %s (ningún otro ebuild los usa)"
 
 #: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "Sweep Result"

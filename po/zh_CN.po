@@ -814,8 +814,8 @@ msgid "SKIP the compile gate rather than run it without a verified network names
 msgstr "SKIP 编译门，而不是在没有经过验证的网络命名空间的情况下运行它。如果没有此选项，未隔离的编译仍会运行，其通过结果将被标记为“未经验证的隔离” — 创建命名空间需要普通用户不具备的权限，无论哪种情况，Portage 都会在 FEATURES 中报告 network-sandbox。"
 
 #: cmd/bentoo/overlay_autoupdate.go
-msgid "With --apply: sweep that package's directory after a successful apply. WITHOUT --apply: sweep the whole overlay — every package directory holding an ebuild no registry entry claims — optionally narrowed by a positional <category> or <category/package>. The full plan is printed BEFORE the confirmation, and the ebuilds are DELETED from the overlay's working tree, where the next commit and push publish the deletion, which is why an unattended sweep requires --yes. A directory whose entry has no version pin, or that no entry claims, is reported and left alone"
-msgstr "使用 --apply：在成功应用后，清理该软件包的目录。不使用 --apply：清理整个 overlay — 每个包含 ebuild 但没有注册表条目声明的软件包目录 — 可选通过位置参数 <category> 或 <category/package> 缩小范围。完整计划会在确认之前打印出来，ebuild 会从 overlay 的工作区中被删除，下一次提交和推送会发布该删除，这就是为什么无人值守的清理需要 --yes 的原因。对于条目没有版本锁定或没有条目声明的目录，将报告该目录并不做任何处理。"
+msgid "With --apply: sweep that package's directory after a successful apply. WITHOUT --apply: sweep the whole overlay — every package directory holding an ebuild no registry entry claims — optionally narrowed by a positional <category> or <category/package>. The full plan is printed BEFORE the confirmation, and the ebuilds, with the files/ entries only they used, are DELETED from the overlay's working tree, where the next commit and push publish the deletion, which is why an unattended sweep requires --yes. A directory whose entry has no version pin, or that no entry claims, is reported and left alone"
+msgstr "使用 --apply：在成功应用后，清理该软件包的目录。不使用 --apply：清理整个 overlay — 每个包含 ebuild 但没有注册表条目声明的软件包目录 — 可选通过位置参数 <category> 或 <category/package> 缩小范围。完整计划会在确认之前打印出来，ebuild 以及仅由它们使用的 files/ 文件会从 overlay 的工作区中被删除，下一次提交和推送会发布该删除，这就是为什么无人值守的清理需要 --yes 的原因。对于条目没有版本锁定或没有条目声明的目录，将报告该目录并不做任何处理。"
 
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "max parallel checks/applies (1-100). A standalone --clean sweep does NOT take this default: it runs one directory at a time unless the flag is passed explicitly, because whether concurrent pkgdev manifest runs contend on DISTDIR or on pkgdev's own locking was never measured"
@@ -1889,6 +1889,10 @@ msgid_plural "To remove (%d ebuild(s) in %d director(ies)):"
 msgstr[0] "要移除（%d 个目录中的 %d 个 ebuild）："
 
 #: cmd/bentoo/overlay_autoupdate_sweep.go
+msgid "%s (used by no other ebuild)"
+msgstr "%s（没有其他 ebuild 使用）"
+
+#: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "keeps %s"
 msgstr "保留 %s"
 
@@ -1954,6 +1958,10 @@ msgstr[0] "使用 --yes 选项重新运行，即可在无人干预的情况下�
 msgid "Remove %d ebuild(s) from %d director(ies)?"
 msgid_plural "Remove %d ebuild(s) from %d director(ies)?"
 msgstr[0] "是否从 %d 个目录中移除 %d 个 ebuild？"
+
+#: cmd/bentoo/overlay_autoupdate_sweep.go
+msgid "Removed: %s (used by no other ebuild)"
+msgstr "已移除：%s（没有其他 ebuild 使用）"
 
 #: cmd/bentoo/overlay_autoupdate_sweep.go
 msgid "Sweep Result"
