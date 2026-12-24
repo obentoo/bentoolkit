@@ -187,7 +187,7 @@ func TestRunBuildGates_RunsUpToPatchesWithoutACoupledSibling(t *testing.T) {
 	}
 
 	result := &ApplyResult{}
-	gates, err := a.runBuildGates(t.Context(), env.cand, env.pkg, "1.29.2", validate.DepthConfigure, result)
+	gates, err := a.runBuildGates(t.Context(), env.cand, env.pkg, "1.29.2", validate.DepthDecision{Depth: validate.DepthConfigure}, result)
 	if err != nil {
 		t.Fatalf("runBuildGates: %v", err)
 	}
@@ -338,7 +338,7 @@ func TestApplierPromote_AProofWithoutItsCoupledPartnerWaitsForIt(t *testing.T) {
 
 	t.Run("partner unpublished", func(t *testing.T) {
 		applier, _, pkg := stage(t)
-		reuse := applier.reusableStagedTree(pkg, "1.29.2", stagedInputs{}, validate.DepthConfigure)
+		reuse := applier.reusableStagedTree(pkg, "1.29.2", stagedInputs{}, validate.DepthDecision{Depth: validate.DepthConfigure})
 		if reuse.promote || !strings.Contains(reuse.reason, partner+"-1.29.2") {
 			t.Errorf("promote=%v reason=%q, want the tree held for its unpublished partner", reuse.promote, reuse.reason)
 		}

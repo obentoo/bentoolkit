@@ -13,14 +13,15 @@ import (
 //
 //	1. class → policy                     the configured depth for the bump's class
 //	2. the binary tier lowers it to none   derived, not configured
-//	3. configuration overrides it          carrying its stated reason
-//	4. an operator flag replaces it        --depth, --compile
+//	3. a patch to a build file raises it   from patches to configure, derived too
+//	4. configuration overrides it          carrying its stated reason
+//	5. an operator flag replaces it        --depth, --compile
 //
 // ONLY AN EXPLICIT OPERATOR FLAG MAY LOWER DEPTH SILENTLY. Every other lowering
 // is reported as skipped by policy and never as validated: a bump that received
 // fewer gates than policy asked for proved less, not more cheaply.
 //
-// THE BUMP REVIEWER IS NOT A FIFTH LEVEL. Its proposal arrives after
+// THE BUMP REVIEWER IS NOT A SIXTH LEVEL. Its proposal arrives after
 // ResolveDepth has answered and is combined by Escalate, which may only RAISE
 // it; moving it inside ResolveDepth would give it the authority to lower.
 
@@ -123,6 +124,10 @@ type DepthRequest struct {
 	// unresolved record keeps every gate its class earns, because losing gates
 	// must never be something that happens by omission.
 	ResolvedType string
+	// BuildFilePatches names the patches of the ebuild being bumped that edit a
+	// build file (see BuildFilePatches). One of them takes a bump that policy
+	// stops at patches on to configure.
+	BuildFilePatches []string
 	// Policy is the configured depth table and its per-package exceptions.
 	Policy DepthPolicy
 	// FlagDepth is `--depth`, nil when the operator did not give it. It is a
@@ -146,16 +151,37 @@ type DepthDecision struct {
 	// rather than validated. An explicit operator flag never sets it:
 	// that is the operator's own instruction, not a package opting out.
 	SkippedByPolicy bool
+	// ForBuildFiles reports that Depth is configure only because of
+	// DepthRequest.BuildFilePatches; policy asked for patches. WithoutPartners
+	// may give it up.
+	ForBuildFiles bool
+}
+
+// WithoutPartners is the decision for a bump whose gates ran without the
+// coupled candidates in cpvs installed, which stops them at patches. The
+// configure that only its build-file patches asked for is given up there: a
+// partner is installed only once published, and coupled bumps are published
+// together or not at all, so waiting for it would never end. A configure asked
+// for by policy, an override, a flag or the reviewer stands, as does every
+// decision when cpvs is empty.
+func (d DepthDecision) WithoutPartners(cpvs []string) DepthDecision {
+	if !d.ForBuildFiles || len(cpvs) == 0 {
+		return d
+	}
+	d.Depth, d.ForBuildFiles = DepthPatches, false
+	d.Reason += fmt.Sprintf("; back to %s: %s needs %s installed, and coupled bumps are published together or not at all",
+		DepthPatches, DepthConfigure, strings.Join(cpvs, ", "))
+	return d
 }
 
 // ResolveDepth answers how deep a bump is validated and why.
 //
-// It applies the four levels of authority in order, and it is total: every
+// It applies the five levels of authority in order, and it is total: every
 // request produces a depth and a non-empty reason, and no input other than an
 // explicit operator flag can lower the depth without that being reported.
 func ResolveDepth(req DepthRequest) DepthDecision {
-	// 4. An explicit flag replaces the whole computation — class, tier and
-	// configuration. The operator typing it is looking at one package and
+	// 5. An explicit flag replaces the whole computation — class, tier, patches
+	// and configuration. The operator typing it is looking at one package and
 	// knows something the policy does not, which is also why this is the one
 	// input allowed to lower depth without being called a skip.
 	if depth, spelling, ok := flagDepth(req); ok {
@@ -182,10 +208,21 @@ func ResolveDepth(req DepthRequest) DepthDecision {
 		reason = fmt.Sprintf("binary record (resolved type %q): there is nothing to build from source, so only the fetch gate runs", typeBinary)
 	}
 
-	// 3. Configuration overrides the class default and the tier, carrying its
-	// stated reason.
+	// 3. At patches, what our patch wrote into a build file is never read. Only
+	// that depth is raised: a policy of options or none asked for no build at
+	// all. The yardstick stays where the class put it, so an override back to
+	// patches is not a skip.
+	forBuildFiles := depth == DepthPatches && len(req.BuildFilePatches) > 0
+	if forBuildFiles {
+		depth = DepthConfigure
+		reason += fmt.Sprintf("; raised to %s: %s", DepthConfigure, readFirstByConfigure(req.BuildFilePatches))
+	}
+
+	// 4. Configuration overrides the class default, the tier and the patches,
+	// carrying its stated reason.
 	if override, ok := req.Policy.Overrides[req.Package]; ok {
 		depth, reason = applyOverride(depth, policyDepth, override)
+		forBuildFiles = false
 	}
 
 	// The skipped-by-policy rule, applied once for every way depth can end up
@@ -196,7 +233,16 @@ func ResolveDepth(req DepthRequest) DepthDecision {
 		reason += fmt.Sprintf("; this is less than the %s depth policy chose, so the bump is reported as skipped by policy, never as validated", policyDepth)
 	}
 
-	return DepthDecision{Depth: depth, Reason: reason, SkippedByPolicy: skipped}
+	return DepthDecision{Depth: depth, Reason: reason, SkippedByPolicy: skipped, ForBuildFiles: forBuildFiles}
+}
+
+// readFirstByConfigure says why patches, which edit build files, need more than
+// the patches gate.
+func readFirstByConfigure(patches []string) string {
+	if len(patches) == 1 {
+		return fmt.Sprintf("%s edits a build file, which nothing reads before %s", patches[0], DepthConfigure)
+	}
+	return fmt.Sprintf("%s and %d more edit build files, which nothing reads before %s", patches[0], len(patches)-1, DepthConfigure)
 }
 
 // flagDepth reads the operator's flags, reporting the depth, the spelling to

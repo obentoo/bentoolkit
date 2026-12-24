@@ -1706,7 +1706,7 @@ func (r *applyRun) reuseRetainedTree(ctx context.Context) (*ApplyResult, error) 
 		return r.fail(err)
 	}
 
-	reuse := r.a.reusableStagedTree(r.pkg, r.newVersion, r.inputs, r.depth.Depth)
+	reuse := r.a.reusableStagedTree(r.pkg, r.newVersion, r.inputs, r.depth)
 	r.reuseWhy = reuse.reason
 	if !reuse.promote && reuse.err == nil && r.a.validateUnproven {
 		// The consequence is this run's to state, not the reuse decision's:
@@ -1936,6 +1936,9 @@ func (r *applyRun) gateAndPromote(ctx context.Context) (*ApplyResult, error) {
 func (r *applyRun) runDepthGates(ctx context.Context) error {
 	r.stage("build gates")
 	buildGates, buildErr := r.runBuildGatesInSlot(ctx)
+	r.depth = r.depth.WithoutPartners(r.result.PublishedWith)
+	r.result.DepthRequested = r.depth.Depth.String()
+	r.result.DepthReason = appendDepthReason(r.depth.Reason, r.retainedVerdict)
 	r.gates = append(r.gates, buildGates...)
 	if buildErr != nil {
 		r.gateFailed(gateForDepth(r.depth.Depth))
@@ -1956,7 +1959,7 @@ func (r *applyRun) gateFailed(gate string) {
 // runBuildGatesInSlot runs this apply's build gates under the Applier's build
 // slot (runBuildGatesInBuildSlot).
 func (r *applyRun) runBuildGatesInSlot(ctx context.Context) ([]validate.GateResult, error) {
-	return r.a.runBuildGatesInBuildSlot(ctx, r.cand, r.pkg, r.newVersion, r.depth.Depth, r.result)
+	return r.a.runBuildGatesInBuildSlot(ctx, r.cand, r.pkg, r.newVersion, r.depth, r.result)
 }
 
 // promotionRefusal returns the first reason the candidate may not be

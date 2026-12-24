@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -275,16 +276,7 @@ func planEntryFacts(entry validationPlanEntry) report.PlanEntry {
 // second derivation of the same fact, which would disagree with the model the
 // day either side changes.
 func validationRowFacts(entry validationPlanEntry, result validate.EbuildResult) report.ValidationRow {
-	// entry.Depth, not reportedDepth: the question is whether the depth the
-	// POLICY selected was measured. reportedDepth prefers what the runner
-	// REACHED, which is the right number to print and the wrong one to grade
-	// against — a run that reached less than was asked for must not be graded
-	// on the shallower rung it settled for.
-	selectedDepth := entry.Depth
-	if selectedDepth == "" {
-		selectedDepth = result.Depth
-	}
-	facts := decidingGateFacts(result.Gates, selectedDepth)
+	facts := decidingGateFacts(result.Gates, askedDepth(entry, result))
 	outcome := report.Classify(entry.Skipped, facts)
 	reason := rowReason(outcome, result, entry)
 
@@ -298,6 +290,18 @@ func validationRowFacts(entry validationPlanEntry, result validate.EbuildResult)
 		SameReasonAsPlan: reason == entry.Reason,
 		Notes:            result.Notes,
 	}
+}
+
+// askedDepth is the depth a row is graded against: the one this bump was ASKED
+// to prove, never the one it reached (reportedDepth), or a run that stopped
+// short would be graded on the rung it settled for.
+//
+// The runner's answer comes before the plan's, because it asked last: a
+// reviewer may have raised the depth, and a coupled bump gives up the configure
+// its patches asked for (validate.DepthDecision.WithoutPartners). The stage
+// record is written from the same answer, so the row and --apply agree.
+func askedDepth(entry validationPlanEntry, result validate.EbuildResult) string {
+	return cmp.Or(result.DepthRequested, entry.Depth, result.Depth)
 }
 
 // decidingGateFacts reduces one result's gates to the facts Classify reads, and

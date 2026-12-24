@@ -97,11 +97,11 @@ func withSlot[T any](ctx context.Context, slots chan struct{}, fn func() (T, err
 // taking a slot there would make cheap bumps queue behind real builds. Apply and
 // Validate both come through here, so a parallel check builds under the same
 // bound as a parallel apply.
-func (a *Applier) runBuildGatesInBuildSlot(ctx context.Context, cand candidatePaths, pkg, version string, depth validate.Depth, result *ApplyResult) ([]validate.GateResult, error) {
+func (a *Applier) runBuildGatesInBuildSlot(ctx context.Context, cand candidatePaths, pkg, version string, depth validate.DepthDecision, result *ApplyResult) ([]validate.GateResult, error) {
 	run := func() ([]validate.GateResult, error) {
 		return a.runBuildGates(ctx, cand, pkg, version, depth, result)
 	}
-	if !cand.staged || !RequiresBuildSlot(depth) {
+	if !cand.staged || !RequiresBuildSlot(depth.Depth) {
 		return run()
 	}
 	return withSlot(ctx, a.slots.build, run)

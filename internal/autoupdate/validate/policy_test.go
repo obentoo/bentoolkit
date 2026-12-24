@@ -11,8 +11,9 @@ package validate
 // carries it.
 //
 // THE ORDER OF AUTHORITY, increasing: class → policy; the package TIER may lower
-// it to none; configuration may override with a stated reason; `--depth`
-// replaces the whole computation; `--compile` is `--depth=compile`.
+// it to none; a patch to a build file takes patches to configure; configuration
+// may override with a stated reason; `--depth` replaces the whole computation;
+// `--compile` is `--depth=compile`.
 //
 // R2.3 HAS A TRAP AND IT GETS TWO ROWS. `PackageConfig.Type` is EMPTY for most
 // records — the type is auto-detected from the ebuild (RESTRICT=bindist, a -bin
@@ -28,9 +29,9 @@ package validate
 // in the proved column, which is the one number this whole story is about.
 //
 // This file pins `DepthPolicy{ByClass, Overrides}`, `DepthOverride{Depth,
-// Reason}`, `DepthRequest{Package, Class, ResolvedType, Policy, FlagDepth,
-// Compile}`, `DepthDecision{Depth, Reason, SkippedByPolicy}` and
-// `ResolveDepth(DepthRequest) DepthDecision`.
+// Reason}`, `DepthRequest{Package, Class, ResolvedType, BuildFilePatches, Policy,
+// FlagDepth, Compile}`, `DepthDecision{Depth, Reason, SkippedByPolicy,
+// ForBuildFiles}` and `ResolveDepth(DepthRequest) DepthDecision`.
 
 import (
 	"strings"
@@ -327,6 +328,98 @@ func TestResolveDepth_EveryDecisionNamesItsDecidingInput(t *testing.T) {
 func policyFloor(t *testing.T, class Class) Depth {
 	t.Helper()
 	return ResolveDepth(requestFor(class)).Depth
+}
+
+// A bump of the series is proved to patches, and a patch to a build file can
+// apply there and still leave one that no build system reads: gst-plugins-opencv
+// 1.28.10 was published that way. Only that depth is raised, and the operator's
+// own word on a package or a run still decides.
+func TestResolveDepth_APatchToABuildFileTakesPatchesToConfigure(t *testing.T) {
+	const pkg = "media-plugins/gst-plugins-opencv"
+	patches := []string{"wayland.patch"}
+	flag := DepthPatches
+	shipped := func(override *DepthOverride) DepthPolicy {
+		policy := DefaultDepthPolicy()
+		if override != nil {
+			policy.Overrides[pkg] = *override
+		}
+		return policy
+	}
+	optionsOnly := DepthPolicy{ByClass: map[Class]Depth{ClassPatch: DepthOptions}}
+
+	for name, tc := range map[string]struct {
+		req     DepthRequest
+		want    Depth
+		raised  bool
+		reasons []string
+	}{
+		"a patch bump": {
+			DepthRequest{Class: ClassPatch, Policy: shipped(nil), BuildFilePatches: patches},
+			DepthConfigure, true, []string{"policy: a patch bump", "raised to configure", "wayland.patch edits a build file"},
+		},
+		"a revision, with several patches": {
+			DepthRequest{Class: ClassRevision, Policy: shipped(nil), BuildFilePatches: []string{"a.patch", "b.patch", "c.patch"}},
+			DepthConfigure, true, []string{"a.patch and 2 more edit build files"},
+		},
+		"no such patch": {
+			DepthRequest{Class: ClassPatch, Policy: shipped(nil)}, DepthPatches, false, []string{"policy"},
+		},
+		"a series bump is at configure already": {
+			DepthRequest{Class: ClassSeries, Policy: shipped(nil), BuildFilePatches: patches}, DepthConfigure, false, []string{"policy"},
+		},
+		"a policy of options asked for no build": {
+			DepthRequest{Class: ClassPatch, Policy: optionsOnly, BuildFilePatches: patches}, DepthOptions, false, []string{"policy"},
+		},
+		"a binary record builds nothing": {
+			DepthRequest{Class: ClassPatch, Policy: shipped(nil), ResolvedType: "bin", BuildFilePatches: patches}, DepthNone, false, []string{"binary record"},
+		},
+		"an override to patches stands, and is no skip": {
+			DepthRequest{Class: ClassPatch, Policy: shipped(&DepthOverride{DepthPatches, "configure needs a GPU"}), BuildFilePatches: patches},
+			DepthPatches, false, []string{"override", "configure needs a GPU"},
+		},
+		"an override to configure is the operator's": {
+			DepthRequest{Class: ClassPatch, Policy: shipped(&DepthOverride{DepthConfigure, "its patches break"}), BuildFilePatches: patches},
+			DepthConfigure, false, []string{"override"},
+		},
+		"--depth=patches": {
+			DepthRequest{Class: ClassPatch, Policy: shipped(nil), BuildFilePatches: patches, FlagDepth: &flag}, DepthPatches, false, []string{"flag"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tc.req.Package = pkg
+			got := ResolveDepth(tc.req)
+			if got.Depth != tc.want || got.ForBuildFiles != tc.raised || got.SkippedByPolicy {
+				t.Errorf("got %+v, want depth %s, ForBuildFiles %v and no skip", got, tc.want, tc.raised)
+			}
+			for _, want := range tc.reasons {
+				if !strings.Contains(got.Reason, want) {
+					t.Errorf("reason = %q, want it to carry %q", got.Reason, want)
+				}
+			}
+		})
+	}
+}
+
+// Only the configure our own patches asked for is given up when the coupled
+// partner it needs is not installed.
+func TestWithoutPartners(t *testing.T) {
+	const clc = "dev-util/mesa_clc-27.0.0_pre20261126"
+	ours := DepthDecision{Depth: DepthConfigure, Reason: "raised", ForBuildFiles: true}
+
+	got := ours.WithoutPartners([]string{clc})
+	if got.Depth != DepthPatches || got.ForBuildFiles || !strings.Contains(got.Reason, "raised; back to patches") || !strings.Contains(got.Reason, clc) {
+		t.Errorf("got %+v, want patches, with a reason that keeps the first and names %s", got, clc)
+	}
+	if again := got.WithoutPartners([]string{clc}); again != got {
+		t.Errorf("a settled decision changed again: %+v", again)
+	}
+	if got := ours.WithoutPartners(nil); got != ours {
+		t.Errorf("got %+v with every partner installed, want the decision untouched", got)
+	}
+	asked := DepthDecision{Depth: DepthConfigure, Reason: "policy: a series bump"}
+	if got := asked.WithoutPartners([]string{clc}); got != asked {
+		t.Errorf("got %+v, want the configure policy asked for to stand", got)
+	}
 }
 
 // TestEscalate_AboveTheFloorRaisesAndCarriesTheReason is R7.5's positive half:

@@ -20,7 +20,7 @@ func TestBuildBudget_ThePlanShowsTheCappedDepthAndWhy(t *testing.T) {
 		{Package: "www-client/chromium", CurrentVersion: "140.0.1", NewVersion: "140.0.2"},
 		{Package: "sys-libs/zlib", CurrentVersion: "1.3.1", NewVersion: "1.3.2"},
 	}
-	plan := planValidation(updates, validate.DefaultDepthPolicy(), &install, nil)
+	plan := planValidation(updates, validate.DefaultDepthPolicy(), &install, nil, nil)
 	plan.capBudget(validate.BuildBudget{Limit: 30 * time.Minute, History: map[string]validate.BuildEstimate{
 		"www-client/chromium": {Average: 104 * time.Minute, Merges: 29},
 		"sys-libs/zlib":       {Average: 7 * time.Second, Merges: 4},

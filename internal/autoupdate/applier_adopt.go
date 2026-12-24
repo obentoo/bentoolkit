@@ -140,7 +140,7 @@ func (r *applyRun) raiseDepthToRecord(root string) error {
 	if record.Depth <= r.depth.Depth {
 		return nil
 	}
-	r.depth.Depth = record.Depth
+	r.depth.Depth, r.depth.ForBuildFiles = record.Depth, false
 	r.depth.Reason = appendDepthReason(r.depth.Reason,
 		fmt.Sprintf("raised to %s, the depth the run that kept this staged tree validated at", record.Depth))
 	r.result.DepthRequested = r.depth.Depth.String()

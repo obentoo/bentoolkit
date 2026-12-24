@@ -134,23 +134,29 @@ type validationPlan struct {
 // already touched the network would have started spending what it is asking
 // about.
 func buildValidationPlan(updates []autoupdate.PendingUpdate, policy validate.DepthPolicy) validationPlan {
-	return planValidation(updates, policy, nil, nil)
+	return planValidation(updates, policy, nil, nil, nil)
 }
 
-// planValidation is buildValidationPlan with the two inputs the command has and
-// a test fixture does not: the operator's `--depth`, and the RESOLVED package
-// tier from the check that just ran.
+// planValidation is buildValidationPlan with the three inputs the command has and
+// a test fixture does not: the operator's `--depth`, the RESOLVED package
+// tier from the check that just ran, and the patches to a build file each bump
+// carries (autoupdate.BuildFilePatches), which can take it to configure.
 //
 // tierOf may be nil, in which case the tier is guessed from the package name —
-// see packageTierFromName for why that is a fallback and not the rule.
+// see packageTierFromName for why that is a fallback and not the rule. A nil
+// patchesOf names no patch.
 func planValidation(
 	updates []autoupdate.PendingUpdate,
 	policy validate.DepthPolicy,
 	flagDepth *validate.Depth,
 	tierOf func(autoupdate.PendingUpdate) string,
+	patchesOf func(autoupdate.PendingUpdate) []string,
 ) validationPlan {
 	if tierOf == nil {
 		tierOf = packageTierFromName
+	}
+	if patchesOf == nil {
+		patchesOf = func(autoupdate.PendingUpdate) []string { return nil }
 	}
 
 	plan := validationPlan{
@@ -179,9 +185,10 @@ func planValidation(
 			// is empty for most records, so a resolver reading it would see ""
 			// for almost every binary package in the registry and schedule a
 			// compile for a prebuilt blob (validate.DepthRequest.ResolvedType).
-			ResolvedType: tierOf(update),
-			Policy:       policy,
-			FlagDepth:    flagDepth,
+			ResolvedType:     tierOf(update),
+			BuildFilePatches: patchesOf(update),
+			Policy:           policy,
+			FlagDepth:        flagDepth,
 		})
 
 		// A binary record at depth none is still validated: its fetch gate
@@ -503,7 +510,10 @@ func (ar *autoupdateRun) runPendingValidation(ctx context.Context, overlayPath, 
 	}
 	planned, graduation := withGraduations(updates, autoupdate.GraduationUpdates(ar.log(), overlayPath, configs, updates))
 	plan := planValidation(planned, ar.validate.Policy, ar.validate.Depth,
-		func(update autoupdate.PendingUpdate) string { return tier[update.Package] })
+		func(update autoupdate.PendingUpdate) string { return tier[update.Package] },
+		func(update autoupdate.PendingUpdate) []string {
+			return autoupdate.BuildFilePatches(overlayPath, update.Package, update.CurrentVersion)
+		})
 	plan.markGraduations(graduation)
 	plan.capBudget(ar.validate.Budget)
 
