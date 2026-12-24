@@ -149,9 +149,10 @@ type StageRecord struct {
 	// CandidateDistfileDigest narrows DistfileDigest to the archives the
 	// candidate itself uses: the published DIST entries whose filename the
 	// staged Manifest names. Pruning another version leaves it unchanged, so it
-	// moves only when one of the candidate's own archives is re-digested. Nil on
-	// a record written before the field existed, which keeps the whole-Manifest
-	// comparison; "" is a real value (no archive of the candidate is published).
+	// moves only when one of the candidate's own archives is re-digested, or is
+	// published by another record of the same package. Nil on a record written
+	// before the field existed, which keeps the whole-Manifest comparison; "" is a
+	// real value (no archive of the candidate is published).
 	CandidateDistfileDigest *string `json:"candidate_distfile_digest,omitempty"`
 
 	// VendorUnpublished names the vendor tarball the proved run generated but did

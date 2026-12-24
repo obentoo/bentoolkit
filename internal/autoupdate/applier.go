@@ -563,6 +563,9 @@ type Applier struct {
 	// applier is copied (withoutAgents, a graduation) and every copy drives the
 	// same environment.
 	envMu *sync.Mutex
+	// dirs serialises what the applies of one run write into a package
+	// directory; a pointer for the same reason envMu is one.
+	dirs *packageDirs
 	// sameVersion memoises sameVersionGentooBody per run; a pointer for the
 	// same reason envMu is one.
 	sameVersion *sameVersionMemo
@@ -1075,6 +1078,7 @@ func NewApplier(overlayPath, configDir string, opts ...ApplierOption) (*Applier,
 	applier := &Applier{
 		buildBackend:     validate.HostBackend{},
 		envMu:            &sync.Mutex{},
+		dirs:             &packageDirs{},
 		sameVersion:      &sameVersionMemo{},
 		validateUnproven: testsValidateUnproven,
 		spillSweep:       &sync.Once{},
@@ -1204,7 +1208,10 @@ func (a *Applier) Apply(ctx context.Context, pkg string) (result *ApplyResult, _
 		tui.TaskDoneWithHint(a.reporter, pkg, result.Success, applySummary(result), hint, "")
 	}()
 
-	run := &applyRun{a: a, pkg: pkg, result: result}
+	run := &applyRun{a: a, pkg: pkg, result: result, releaseDir: func() {}}
+	// Before the rollback below is registered, so it runs after it: the package
+	// directory is this apply's until nothing more can be taken back.
+	defer func() { run.releaseDir() }()
 	if a.adoptedRoot != "" {
 		run.a = a.withoutAgents()
 	}
@@ -1263,6 +1270,10 @@ type applyRun struct {
 	// rollbackPublished undoes what this apply placed in the published overlay;
 	// nil until something was placed (see Apply).
 	rollbackPublished publishedUndo
+
+	// releaseDir gives the package directory back when the apply ends; it does
+	// nothing until publish took it.
+	releaseDir func()
 
 	// gates accumulates every outcome this run produces. It lives on the run
 	// rather than where the first one is assigned so that the record written
@@ -1769,7 +1780,7 @@ func (r *applyRun) promoteRetained(ctx context.Context, reuse stagedReuse) (*App
 	if err := r.a.publishRetainedVendor(ctx, reuse.cand, r.pkg, r.newVersion, reuse.vendor, r.result); err != nil {
 		return r.result, err
 	}
-	promoted, err := r.a.promote(ctx, reuse.cand, r.pkg, r.newVersion)
+	promoted, err := r.publish(ctx, reuse.cand)
 	if err != nil {
 		return r.fail(err)
 	}
@@ -1783,6 +1794,15 @@ func (r *applyRun) promoteRetained(ctx context.Context, reuse stagedReuse) (*App
 	r.result.StagedEbuild = ""
 	r.a.completeApply(ctx, r.pkg, r.newVersion, r.result)
 	return r.result, nil
+}
+
+// publish promotes cand. It takes the package directory first and keeps it for
+// the rest of the apply, whose sweep and rollback write there too. The caller has
+// met its coupled partners by then, so no apply waits for another while holding
+// one.
+func (r *applyRun) publish(ctx context.Context, cand candidatePaths) (publishedUndo, error) {
+	r.releaseDir = r.a.dirs.lock(r.pkg)
+	return r.a.promote(ctx, cand, r.pkg, r.newVersion)
 }
 
 // prepareCandidate materialises the candidate in the published overlay or in a
@@ -1878,7 +1898,7 @@ func (r *applyRun) gateAndPromote(ctx context.Context) (*ApplyResult, error) {
 			return result, err
 		}
 		r.vendorPublished = true
-		promoted, err := a.promote(ctx, r.cand, pkg, r.newVersion)
+		promoted, err := r.publish(ctx, r.cand)
 		if err != nil {
 			return r.fail(err)
 		}
