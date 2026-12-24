@@ -18,7 +18,7 @@ func TestPreconditionDeclineNeverSuggestsWideningAKey(t *testing.T) {
 		t.Fatalf("SetPrecondition: %v", err)
 	}
 
-	gates, err := env.applier.runBuildGates(t.Context(), env.cand, env.pkg, "1.29.2", validate.DepthConfigure, &ApplyResult{})
+	gates, err := env.applier.runBuildGates(t.Context(), env.cand, env.pkg, "1.29.2", validate.DepthDecision{Depth: validate.DepthConfigure}, &ApplyResult{})
 	if err != nil {
 		t.Fatalf("runBuildGates: %v", err)
 	}
@@ -70,7 +70,7 @@ func TestARecordFromASigningGateNoLongerDeclines(t *testing.T) {
 		t.Fatalf("writing the old-format record: %v", err)
 	}
 
-	gates, err := env.applier.runBuildGates(t.Context(), env.cand, env.pkg, "1.29.2", validate.DepthConfigure, &ApplyResult{})
+	gates, err := env.applier.runBuildGates(t.Context(), env.cand, env.pkg, "1.29.2", validate.DepthDecision{Depth: validate.DepthConfigure}, &ApplyResult{})
 	if err != nil {
 		t.Fatalf("runBuildGates: %v", err)
 	}

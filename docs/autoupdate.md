@@ -1086,6 +1086,63 @@ does not list is not compared, which is the common case for a package the
 overlay carries ahead of ::gentoo. The tree is the one `BENTOO_GENTOO_REPO`
 names, else `/var/db/repos/gentoo`.
 
+#### How deep a bump is validated
+
+`--check --llm` runs the build phases of each bump in order and stops at a
+depth. Each depth includes the ones before it:
+
+| Depth | What it runs |
+|---|---|
+| `none` | no gate |
+| `options` | compares the build options the release declares with the ones the ebuild passes |
+| `patches` | unpacks the sources and applies the patches |
+| `configure` | runs the build system's own checks |
+| `compile` | builds the sources |
+| `install` | runs `src_install` into a scratch directory |
+
+Five things decide the depth, each one over the ones above it:
+
+1. **The size of the step**: `patches` for a new revision or patch version,
+   `configure` for a new series or major version. `autoupdate.validate.depths`
+   changes these.
+2. **A binary record** has nothing to build: `none`.
+3. **A patch to a build file** takes a bump that would stop at `patches` on to
+   `configure`.
+4. **An entry for the package** in `autoupdate.validate.packages`, with its
+   reason.
+5. **`--depth`**, for the whole run.
+
+The third is there because `patches` only shows that a patch applies. What the
+patch writes into a build file is read for the first time by `configure`:
+media-plugins/gst-plugins-opencv 1.28.10 was published with a patch that applied
+and a `meson.build` that stopped at `Unknown variable name "use_wayland"`. The
+plan lists such a bump at `configure`, and its reason names the patch:
+
+```text
+policy: a patch bump is validated to patches; raised to configure: gst-plugins-bad-1.28.6-use-system-libs-opencv.patch edits a build file, which nothing reads before configure
+```
+
+The patches are the `.patch` and `.diff` files the current ebuild takes from
+`files/`. A build file is one `configure` evaluates: `meson.build`,
+`meson.options`, `CMakeLists.txt`, `*.cmake`, `configure`, `configure.ac`,
+`Makefile.am`, `Makefile.in`, `*.m4`, `*.gn`, `*.gni`, `*.pro`, `*.pri`,
+`wscript`, `Makefile.PL` and the like. A hand-written `Makefile`, `Cargo.toml` or
+`setup.py` is not one, because only `compile` reads it.
+
+A coupled bump gives that `configure` up while its partner is missing (see "A
+coupled sibling does not stop the patches depth" under
+[the host backend](#the-host-backends-dependency-resolve)). To keep a package at
+`patches`, say why in the config file:
+
+```yaml
+autoupdate:
+  validate:
+    packages:
+      app-misc/example:
+        depth: patches
+        reason: its configure needs a service this host does not run
+```
+
 #### What `--check --llm` reports
 
 Each planned bump ends in one of four states, shown in the STATE column of
@@ -1335,7 +1392,8 @@ dependency this host lacks, and the build gates are declined (WAIT) naming it.
   gates then run the phases that do not need it installed, up to `patches`:
   - a bump whose policy asks for `patches` is READY, with the note `validated
     up to patches without <partner> installed … --apply publishes this bump
-    only together with it`;
+    only together with it`. So is one that a patch to a build file would take
+    to `configure`: its reason ends in `back to patches`;
   - a bump whose policy asks for `configure` or deeper reaches `patches` and
     stays WAIT, the deeper gates declined naming the partner: those phases need
     it installed, which this host cannot do before it is published. A lab VM or

@@ -254,7 +254,9 @@ func (a *Applier) Validate(ctx context.Context, pkg string, ceiling validate.Dep
 	local.DepthReason = depth.Reason
 
 	a.reporter.TaskStage(pkg, "build gates")
-	buildGates, buildErr := a.runBuildGatesInBuildSlot(ctx, cand, pkg, newVersion, depth.Depth, local)
+	buildGates, buildErr := a.runBuildGatesInBuildSlot(ctx, cand, pkg, newVersion, depth, local)
+	depth = depth.WithoutPartners(local.PublishedWith)
+	local.DepthRequested, local.DepthReason = depth.Depth.String(), depth.Reason
 	gates = appendBuildGates(gates, buildGates, buildErr, pkg, newVersion, depth.Depth)
 	gates = a.withSameRunDependency(ctx, cand, pkg, newVersion, depth.Depth, gates)
 

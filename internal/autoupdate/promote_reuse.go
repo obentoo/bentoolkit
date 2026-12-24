@@ -320,7 +320,7 @@ type stagedReuse struct {
 // A changed distfile digest under an otherwise matching tree is a refusal, not
 // a revalidation: the archive was replaced upstream under the same name, so the
 // refusal names BOTH digests and the recovery (re-run `--check`).
-func (a *Applier) reusableStagedTree(pkg, newVersion string, inputs stagedInputs, want validate.Depth) stagedReuse {
+func (a *Applier) reusableStagedTree(pkg, newVersion string, inputs stagedInputs, want validate.DepthDecision) stagedReuse {
 	root, err := validate.StagedTreePath(a.stagingRoot, pkg, newVersion)
 	if err != nil {
 		// A malformed atom is not a promotion question; the staging path below
@@ -390,7 +390,9 @@ func (a *Applier) reusableStagedTree(pkg, newVersion string, inputs stagedInputs
 			"the retained tree was proved at %s, before the check that queued this version at %s, so it is not that check's proof",
 			record.RecordedAt.UTC().Format(time.RFC3339), a.proofNotBefore.UTC().Format(time.RFC3339))}
 	}
-	proved, why := record.Proves(want)
+	// A tree proved without its coupled partners answers for the depth that rule
+	// settles on, as it did for the check that recorded it.
+	proved, why := record.Proves(want.WithoutPartners(record.PublishedWith).Depth)
 	if !proved {
 		return stagedReuse{root: root, reason: why}
 	}

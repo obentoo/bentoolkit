@@ -1307,7 +1307,7 @@ func TestOrphanDisableIsAnnounced(t *testing.T) {
 // it EXCLUDED whatever its gates said and left the apply with no proof to reuse.
 // It is now planned as validated, and its archive counts as one to fetch.
 func TestCheckPlan_BinaryRecordIsValidatedByItsFetchGate(t *testing.T) {
-	plan := planValidation(checkPlanUpdates(), checkPlanPolicy(), nil, nil)
+	plan := planValidation(checkPlanUpdates(), checkPlanPolicy(), nil, nil, nil)
 	sources := 0
 	for _, e := range plan.Entries {
 		if e.Package == "app-editors/vscode-bin" {

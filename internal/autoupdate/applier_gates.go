@@ -90,15 +90,37 @@ func (a *Applier) depthFor(pkg, currentVersion, newVersion string) validate.Dept
 		// so a resolver reading the raw field would see "" for almost every
 		// binary package in the registry and schedule a compile for a prebuilt
 		// blob (validate.DepthRequest.ResolvedType).
-		ResolvedType: a.resolvedPackageType(pkg, currentVersion),
-		Policy:       a.validatePolicy,
-		FlagDepth:    a.flagDepth,
+		ResolvedType:     a.resolvedPackageType(pkg, currentVersion),
+		BuildFilePatches: BuildFilePatches(a.overlayPath, pkg, currentVersion),
+		Policy:           a.validatePolicy,
+		FlagDepth:        a.flagDepth,
 	})
 
 	if note != "" {
 		decision.Reason = note + "; " + decision.Reason
 	}
 	return a.buildBudget.Cap(pkg, decision)
+}
+
+// BuildFilePatches names the patches that pkg's ebuild at version, in the
+// overlay at overlayPath, carries to a build file
+// (validate.BuildFilePatches). A bump copies that ebuild, so these are the
+// patches it carries too. An ebuild that cannot be read names none, and the bump
+// keeps the depth of its class.
+//
+// It is exported for the plan of a check, which has to price the depth the run
+// resolves here.
+func BuildFilePatches(overlayPath, pkg, version string) []string {
+	cand, err := publishedCandidate(overlayPath, pkg, version)
+	if err != nil {
+		return nil
+	}
+	body, err := os.ReadFile(cand.ebuildPath)
+	if err != nil {
+		return nil
+	}
+	_, name, _ := ebuilds.SplitPkgAtom(pkg)
+	return validate.BuildFilePatches(cand.pkgDir, body, name, version)
 }
 
 // resolvedPackageType classifies pkg as "bin" or "source", mirroring
@@ -504,7 +526,17 @@ func (a *Applier) reviewBump(ctx context.Context, cand candidatePaths, pkg, oldV
 		return floor
 	}
 
-	depth, reason := validate.Escalate(floor.Depth, *report.ProposedDepth, report.Reason)
+	// The proposal is weighed against the depth policy chose. Where our own
+	// patches raised that depth, a reviewer that asks for less leaves the floor
+	// theirs, and one that asks for configure as well makes it the reviewer's.
+	chosen := floor.Depth
+	if floor.ForBuildFiles {
+		chosen = validate.DepthPatches
+	}
+	depth, reason := validate.Escalate(chosen, *report.ProposedDepth, report.Reason)
+	if depth < floor.Depth {
+		return floor
+	}
 	return validate.DepthDecision{Depth: depth, Reason: reason, SkippedByPolicy: floor.SkippedByPolicy && depth <= floor.Depth}
 }
 
@@ -741,7 +773,10 @@ func candidateDeclinedGates(depth validate.Depth, reason string) []validate.Gate
 // rather than promote on a list of skips, as the shipped compile gate already
 // does — a generalised gate must not be more permissive than the one it
 // generalises.
-func (a *Applier) runBuildGates(ctx context.Context, cand candidatePaths, pkg, version string, depth validate.Depth, result *ApplyResult) ([]validate.GateResult, error) {
+//
+// The caller then settles decision with WithoutPartners(result.PublishedWith).
+func (a *Applier) runBuildGates(ctx context.Context, cand candidatePaths, pkg, version string, decision validate.DepthDecision, result *ApplyResult) ([]validate.GateResult, error) {
+	depth := decision.Depth
 	if !cand.staged || depth <= validate.DepthOptions {
 		// Below DepthPatches nothing is built, so there is no build gate to
 		// report — an empty list, not a hollow pass. It is the same threshold
@@ -830,6 +865,7 @@ func (a *Applier) runBuildGates(ctx context.Context, cand candidatePaths, pkg, v
 				"package", pkg, "version", version, "missing_partners", partners.cpvs, "err", attempt.err)
 		} else {
 			result.PublishedWith = partners.cpvs
+			depth = decision.WithoutPartners(partners.cpvs).Depth
 		}
 		return partners.gates(gates, attempt.err, pkg, version, depth), nil
 	}

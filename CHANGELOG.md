@@ -9,6 +9,21 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Changed
+
+- `--check --llm` takes a revision or patch bump on to `configure` when its
+  ebuild patches a build file (`meson.build`, `CMakeLists.txt`, `configure.ac`
+  and the like). It stopped at `patches`, which shows that a patch applies and
+  never reads what it wrote: media-plugins/gst-plugins-opencv 1.28.10 was
+  published with a `meson.build` that `configure` refuses (2026-12-12). 72 of the
+  overlay's packages carry such a patch. Coupled bumps whose partner is not
+  installed still stop at `patches`, `autoupdate.validate.packages` still decides
+  for one package, and a proof taken at `patches` by an older release has to be
+  taken again. The manual now says how the depth of a bump is chosen.
+- A row of "Validation Results" answers for the depth the run asked for last, as
+  the proof `--apply` reads does. One the reviewer took to `configure`, where this
+  host could not run it, read READY and was then refused as unproven.
+
 ### Fixed
 
 - `--apply all` publishes both slots of a package that share an archive. The

@@ -22,7 +22,7 @@ func TestPlanValidation_GraduationFollowsItsCandidate(t *testing.T) {
 	}
 
 	planned, marks := withGraduations(updates, graduations)
-	plan := planValidation(planned, validate.DepthPolicy{}, nil, nil)
+	plan := planValidation(planned, validate.DepthPolicy{}, nil, nil, nil)
 	plan.markGraduations(marks)
 
 	if len(plan.Entries) != 3 {
