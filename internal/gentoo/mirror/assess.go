@@ -137,7 +137,8 @@ type version struct {
 	pvr, path, slot, sub string
 	body                 string
 	slotOK               bool
-	keyworded            bool
+	// keyworded is Arch, stable or testing; stable is Arch without the "~".
+	keyworded, stable bool
 }
 
 // readVersions lists the non-live ebuilds of tree/category/pn with their SLOT.
@@ -167,7 +168,7 @@ func readVersions(tree, category, pn string) ([]version, error) {
 		slot, sub, slotOK := meta.Slot(v)
 		out = append(out, version{
 			pvr: v, path: filepath.Join(dir, e.Name()), slot: slot, sub: sub, slotOK: slotOK,
-			body: meta.Body, keyworded: meta.Keyworded(Arch),
+			body: meta.Body, keyworded: meta.Keyworded(Arch), stable: meta.Stable(Arch),
 		})
 	}
 	return out, nil

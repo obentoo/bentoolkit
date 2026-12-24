@@ -19,6 +19,12 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 - A repository configured without a `url` is refused at once, naming the setting
   to fill in. `provider: git` tried to clone `https://github.com/.git`, once per
   package, and `github` and `gitlab` reported that ::gentoo carried none of them.
+- `overlay compare` no longer asks to rebase a copy kept for users of stable
+  keywords because ::gentoo is ahead in ~arch. When the `patched` text says "for
+  users of stable keywords", the verdict is `keep` for as long as ::gentoo's best
+  stable version in the same SLOT is below ours, and compare says when that ends.
+  dev-libs/libical 3.0.20-r3, a CVE backport next to ::gentoo's ~arch 4.0.9, was
+  listed under Needs Rebase.
 - `provider: github` accepts the full address (`https://github.com/org/repo`), as
   `config.example.yaml` says. Every package came out as absent from the
   repository.

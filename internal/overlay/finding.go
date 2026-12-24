@@ -293,6 +293,10 @@ const (
 	// it can go ("once ::gentoo ships >=X"), and ::gentoo now meets that. It
 	// informs only: the copy is compared by hand before it is retired.
 	FindingExitConditionMet
+	// FindingKeptForStable is a copy below ::gentoo's best version that the
+	// registry keeps for users of stable keywords, while ::gentoo's best stable
+	// version is still below ours. The verdict is keep, and this says why.
+	FindingKeptForStable
 )
 
 // String returns the finding's stable word, used in a report and in an export.
@@ -320,6 +324,8 @@ func (k FindingKind) String() string {
 		return "mirror-stale"
 	case FindingExitConditionMet:
 		return "exit-condition-met"
+	case FindingKeptForStable:
+		return "kept-for-stable"
 	case FindingUndeclaredDivergence:
 		return "undeclared-divergence"
 	case FindingDeclaredDivergence:
