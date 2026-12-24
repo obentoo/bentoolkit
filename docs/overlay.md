@@ -397,6 +397,16 @@ version named and ours (and lists `python3_15`, if asked), the row gets an
 have gained another reason since: compare the two, then retire it. A condition
 with more to it ("with Signalsmith handled", ", unless …") is left to you.
 
+**Copies kept for users of stable keywords.** A security fix backported to an
+old line is below ::gentoo's newest version on purpose: users who accept only
+stable keywords cannot install that one. Say so in the `patched` text with the
+words "for users of stable keywords", and compare checks it against the local
+tree. While our ebuild is `amd64` and ::gentoo's best `amd64` version in the same
+SLOT is below it, the verdict is `keep` instead of `needs-rebase`, with a
+`kept-for-stable` finding that names both versions. Once ::gentoo stabilises our
+version or a newer one, the finding is `exit-condition-met`. A `~amd64` version
+does not meet an exit condition written in the same text.
+
 **Options:**
 
 | Flag | Description | Default |

@@ -196,6 +196,10 @@ type CompareResult struct {
 	// ExitMet is the registry's own condition for dropping this copy, when
 	// ::gentoo meets it. It becomes a finding and never the verdict.
 	ExitMet *mirror.ExitMet
+	// StableCopy is set when the registry keeps this copy for users of stable
+	// keywords. While they need it, a ~arch version of ::gentoo's above ours is
+	// not a rebase owed (Verdict stays keep).
+	StableCopy *mirror.StableCopy
 }
 
 // CompareStatus indicates the comparison result
@@ -932,6 +936,7 @@ func EstablishFindings(report *CompareReport) {
 	findings := baselineRunFindings(report)
 	findings = append(findings, compareFindings(report.Results)...)
 	findings = append(findings, baselineResultsFindings(report.Results)...)
+	findings = append(findings, stableCopyFindings(report.Results)...)
 	findings = append(findings, mirrorAheadFindings(report.Results)...)
 	findings = append(findings, mirrorStateFindings(report.Results)...)
 	findings = append(findings, exitMetFindings(report.Results)...)
@@ -990,6 +995,9 @@ func comparePackageWithProvider(ctx context.Context, pkg repo.PackageInfo, prov 
 	result.Patched = div.Patched
 	applyLineClaim(&result, div)
 	result.Verdict = deriveVerdict(result.Status, div, known)
+	result.ExitMet = exitMet(result, prov, opts.OverlayPath)
+	result.StableCopy = stableCopy(result, prov, opts.OverlayPath)
+	applyStableCopy(&result)
 	// An overtaken mirror is broken for users whatever the version columns or
 	// the registry say: ::gentoo's newer ebuild, without python3_15, is what
 	// Portage installs. Needs-rebase recommends no removal, so the rule that an
@@ -998,7 +1006,6 @@ func comparePackageWithProvider(ctx context.Context, pkg repo.PackageInfo, prov 
 	if mirrorOvertaken(result.Mirrors) {
 		result.Verdict = VerdictNeedsRebase
 	}
-	result.ExitMet = exitMet(result, prov, opts.OverlayPath)
 
 	return result
 }

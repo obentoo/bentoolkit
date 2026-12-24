@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -20,9 +21,14 @@ var keywordsRe = regexp.MustCompile(`(?m)^[ \t]*KEYWORDS=("[^"]*"|'[^']*'|\S*)`)
 // KeywordedFor reports whether any KEYWORDS assignment names arch, stable or
 // testing. An ebuild with no assignment at all is unkeyworded.
 func KeywordedFor(body, arch string) bool {
+	return hasKeyword(body, arch, "~"+arch)
+}
+
+// hasKeyword reports whether any KEYWORDS assignment names one of keywords.
+func hasKeyword(body string, keywords ...string) bool {
 	for _, m := range keywordsRe.FindAllStringSubmatch(body, -1) {
 		for _, kw := range strings.Fields(strings.Trim(m[1], `"'`)) {
-			if kw == arch || kw == "~"+arch {
+			if slices.Contains(keywords, kw) {
 				return true
 			}
 		}
@@ -73,10 +79,21 @@ func ReadMeta(pkgDir, pkg, version string) (Meta, bool) {
 
 // Keyworded reports whether the ebuild carries arch, stable or testing.
 func (m Meta) Keyworded(arch string) bool {
+	return KeywordedFor(m.keywordsText(), arch)
+}
+
+// Stable reports whether the ebuild carries arch itself, without the "~".
+func (m Meta) Stable(arch string) bool {
+	return hasKeyword(m.keywordsText(), arch)
+}
+
+// keywordsText is the text that assigns KEYWORDS: the cached value when there
+// is one, else the ebuild's own.
+func (m Meta) keywordsText() string {
 	if kw, ok := m.cache["KEYWORDS"]; ok {
-		return KeywordedFor("KEYWORDS=\""+kw+"\"", arch)
+		return "KEYWORDS=\"" + kw + "\""
 	}
-	return KeywordedFor(m.Body, arch)
+	return m.Body
 }
 
 // Keywords returns the KEYWORDS Portage computed for the ebuild; ok is false
