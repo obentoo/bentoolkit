@@ -39,6 +39,10 @@ type GitLabTreeEntry struct {
 
 // NewGitLabProvider creates a new GitLab API provider
 func NewGitLabProvider(repoInfo *RepositoryInfo) (*GitLabProvider, error) {
+	if err := requireURL(repoInfo); err != nil {
+		return nil, err
+	}
+
 	// Parse URL to extract base URL and project path
 	baseURL, projectID, err := parseGitLabURL(repoInfo.URL)
 	if err != nil {

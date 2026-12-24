@@ -476,6 +476,15 @@ repositories:
     path: /var/db/repos/gentoo
 ```
 
+`url` is required for `github`, `gitlab` and `git`; `path` for `local`. For
+`github` it is `org/repo` or `https://github.com/org/repo`. A repository without
+one is refused before anything is compared.
+
+With `provider: git` or `--clone` the repository is downloaded once, before the
+first package is compared, into `~/.cache/bentoo/repos/<name>`, and updated when
+that copy is more than a day old. If the download fails, compare stops there and
+exits 1.
+
 Then use them:
 ```bash
 bentoo overlay compare my-overlay

@@ -751,6 +751,10 @@ func Compare(ctx context.Context, localPackages []repo.PackageInfo, client *gith
 // category/package before returning so the output is deterministic regardless of
 // completion order.
 //
+// A provider that fetches its whole repository (provider.Preparer) does it once,
+// before any package is dispatched. When that fails, nothing was compared: the
+// failure is returned instead of being recorded on every package.
+//
 // ctx must be non-nil. Every provider.GetPackageVersions call receives ctx
 // itself, so a lookup ends when the caller's context does.
 func CompareWithProvider(ctx context.Context, localPackages []repo.PackageInfo, prov provider.Provider, opts CompareOptions) (*CompareReport, error) {
@@ -773,6 +777,11 @@ func CompareWithProvider(ctx context.Context, localPackages []repo.PackageInfo, 
 		progress atomic.Uint64
 		total    = uint64(len(localPackages))
 	)
+
+	if err := fetchRepository(ctx, prov, len(localPackages)); err != nil {
+		report.Interrupted = ctx.Err() != nil
+		return report, err
+	}
 
 	// report.Interrupted records whether the context fired while packages were
 	// still being dispatched. It is both the loop's own flag and the fact the
@@ -884,6 +893,19 @@ func CompareWithProvider(ctx context.Context, localPackages []repo.PackageInfo, 
 		return report, ctx.Err()
 	}
 	return report, nil
+}
+
+// fetchRepository has a provider that fetches its whole repository do it before
+// the lookups of a run over packages packages; a run over none needs nothing.
+func fetchRepository(ctx context.Context, prov provider.Provider, packages int) error {
+	prep, ok := prov.(provider.Preparer)
+	if !ok || packages == 0 {
+		return nil
+	}
+	if err := prep.Prepare(ctx); err != nil {
+		return fmt.Errorf("fetching the repository: %w", err)
+	}
+	return nil
 }
 
 // EstablishFindings rebuilds report.Findings from the report, and is what a

@@ -304,6 +304,9 @@ func runCompare(cmd *cobra.Command, args []string, d *deps) error {
 
 	// Compare with upstream
 	log.Info("Comparing with upstream", "repository", repoInfo.Name, "provider", prov.GetName())
+	if clone, ok := prov.(*provider.GitCloneProvider); ok && clone.NeedsFetch() {
+		log.Info("Downloading the repository first; this can take a few minutes", "path", clone.LocalPath)
+	}
 
 	opts := overlay.CompareOptions{
 		// The invocation's logger, so the review, realignment and baseline

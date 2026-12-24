@@ -9,6 +9,20 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Fixed
+
+- `overlay compare --clone` compares every package on the first run. Each lookup
+  started its own `git clone` into the same directory and all but one failed, so
+  a report of 40 packages had 10 as errors. One `git` runs now and every lookup
+  waits for it. If it fails, the command says so once and exits 1, where it
+  printed a row per package and exited 0; Ctrl+C stops it at once.
+- A repository configured without a `url` is refused at once, naming the setting
+  to fill in. `provider: git` tried to clone `https://github.com/.git`, once per
+  package, and `github` and `gitlab` reported that ::gentoo carried none of them.
+- `provider: github` accepts the full address (`https://github.com/org/repo`), as
+  `config.example.yaml` says. Every package came out as absent from the
+  repository.
+
 ## [0.63.0] - 2026-12-23
 
 ### Added

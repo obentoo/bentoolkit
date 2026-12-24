@@ -44,9 +44,14 @@ type CacheEntry struct {
 
 // NewGitHubProvider creates a new GitHub API provider
 func NewGitHubProvider(repoInfo *RepositoryInfo) (*GitHubProvider, error) {
+	repository, err := gitHubRepository(repoInfo)
+	if err != nil {
+		return nil, err
+	}
+
 	p := &GitHubProvider{
 		BaseURL:    "https://api.github.com",
-		Repository: repoInfo.URL,
+		Repository: repository,
 		UserAgent:  "bentoolkit/1.0",
 		Token:      repoInfo.Token,
 		HTTPClient: &http.Client{
@@ -62,11 +67,31 @@ func NewGitHubProvider(repoInfo *RepositoryInfo) (*GitHubProvider, error) {
 	// Setup default cache directory
 	home, err := os.UserHomeDir()
 	if err == nil {
-		p.CacheDir = filepath.Join(home, ".cache", "bentoo", "compare", "github", strings.ReplaceAll(repoInfo.URL, "/", "_"))
+		p.CacheDir = filepath.Join(home, ".cache", "bentoo", "compare", "github", strings.ReplaceAll(repository, "/", "_"))
 		os.MkdirAll(p.CacheDir, 0o750) //nolint:errcheck // best-effort cache dir creation
 	}
 
 	return p, nil
+}
+
+// gitHubRepository returns the "org/repo" the API addresses a repository by. The
+// url setting holds either that or the repository's full address. Anything else
+// is refused: the API answers 404 to it, which a lookup reads as "this
+// repository does not carry the package". The refusal does not repeat the url,
+// which may hold a credential.
+func gitHubRepository(repoInfo *RepositoryInfo) (string, error) {
+	if err := requireURL(repoInfo); err != nil {
+		return "", err
+	}
+	repository := strings.TrimRight(strings.TrimSpace(repoInfo.URL), "/")
+	if orgRepo := extractGitHubOrgRepo(repository); orgRepo != "" {
+		return orgRepo, nil
+	}
+	org, name, _ := strings.Cut(repository, "/")
+	if org == "" || name == "" || strings.ContainsAny(repository, ":@") || strings.Contains(name, "/") {
+		return "", fmt.Errorf("%w: repository %q: a github url is \"org/repo\" or https://github.com/org/repo", ErrInvalidRepoURL, repoInfo.Name)
+	}
+	return repository, nil
 }
 
 // GetName returns the provider name
