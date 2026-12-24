@@ -11,6 +11,16 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ### Fixed
 
+- `--apply all` publishes both slots of a package that share an archive. The
+  first one published writes the archive's line in the Manifest they share, and
+  the second was refused as "re-rolled upstream", with nothing after "validated
+  as". net-libs/webkit-gtk 2.54.6 was published for slot 6 and left out for slot
+  4.1 (2026-12-24).
+- `--apply all` publishes two release lines of one package, such as
+  net-libs/nodejs:24 and :26, one after the other. Both read, extended and wrote
+  back the Manifest they share at once, so the archive line of one could be lost
+  while the run reported both as published. A test that starts the two together
+  lost a line about once in ten rounds.
 - `overlay compare --clone` compares every package on the first run. Each lookup
   started its own `git clone` into the same directory and all but one failed, so
   a report of 40 packages had 10 as errors. One `git` runs now and every lookup

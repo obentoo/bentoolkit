@@ -1116,8 +1116,9 @@ reported as WAIT, HUMAN or EXCLUDED is never promoted, even beside a passing
 gate), prove the depth the policy asks for, and be no
 older than `autoupdate.proof.max_age_days` (7 by default). The published
 Manifest must also record the same digests for the archives the candidate
-uses; pruning another version (`--clean`) does not invalidate a proof, a
-re-digested archive of the candidate does. Anything else is
+uses. A re-digested archive of the candidate invalidates a proof; pruning
+another version (`--clean`) does not, nor does another slot of the package that
+published the same archive first. Anything else is
 reported as **Unproven** and left in the pending list; `--apply` runs no gate,
 fetches nothing and regenerates no Manifest for it. `--apply all` lists the
 unproven bumps in one "Not proven" section, grouped by reason, with the next

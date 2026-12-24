@@ -17,13 +17,14 @@ import (
 // build slots, the privileged --compile step one at a time so its prompt and
 // sudo invocation never interleave, and the LLM agents by LLM slots. The pool
 // is safe because the Applier's pending list and reporter are mutex-guarded,
-// each Apply works in its own package directory, and workers write distinct
-// result indices.
+// two records of one package publish into its directory one at a time
+// (packageDirs), and workers write distinct result indices.
 //
 // Every Apply receives ctx and returns a failed result at once on a done ctx,
 // so after a cancel each unstarted package still gets a non-nil, failed result
-// in input order; an early break would leave nil results instead. A bump that requires another pending bump runs in a later
-// wave (applyWaves), so its requirement gate sees what the earlier one published.
+// in input order; an early break would leave nil results instead. A bump that
+// requires another pending bump runs in a later wave (applyWaves), so its
+// requirement gate sees what the earlier one published.
 func (a *Applier) ApplyAll(ctx context.Context, updates []PendingUpdate, concurrency int) ([]*ApplyResult, int) {
 	results := make([]*ApplyResult, len(updates))
 	// Before the first wave, so every candidate's resolve sees every other one

@@ -179,32 +179,47 @@ func publishedDistfileDigest(manifestPath string) (string, error) {
 // the candidate and no other version. The archives of versions the bump does
 // not touch therefore cannot move it — pruning them used to read as an
 // upstream re-roll of the candidate (#338).
-func candidateDistfileDigest(publishedManifest, stagedManifest string) (string, error) {
-	staged, err := manifestDistEntries(stagedManifest)
+//
+// staged is what the staged Manifest, whose archives the gates read, records for
+// the same files: the ones both name.
+func candidateDistfileDigest(publishedManifest, stagedManifest string) (published, staged string, err error) {
+	stagedEntries, err := manifestDistEntries(stagedManifest)
 	if err != nil {
-		return "", fmt.Errorf("reading the archives the candidate uses: %w", err)
+		return "", "", fmt.Errorf("reading the archives the candidate uses: %w", err)
 	}
-	names := make(map[string]bool, len(staged))
-	for _, e := range staged {
+	publishedEntries, err := manifestDistEntries(publishedManifest)
+	if err != nil {
+		return "", "", err
+	}
+	return joinDistDigests(publishedEntries, distNames(stagedEntries)), joinDistDigests(stagedEntries, distNames(publishedEntries)), nil
+}
+
+// distNames is the set of files the entries name.
+func distNames(entries []distEntry) map[string]bool {
+	names := make(map[string]bool, len(entries))
+	for _, e := range entries {
 		names[e.name] = true
 	}
-	published, err := manifestDistEntries(publishedManifest)
-	if err != nil {
-		return "", err
-	}
-	return joinDistDigests(published, names), nil
+	return names
 }
 
 // comparedDistfileDigests returns the distfile digest the record was proved
 // against and the one the published overlay gives now, in the same scope: the
 // candidate's own archives when the record carries that digest, the whole
 // Manifest for a record written before it did.
+//
+// Where the published Manifest changed since the proof, the staged one answers
+// for it. The first of two slots that share an archive writes the archive's line
+// for both, and a line that agrees with what the gates read is no re-roll.
 func comparedDistfileDigests(record validate.StageRecord, inputs stagedInputs, cand candidatePaths) (validatedAs, now string, err error) {
 	if record.CandidateDistfileDigest == nil {
 		return record.DistfileDigest, inputs.distfile, nil
 	}
-	now, err = candidateDistfileDigest(inputs.publishedManifest, filepath.Join(cand.pkgDir, "Manifest"))
-	return *record.CandidateDistfileDigest, now, err
+	now, staged, err := candidateDistfileDigest(inputs.publishedManifest, filepath.Join(cand.pkgDir, "Manifest"))
+	if now == *record.CandidateDistfileDigest {
+		return now, now, err
+	}
+	return staged, now, err
 }
 
 // recordedCandidateDistfile is the candidate-scoped digest a new record
@@ -214,7 +229,7 @@ func (a *Applier) recordedCandidateDistfile(root, pkg, version string, inputs st
 	cand, err := stagedCandidate(root, pkg, version)
 	if err == nil {
 		var digest string
-		if digest, err = candidateDistfileDigest(inputs.publishedManifest, filepath.Join(cand.pkgDir, "Manifest")); err == nil {
+		if digest, _, err = candidateDistfileDigest(inputs.publishedManifest, filepath.Join(cand.pkgDir, "Manifest")); err == nil {
 			return &digest
 		}
 	}

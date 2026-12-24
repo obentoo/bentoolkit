@@ -1,11 +1,14 @@
 package autoupdate
 
 import (
+	"cmp"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/obentoo/bentoolkit/internal/autoupdate/registry"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/validate"
 )
 
@@ -118,5 +121,118 @@ func TestRecordStagedProof_WritesTheCandidateScopedDigest(t *testing.T) {
 	}
 	if rec.DistfileDigest != "ab,99" {
 		t.Errorf("DistfileDigest = %q, want the whole-Manifest digest \"ab,99\" kept for older readers", rec.DistfileDigest)
+	}
+}
+
+// provedLine is one record of a package that has several: its registry entry, the
+// bump it proved and the archive that bump uses.
+type provedLine struct {
+	key, current, candidate string
+	cfg                     registry.PackageConfig
+	archive                 string
+}
+
+// provedLinesApplier publishes the current ebuild of each line of one package
+// and leaves each bump proved, as a check does before either is published.
+func provedLinesApplier(t *testing.T, tmp string, lines []provedLine) (a *Applier, updates []PendingUpdate, manifest string) {
+	t.Helper()
+	overlay, config, staging := filepath.Join(tmp, "overlay"), filepath.Join(tmp, "config"), filepath.Join(tmp, "staging")
+	pending, err := NewPendingList(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	configs, pkg := map[string]registry.PackageConfig{}, PackageAtom(lines[0].key)
+	for _, line := range lines {
+		_, slot, _ := strings.Cut(line.key, ":")
+		body := fmt.Sprintf("EAPI=8\nSLOT=%q\n# %s\n", cmp.Or(slot, "0"), line.key)
+		createTestEbuildFileWithContent(t, overlay, pkg, line.current, body)
+		line.cfg.URL, line.cfg.Parser = "https://example.com", "regex"
+		configs[line.key] = line.cfg
+		update := PendingUpdate{Package: line.key, CurrentVersion: line.current, NewVersion: line.candidate, Status: StatusPending}
+		if err := pending.Add(update); err != nil {
+			t.Fatal(err)
+		}
+		updates = append(updates, update)
+		staged, err := validate.Stage(validate.StageRequest{
+			Overlay: overlay, StagingRoot: staging, Key: line.key, Version: line.candidate, EbuildBytes: []byte(body),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeTestFile(t, filepath.Join(staged, pkg, "Manifest"), line.archive)
+		record := provedRecord(validate.DepthConfigure, digestOf(body), "62")
+		record.CandidateDistfileDigest = new(string) // the published Manifest named none of its archives
+		if err := validate.WriteStageRecord(staged, record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manifest = filepath.Join(overlay, pkg, "Manifest")
+	writeTestFile(t, manifest, "DIST current.tar.xz 100 BLAKE2B 62 SHA512 62\n")
+	a, err = NewApplier(overlay, config, WithApplierPendingList(pending), WithExecCommand(mockExecCommandSuccess),
+		WithApplierStagingRoot(staging), WithApplierPackagesConfig(&registry.PackagesConfig{Packages: configs}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a, updates, manifest
+}
+
+// webkitSlots is net-libs/webkit-gtk 2.54.6: two slots, one ebuild revision
+// each, and one archive.
+func webkitSlots(archive41, archive6 string) []provedLine {
+	return []provedLine{
+		{"net-libs/webkit-gtk:6", "2.54.5-r600", "2.54.6-r600", registry.PackageConfig{Revision: 600}, archive6},
+		{"net-libs/webkit-gtk:4.1", "2.54.5-r410", "2.54.6-r410", registry.PackageConfig{Revision: 410}, archive41},
+	}
+}
+
+// On 2026-12-24 both slots were proved before either was published. The first to
+// be published wrote the archive's line in the Manifest they share, and the
+// second was refused as "re-rolled upstream".
+func TestApplierPromote_BothSlotsThatShareAnArchiveArePublished(t *testing.T) {
+	const archive = "DIST webkitgtk-2.54.6.tar.xz 200 BLAKE2B e1 SHA512 e1\n"
+	a, updates, manifest := provedLinesApplier(t, t.TempDir(), webkitSlots(archive, archive))
+	for _, update := range updates {
+		result, err := a.Apply(t.Context(), update.Package)
+		if err != nil || !result.Success || result.ValidationSource != ValidationSourceStaged {
+			t.Errorf("%s: success=%v source=%q err=%v, want its proof promoted", update.Package, result.Success, result.ValidationSource, err)
+		}
+	}
+	if got, err := os.ReadFile(manifest); err != nil || strings.Count(string(got), archive) != 1 {
+		t.Errorf("Manifest = %q (%v), want the shared archive once", got, err)
+	}
+}
+
+// The same line with other bytes is a re-roll whichever slot brought it: the
+// archive changed upstream between the two proofs. The refusal names what the
+// gates read, not the nothing that was published then.
+func TestApplierPromote_ASlotThatPublishedOtherBytesIsStillRefused(t *testing.T) {
+	a, updates, _ := provedLinesApplier(t, t.TempDir(), webkitSlots(
+		"DIST webkitgtk-2.54.6.tar.xz 200 BLAKE2B e1 SHA512 e1\n", "DIST webkitgtk-2.54.6.tar.xz 201 BLAKE2B f2 SHA512 f2\n"))
+	if result, err := a.Apply(t.Context(), updates[0].Package); err != nil || !result.Success {
+		t.Fatalf("the first slot was not published: %v", err)
+	}
+	result, err := a.Apply(t.Context(), updates[1].Package)
+	if err == nil || result.Success || !strings.Contains(err.Error(), "was validated as e1 and the published Manifest now records f2") {
+		t.Errorf("success=%v err=%v, want a refusal that names both digests", result.Success, err)
+	}
+}
+
+// Two lines of one package are published at the same time into one Manifest.
+// Without a lock on the directory about one round in ten lost a line, both
+// applies reporting success.
+func TestApplyAll_TwoLinesOfOnePackageKeepBothArchives(t *testing.T) {
+	const stable, dev = "DIST bad-1.28.10.tar.xz 200 BLAKE2B e1 SHA512 e1\n", "DIST bad-1.29.2.tar.xz 200 BLAKE2B f2 SHA512 f2\n"
+	for round := range 100 {
+		a, updates, manifest := provedLinesApplier(t, filepath.Join(t.TempDir(), "overlay"), []provedLine{
+			{"media-libs/gst-plugins-bad@stable", "1.28.9", "1.28.10", registry.PackageConfig{Series: `^1\.28\.`}, stable},
+			{"media-libs/gst-plugins-bad@dev", "1.29.1", "1.29.2", registry.PackageConfig{Series: `^1\.29\.`}, dev},
+		})
+		results, failures := a.ApplyAll(t.Context(), updates, 2)
+		if failures != 0 || !results[0].Success || !results[1].Success {
+			t.Fatalf("round %d: %d failure(s), success = %v and %v", round, failures, results[0].Success, results[1].Success)
+		}
+		if got, err := os.ReadFile(manifest); err != nil || !strings.Contains(string(got), stable) || !strings.Contains(string(got), dev) {
+			t.Fatalf("round %d: Manifest = %q (%v), want both archives", round, got, err)
+		}
 	}
 }
