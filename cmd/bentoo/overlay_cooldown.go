@@ -15,7 +15,6 @@ import (
 	"github.com/obentoo/bentoolkit/internal/autoupdate/cooldown"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/ebuilds"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/registry"
-	"github.com/obentoo/bentoolkit/internal/common/ebuild"
 	"github.com/obentoo/bentoolkit/internal/common/filelock"
 	"github.com/obentoo/bentoolkit/internal/common/i18n"
 	"github.com/obentoo/bentoolkit/internal/common/logging"
@@ -76,7 +75,7 @@ func newCooldownStatusCmd(d *deps) *cobra.Command {
 				fmt.Println(i18n.T("cooldown disabled for this overlay"))
 				return nil
 			}
-			rows := cooldownStatusRows(ctx, log, block, pkgdbRoot)
+			rows := cooldownStatusRows(ctx, log, overlayPath, block, pkgdbRoot)
 			if asJSON {
 				return printCooldownJSON(rows)
 			}
@@ -93,8 +92,9 @@ func newCooldownStatusCmd(d *deps) *cobra.Command {
 
 // cooldownStatusRows builds one row per entry. installed is nil for every row
 // when the installed-package database cannot be read.
-func cooldownStatusRows(ctx context.Context, log *slog.Logger, block *cooldown.Block, pkgdbRoot string) []cooldownStatusRow {
-	inst, err := cooldown.NewPkgdbInstalledContext(ctx, pkgdbRoot)
+func cooldownStatusRows(ctx context.Context, log *slog.Logger, overlayPath string, block *cooldown.Block, pkgdbRoot string) []cooldownStatusRow {
+	inst, err := cooldown.NewPkgdbInstalledContext(ctx, pkgdbRoot,
+		autoupdate.CooldownLineFilter(log, overlayPath, cooldownRecords(log, overlayPath)))
 	if err != nil {
 		log.Warn("cooldown status: installed state unknown", "root", pkgdbRoot, "err", err)
 		inst = nil
@@ -113,8 +113,7 @@ func cooldownStatusRows(ctx context.Context, log *slog.Logger, block *cooldown.B
 			row.Group = strings.Split(e.Group, ",")
 		}
 		if inst != nil {
-			v, ok := inst.HighestFromRepo(e.Package, cooldown.Repo)
-			installed := ok && ebuild.CompareVersions(v, e.Version) >= 0
+			installed := cooldown.Covered(inst, e)
 			row.Installed = &installed
 		}
 		rows = append(rows, row)
@@ -155,7 +154,7 @@ func printCooldownTable(rows []cooldownStatusRow) error {
 func newCooldownConfirmCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "confirm =cat/pkg-N...",
-		Short: i18n.N("Release a version and every older one of the package (a whole group for a grouped package)"),
+		Short: i18n.N("Release a version and every older one of its release line (a whole group for a grouped package)"),
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			confirms := make([]cooldown.Confirm, 0, len(args))

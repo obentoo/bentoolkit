@@ -22,6 +22,10 @@ func (m mapInstalled) HighestFromRepo(pkg, _ string) (string, bool) {
 	return v, ok
 }
 
+func (m mapInstalled) HighestInLine(e cooldown.Entry, repo string) (string, bool) {
+	return m.HighestFromRepo(e.Package, repo)
+}
+
 func TestCooldownReview_DaysBeyondTheBoundAreRefused(t *testing.T) {
 	root := writeOverlayMask(t, "# BEGIN bentoo-cooldown format=1 days=106752\n# END bentoo-cooldown\n")
 	if _, err := cooldown.Load(root); err == nil {

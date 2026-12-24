@@ -2260,7 +2260,7 @@ msgid "PACKAGE\tVERSION\tSINCE\tELIGIBLE\tGROUP\tORIGIN\tINSTALLED"
 msgstr ""
 
 #: cmd/bentoo/overlay_cooldown.go
-msgid "Release a version and every older one of the package (a whole group for a grouped package)"
+msgid "Release a version and every older one of its release line (a whole group for a grouped package)"
 msgstr ""
 
 #: cmd/bentoo/overlay_cooldown.go

@@ -589,15 +589,22 @@ someone has built it:
   that cannot be read skips this step with one warning; the rules below still run.
 - **Release rules**, applied at the start of every `--apply` (with or without
   pending bumps) and by `bentoo overlay cooldown sweep`, each entry once, in this
-  order: **stale** (its ebuild is gone), **manual** (`cooldown confirm`),
-  **installed** (a version at or above it is installed from the overlay's
-  repository in `/var/db/pkg`; an unreadable database skips only this rule, with
+  order: **stale** (its ebuild is gone), **manual** (`cooldown confirm`: the
+  version named and the older ones of its line), **installed** (a version at or
+  above it, of its own line, is installed from the overlay's repository in
+  `/var/db/pkg`; an unreadable database skips only this rule, with
   one warning), **elapsed** (the entry's own `since` is `days` old — a
   replacement starts its own clock — or the line has waited three times
   `days` since its `first=` candidate, so an upstream that releases faster than
   the cooldown cannot keep a line masked for ever: 21 days with `days=7`). A
   `cooldown_with` group lifts whole, when its newest member has aged; it lifts
   by installation only when every member is installed.
+- **An installed version speaks for its own line only.** With
+  `app-office/libreoffice-l10n@stable` and `@testing` both followed, having 27.2
+  installed says nothing about a masked 26.8.4.1. The line is the record's
+  `:slot` and `series`; an entry that names none (a `cooldown add`) is of the
+  lines its ebuild belongs to. While the registry cannot be read, or once the
+  record is gone, an entry of a labelled line (`@testing`) is released by time.
 - **Snapshots graduate.** A `track = "commit"` line whose URL is a commit list
   (GitHub `/repos/…/commits`, GitLab `…/repository/commits`) is not bounded by
   the line wait — that bound would unmask a commit a day old. Instead `--check`
