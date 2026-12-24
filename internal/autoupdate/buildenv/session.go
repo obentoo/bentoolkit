@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 
@@ -24,6 +25,12 @@ type PrepareRequest struct {
 	// Atom is the exact candidate, "=cat/pkg-version::repo", whose build
 	// dependencies are installed before any gate runs.
 	Atom string
+	// Partners are the candidates of the same run Atom is coupled with
+	// (cooldown_with), as category/package-version, and Siblings is the
+	// repository holding them. They are published with it or not at all, so an
+	// environment that lacks nothing else is readied without them.
+	Partners []string
+	Siblings validate.Siblings
 }
 
 // Session is one environment for one bentoo run: started at the first build,
@@ -41,6 +48,10 @@ type Session struct {
 	// lastFresh says whether the last build child ran in an environment that
 	// had built nothing before it.
 	lastFresh bool
+	// written are the files Prepare left in the environment for one candidate.
+	// The next Prepare removes them: an environment that built nothing is used
+	// again, and must not resolve with another candidate's configuration.
+	written []string
 	// logDir receives the whole output of a failed dependency install; empty
 	// keeps none.
 	logDir string
@@ -72,31 +83,36 @@ func (s *Session) Wrap(name string, arg []string) (string, []string) { return na
 // Prepare starts the environment if it is not running, ships the staged tree
 // and the distfiles in, registers the staged repository, and installs the
 // candidate's build dependencies. Every failure wraps ErrEnvironment.
-func (s *Session) Prepare(ctx context.Context, req PrepareRequest) error {
+//
+// It returns the req.Partners a build phase needs and the environment does not
+// hold: only the phases that need no dependency installed may run then.
+func (s *Session) Prepare(ctx context.Context, req PrepareRequest) (missing []string, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.startLocked(ctx); err != nil {
-		return err
+		return nil, err
+	}
+	if err := s.removeLocked(ctx, slices.Clone(s.written)...); err != nil {
+		return nil, fmt.Errorf("%w: removing the previous candidate's configuration: %w", ErrEnvironment, err)
 	}
 	ship := append([]string{req.StagedRoot}, req.Distfiles...)
 	if err := s.shipLocked(ctx, ship); err != nil {
-		return err
+		return nil, err
 	}
-	conf := "/etc/portage/repos.conf/" + req.RepoName + ".conf"
-	if out, err := s.runLocked(ctx, []string{"sh", "-c", `mkdir -p /etc/portage/repos.conf && cat > "$1"`, "sh", conf},
-		strings.NewReader(req.RepoSection)); err != nil {
-		return fmt.Errorf("%w: registering the staged repository %s: %w%s", ErrEnvironment, req.RepoName, err, tail(out))
+	if err := s.writeLocked(ctx, reposConf(req.RepoName), req.RepoSection); err != nil {
+		return nil, fmt.Errorf("%w: registering the staged repository %s: %w", ErrEnvironment, req.RepoName, err)
 	}
-	// --with-bdeps=y because --onlydeps alone leaves the build dependencies
-	// out, and those are the ones a build gate needs.
-	// With the build's own signing opt-out, so the resolve does not install
-	// sbsigntools and the like for a build that never signs.
-	if out, err := s.runLockedEnv(ctx, []string{"emerge", "-1", "--onlydeps", "--with-bdeps=y", "--getbinpkg",
-		"--quiet", "--color=n", req.Atom}, validate.WithSigningDisabled(nil), nil); err != nil {
-		return fmt.Errorf("%w: installing the build dependencies of %s: %w%s", ErrEnvironment, req.Atom, err, s.emergeFailure(req.Atom, out))
+	out, err := s.emergeLocked(ctx, req.Atom)
+	if err == nil {
+		return nil, nil
 	}
-	return nil
+	return s.installWithoutPartners(ctx, req,
+		fmt.Errorf("%w: installing the build dependencies of %s: %w%s", ErrEnvironment, req.Atom, err, s.emergeFailure(req.Atom, out)))
 }
+
+// reposConf is where the environment's Portage reads the section of the
+// repository called name.
+func reposConf(name string) string { return "/etc/portage/repos.conf/" + name + ".conf" }
 
 // Adapt returns cmd moved into the environment: the same argv, directory,
 // standard streams and process attributes, with the environment variables the
@@ -197,7 +213,41 @@ func (s *Session) startLocked(ctx context.Context) error {
 	if err := s.t.Start(ctx); err != nil {
 		return fmt.Errorf("%w: starting the %s environment: %w", ErrEnvironment, s.t.Name(), err)
 	}
-	s.running, s.builds = true, 0
+	s.running, s.builds, s.written = true, 0, nil
+	return nil
+}
+
+// emergeLocked installs the dependencies of atom; extra narrows or pretends it.
+//
+// --with-bdeps=y because --onlydeps alone leaves the build dependencies out,
+// and those are the ones a build gate needs. With the build's own signing
+// opt-out, so the resolve does not install sbsigntools and the like for a build
+// that never signs.
+func (s *Session) emergeLocked(ctx context.Context, atom string, extra ...string) ([]byte, error) {
+	argv := append([]string{"emerge", "-1", "--onlydeps", "--with-bdeps=y", "--getbinpkg", "--quiet", "--color=n"}, extra...)
+	return s.runLockedEnv(ctx, append(argv, atom), validate.WithSigningDisabled(nil), nil)
+}
+
+// writeLocked writes body to path in the environment, creating its directory,
+// until the next Prepare.
+func (s *Session) writeLocked(ctx context.Context, path, body string) error {
+	s.written = append(s.written, path)
+	out, err := s.runLocked(ctx, []string{"sh", "-c", `mkdir -p "${1%/*}" && cat > "$1"`, "sh", path}, strings.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("writing %s: %w%s", path, err, tail(out))
+	}
+	return nil
+}
+
+// removeLocked removes files writeLocked wrote.
+func (s *Session) removeLocked(ctx context.Context, paths ...string) error {
+	if len(paths) == 0 {
+		return nil
+	}
+	if out, err := s.runLocked(ctx, append([]string{"rm", "-f", "--"}, paths...), nil); err != nil {
+		return fmt.Errorf("removing %s: %w%s", strings.Join(paths, ", "), err, tail(out))
+	}
+	s.written = slices.DeleteFunc(s.written, func(path string) bool { return slices.Contains(paths, path) })
 	return nil
 }
 

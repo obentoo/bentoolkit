@@ -7,9 +7,11 @@ import (
 	"context"
 	"crypto/sha512"
 	"encoding/hex"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -30,6 +32,17 @@ const (
 // TestContainerIntegration_TheBuildGatesRunInARealContainer drives the real
 // container transport through realEnvironmentBuild.
 func TestContainerIntegration_TheBuildGatesRunInARealContainer(t *testing.T) {
+	realEnvironmentBuild(t, realContainer(t))
+}
+
+// TestContainerIntegration_ACoupledPartnerIsLeftOut drives the real container
+// transport through realPartnerPreparation.
+func TestContainerIntegration_ACoupledPartnerIsLeftOut(t *testing.T) {
+	realPartnerPreparation(t, realContainer(t))
+}
+
+func realContainer(t *testing.T) buildenv.Transport {
+	t.Helper()
 	image := os.Getenv(containerImageEnv)
 	if image == "" {
 		t.Skipf("%s is not set: no image to run the container backend against", containerImageEnv)
@@ -38,22 +51,36 @@ func TestContainerIntegration_TheBuildGatesRunInARealContainer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	realEnvironmentBuild(t, transport)
+	return transport
 }
 
-// TestVMIntegration_TheBuildGatesRunInARealVM drives the real VM transport
-// through realEnvironmentBuild; BENTOO_TEST_SHIDASHI_ISO picks the ISO and
+// realVM is the VM transport; BENTOO_TEST_SHIDASHI_ISO picks the ISO and
 // BENTOO_TEST_SHIDASHI_WORKER a paired build worker to run the VM on.
-func TestVMIntegration_TheBuildGatesRunInARealVM(t *testing.T) {
+func realVM(t *testing.T) (transport buildenv.Transport, worker string) {
+	t.Helper()
 	shidashi := os.Getenv(shidashiEnv)
 	if shidashi == "" {
 		t.Skipf("%s is not set: no shidashi to run the vm backend against", shidashiEnv)
 	}
-	worker := os.Getenv("BENTOO_TEST_SHIDASHI_WORKER")
+	worker = os.Getenv("BENTOO_TEST_SHIDASHI_WORKER")
 	transport, err := buildenv.NewVM(t.Context(), shidashi, os.Getenv("BENTOO_TEST_SHIDASHI_ISO"), worker, buildenv.VMSeams{})
 	if err != nil {
 		t.Fatal(err)
 	}
+	return transport, worker
+}
+
+// TestVMIntegration_ACoupledPartnerIsLeftOut drives the real VM transport
+// through realPartnerPreparation.
+func TestVMIntegration_ACoupledPartnerIsLeftOut(t *testing.T) {
+	transport, _ := realVM(t)
+	realPartnerPreparation(t, transport)
+}
+
+// TestVMIntegration_TheBuildGatesRunInARealVM drives the real VM transport
+// through realEnvironmentBuild.
+func TestVMIntegration_TheBuildGatesRunInARealVM(t *testing.T) {
+	transport, worker := realVM(t)
 	realEnvironmentBuild(t, transport)
 	if !strings.Contains(transport.Identity(), ".iso") {
 		t.Errorf("identity %q does not name the ISO the VM booted", transport.Identity())
@@ -79,12 +106,12 @@ func realEnvironmentBuild(t *testing.T, transport buildenv.Transport) {
 		}
 	})
 
-	stagedRoot, distdir := probeTree(t)
+	stagedRoot, distdir := probeTree(t, "")
 	name, section, err := validate.StagedRepoSection(stagedRoot, "app-misc/bentoo-probe", "1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = session.Prepare(ctx, buildenv.PrepareRequest{
+	_, err = session.Prepare(ctx, buildenv.PrepareRequest{
 		StagedRoot:  stagedRoot,
 		Distfiles:   []string{filepath.Join(distdir, probeArchive)},
 		RepoName:    name,
@@ -137,14 +164,107 @@ func realEnvironmentBuild(t *testing.T, transport buildenv.Transport) {
 	}
 }
 
+// realPartnerPreparation proves, against a real Portage, what Prepare assumes of
+// it: a partner only this run holds is found through the siblings repository,
+// with the slot and USE the candidate asks for, and a provided one satisfies
+// that same dependency. app-misc/bentoo-probe builds against one partner and
+// runs with another; neither can be installed.
+func realPartnerPreparation(t *testing.T, transport buildenv.Transport) {
+	t.Helper()
+	ctx := t.Context()
+	session := buildenv.NewSession(transport)
+	t.Cleanup(func() {
+		if err := session.Close(context.Background()); err != nil {
+			t.Errorf("closing the environment: %v", err)
+		}
+	})
+
+	const builds, runs = "app-misc/bentoo-builds-1", "app-misc/bentoo-runs-1"
+	siblings := probeSiblings(t, map[string]string{
+		"app-misc/bentoo-builds": "SLOT=\"3/3.1\"\nIUSE=\"+flag\"\n",
+		"app-misc/bentoo-runs":   "SLOT=\"0\"\n",
+	})
+	prepare := func(depend, rdepend string) (string, string, []string, error) {
+		t.Helper()
+		stagedRoot, distdir := probeTree(t, "DEPEND+=\" "+depend+"\"\nRDEPEND=\""+rdepend+"\"\n")
+		name, section, err := validate.StagedRepoSection(stagedRoot, "app-misc/bentoo-probe", "1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		missing, err := session.Prepare(ctx, buildenv.PrepareRequest{
+			StagedRoot:  stagedRoot,
+			Distfiles:   []string{filepath.Join(distdir, probeArchive)},
+			RepoName:    name,
+			RepoSection: section,
+			Atom:        "=app-misc/bentoo-probe-1::" + name,
+			Partners:    []string{builds, runs},
+			Siblings:    siblings,
+		})
+		return stagedRoot, distdir, missing, err
+	}
+
+	// A partner whose slot is not the one the candidate asks for is no answer,
+	// though its name and version are.
+	if _, _, missing, err := prepare("~app-misc/bentoo-builds-1:4", ""); !errors.Is(err, buildenv.ErrEnvironment) {
+		t.Fatalf("a partner in the wrong slot was left out as if it matched: missing = %q, err = %v", missing, err)
+	}
+
+	stagedRoot, distdir, missing, err := prepare("~app-misc/bentoo-builds-1:3/3.1[flag(+)]", "~app-misc/bentoo-runs-1")
+	if err != nil {
+		t.Fatalf("preparing the environment: %v", err)
+	}
+	if !slices.Equal(missing, []string{builds}) {
+		t.Fatalf("missing = %q, want the one partner a build phase needs, %s", missing, builds)
+	}
+	gates, err := validate.RunBuildGates(ctx, validate.BuildRequest{
+		StagedRoot: stagedRoot, Key: "app-misc/bentoo-probe", Version: "1",
+		Depth: validate.DepthPatches, LogDir: t.TempDir(), Distdir: distdir,
+	}, validate.BuildDeps{
+		IsolationProbe: func() (bool, string) { return session.Isolated(ctx) },
+		RunAttached:    func(cmd *exec.Cmd) ([]byte, error) { return session.Adapt(ctx, cmd).CombinedOutput() },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(gates) == 0 {
+		t.Error("no gate ran in an environment that lacks only a partner")
+	}
+	for _, g := range gates {
+		if g.Outcome != validate.OutcomePass {
+			t.Errorf("gate %s = %s: %s", g.Gate, g.Outcome, g.Reason)
+		}
+	}
+}
+
+// probeSiblings stages a run's siblings repository holding version 1 of each
+// package, with the given lines in its ebuild.
+func probeSiblings(t *testing.T, packages map[string]string) validate.Siblings {
+	t.Helper()
+	req := validate.SiblingsRequest{Overlay: t.TempDir(), Parent: t.TempDir()}
+	for key, lines := range packages {
+		req.Candidates = append(req.Candidates, validate.SiblingCandidate{Key: key, Version: "1", EbuildBytes: []byte(`EAPI=8
+DESCRIPTION="bentoolkit coupled partner probe"
+HOMEPAGE="https://example.invalid/"
+LICENSE="MIT"
+KEYWORDS="~amd64"
+S="${WORKDIR}"
+` + lines)})
+	}
+	siblings, err := validate.StageSiblings(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return siblings
+}
+
 const probeArchive = "bentoo-probe-1.tar.gz"
 
 // probeTree writes a staged repository holding app-misc/bentoo-probe-1, whose
 // archive is a local file and whose build dependency is already in any Gentoo
-// stage, and returns the tree and the directory holding the archive. Both live
-// under t.TempDir, the same private (0700) kind of directory a real run stages
-// into.
-func probeTree(t *testing.T) (stagedRoot, distdir string) {
+// stage, and returns the tree and the directory holding the archive. extra are
+// further lines of its ebuild. Both live under t.TempDir, the same private
+// (0700) kind of directory a real run stages into.
+func probeTree(t *testing.T, extra string) (stagedRoot, distdir string) {
 	t.Helper()
 	stagedRoot, distdir = t.TempDir(), t.TempDir()
 	archive := probeTarball(t)
@@ -167,7 +287,7 @@ SLOT="0"
 KEYWORDS="~amd64"
 RESTRICT="mirror"
 DEPEND="app-arch/zstd"
-
+` + extra + `
 src_compile() {
 	cat greeting > built || die
 }

@@ -19,7 +19,7 @@ import (
 // build reads must be sent in, its dependencies installed there, and its
 // commands moved there once their environment is set. buildenv.Session is one.
 type buildEnvironment interface {
-	Prepare(ctx context.Context, req buildenv.PrepareRequest) error
+	Prepare(ctx context.Context, req buildenv.PrepareRequest) (missing []string, err error)
 	Adapt(ctx context.Context, cmd *exec.Cmd) *exec.Cmd
 	Fresh(ctx context.Context) error
 	LastPassFresh() bool
@@ -27,6 +27,10 @@ type buildEnvironment interface {
 	Alive(ctx context.Context) bool
 	Identity() string
 }
+
+// Asserted, because environment asks by type: a session that stopped matching
+// would be taken for this host, and its build run here, with no error.
+var _ buildEnvironment = (*buildenv.Session)(nil)
 
 // sandboxHostBuild reports whether a build runs in the bubblewrap sandbox:
 // only on the host backend, and only when the command turned it on. A
@@ -46,29 +50,45 @@ func (a *Applier) environment() buildEnvironment {
 // candidate: the tree and its distfiles shipped in, the staged repository
 // registered, the build dependencies installed. Every pass starts fresh, so
 // the pass whose verdict is recorded never inherits an earlier build's disk.
-func (a *Applier) prepareEnvironment(ctx context.Context, env buildEnvironment, cand candidatePaths, pkg, version string) error {
+//
+// The partners returned are the coupled candidates of this run a build phase
+// needs, which no environment can install before they are published; nil when
+// the environment holds everything.
+func (a *Applier) prepareEnvironment(ctx context.Context, env buildEnvironment, cand candidatePaths, pkg, version string) (*coupledPartnersMissing, error) {
 	if err := env.Fresh(ctx); err != nil {
-		return err
+		return nil, err
 	}
 	name, section, err := validate.StagedRepoSection(cand.repoRoot, pkg, version)
 	if err != nil {
-		return fmt.Errorf("%w: naming the staged repository: %w", buildenv.ErrEnvironment, err)
+		return nil, fmt.Errorf("%w: naming the staged repository: %w", buildenv.ErrEnvironment, err)
 	}
 	category, pkgName, ok := ebuilds.SplitPkgAtom(pkg)
 	if !ok {
-		return fmt.Errorf("%w: %q does not name category/package", buildenv.ErrEnvironment, pkg)
+		return nil, fmt.Errorf("%w: %q does not name category/package", buildenv.ErrEnvironment, pkg)
 	}
 	distfilesNeeded, err := a.environmentDistfiles(cand)
 	if err != nil {
-		return fmt.Errorf("%w: %w", buildenv.ErrEnvironment, err)
+		return nil, fmt.Errorf("%w: %w", buildenv.ErrEnvironment, err)
 	}
-	return env.Prepare(ctx, buildenv.PrepareRequest{
+	siblings := a.runSiblings()
+	missing, err := env.Prepare(ctx, buildenv.PrepareRequest{
 		StagedRoot:  cand.repoRoot,
 		Distfiles:   distfilesNeeded,
 		RepoName:    name,
 		RepoSection: section,
 		Atom:        "=" + category + "/" + pkgName + "-" + version + "::" + name,
+		Partners:    coupledCandidates(a.coupledPartners(pkg), siblings.CPVs),
+		Siblings:    siblings,
 	})
+	if err != nil || len(missing) == 0 {
+		return nil, err
+	}
+	return &coupledPartnersMissing{cpvs: missing, where: a.environmentLabel()}, nil
+}
+
+// environmentLabel names the build environment in a gate's reason.
+func (a *Applier) environmentLabel() string {
+	return "the " + a.buildBackend.Name() + " build environment"
 }
 
 // environmentDistfiles names the archives the staged Manifest declares, in the

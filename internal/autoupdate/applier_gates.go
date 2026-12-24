@@ -806,22 +806,29 @@ func (a *Applier) runBuildGates(ctx context.Context, cand candidatePaths, pkg, v
 	}
 
 	deps := a.buildDeps(nil)
+	// Set when all that is missing where the candidate builds are coupled
+	// candidates of this same run: the phases up to patches then run without
+	// them.
+	var partners *coupledPartnersMissing
 	if env := a.environment(); env != nil {
 		// One environment, shared: a fresh start for one package must not
 		// pull the disk from under another's build.
 		unlock := a.lockEnvironment()
 		defer unlock()
-		if err := a.prepareEnvironment(ctx, env, cand, pkg, version); err != nil {
+		missing, err := a.prepareEnvironment(ctx, env, cand, pkg, version)
+		if err != nil {
 			return hostDeclinedGates(depth, fmt.Sprintf(
-				"the %s build environment could not be readied for %s-%s, so no build phase was run: %v",
-				a.buildBackend.Name(), pkg, version, err)), nil
+				"%s could not be readied for %s-%s, so no build phase was run: %v",
+				a.environmentLabel(), pkg, version, err)), nil
 		}
+		if missing != nil {
+			a.logger().Info("build gates: the environment lacks only coupled candidates of this run; running the phases up to patches without them",
+				"package", pkg, "version", version, "missing_partners", missing.cpvs, "backend", a.buildBackend.Name(), "relation", "cooldown_with")
+		}
+		partners = missing
 		// Isolation is measured where the build runs, not on this host.
 		deps.IsolationProbe = func() (bool, string) { return env.Isolated(ctx) }
 	}
-	// Set when the only dependencies this host lacks are coupled candidates of
-	// this same run: the phases up to patches then run without them.
-	var partners *coupledPartnersMissing
 	// Set when the target policy refused the candidate on a gap its published
 	// versions share and the resolve passed on the newest implementation it
 	// offers: the build runs with the same assignments.
@@ -1075,10 +1082,16 @@ func (a *Applier) repairBuildGatesAndRerun(ctx context.Context, cand candidatePa
 	a.substage(result, pkg, "re-check")
 	// The verdict pass, in a fresh environment with the fixer's edit shipped in.
 	if env := a.environment(); env != nil {
-		if err := a.prepareEnvironment(ctx, env, cand, pkg, version); err != nil {
+		missing, err := a.prepareEnvironment(ctx, env, cand, pkg, version)
+		if err == nil && missing != nil {
+			// The first pass built with everything installed, so it is the edit
+			// that made the build need a partner nobody has published.
+			err = fmt.Errorf("the edited ebuild needs %s to build, a candidate of this same run, so not published yet", strings.Join(missing.cpvs, ", "))
+		}
+		if err != nil {
 			return hostDeclinedGates(req.Depth, fmt.Sprintf(
-				"the %s build environment could not be readied for the re-run of %s-%s after the LLM fix: %v",
-				a.buildBackend.Name(), pkg, version, err)), nil
+				"%s could not be readied for the re-run of %s-%s after the LLM fix: %v",
+				a.environmentLabel(), pkg, version, err)), nil
 		}
 	}
 	second := buildAttempt{pkg: pkg}

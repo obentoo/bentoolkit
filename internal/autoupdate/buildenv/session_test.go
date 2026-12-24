@@ -90,10 +90,10 @@ func TestSession_PrepareShipsRegistersAndInstallsDependencies(t *testing.T) {
 	req := PrepareRequest{StagedRoot: root, Distfiles: []string{distfile}, RepoName: "bentoo-staging-demo",
 		RepoSection: "[bentoo-staging-demo]\nlocation = " + root + "\n", Atom: "=app-misc/demo-2.0::bentoo-staging-demo"}
 
-	if err := s.Prepare(t.Context(), req); err != nil {
+	if _, err := s.Prepare(t.Context(), req); err != nil {
 		t.Fatalf("Prepare: %v", err)
 	}
-	if err := s.Prepare(t.Context(), req); err != nil {
+	if _, err := s.Prepare(t.Context(), req); err != nil {
 		t.Fatalf("second Prepare: %v", err)
 	}
 	if ft.starts != 1 {
@@ -136,7 +136,7 @@ func TestSession_PrepareShipsRegistersAndInstallsDependencies(t *testing.T) {
 func TestSession_ADependencyFailureIsTheEnvironments(t *testing.T) {
 	ft := &fakeTransport{t: t, fail: "emerge"}
 	root, _ := stagedFixture(t)
-	err := NewSession(ft).Prepare(t.Context(), PrepareRequest{StagedRoot: root, RepoName: "r", Atom: "=a/b-1::r"})
+	_, err := NewSession(ft).Prepare(t.Context(), PrepareRequest{StagedRoot: root, RepoName: "r", Atom: "=a/b-1::r"})
 	if !errors.Is(err, ErrEnvironment) {
 		t.Fatalf("err = %v, want ErrEnvironment", err)
 	}
@@ -175,7 +175,7 @@ func TestSession_FreshReplacesOnlyAUsedEnvironment(t *testing.T) {
 	ft := &fakeTransport{t: t}
 	s := NewSession(ft)
 	root, _ := stagedFixture(t)
-	if err := s.Prepare(t.Context(), PrepareRequest{StagedRoot: root, RepoName: "r", Atom: "=a/b-1::r"}); err != nil {
+	if _, err := s.Prepare(t.Context(), PrepareRequest{StagedRoot: root, RepoName: "r", Atom: "=a/b-1::r"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Fresh(t.Context()); err != nil || ft.starts != 1 || ft.stops != 0 {

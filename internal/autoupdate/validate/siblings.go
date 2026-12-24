@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -64,6 +65,29 @@ func (s Siblings) Name() string { return filepath.Base(s.Root) }
 func (s Siblings) Holds(cpv string) bool {
 	i := sort.SearchStrings(s.CPVs, cpv)
 	return i < len(s.CPVs) && s.CPVs[i] == cpv
+}
+
+// RepoSection is the repos.conf section that registers the repository, at
+// siblingsPriority.
+func (s Siblings) RepoSection() string {
+	return repoSection(s.Name(), s.Root) + "priority = " + siblingsPriority + "\n"
+}
+
+// Listed returns the candidates of the repository, sorted, that the merge list
+// of a pretend run would install.
+func (s Siblings) Listed(mergeList string) []string {
+	var listed []string
+	for line := range strings.Lines(mergeList) {
+		spec, ok := listedPackage(line)
+		if !ok {
+			continue
+		}
+		if cpv, _, _ := strings.Cut(spec, "::"); s.Holds(cpv) {
+			listed = append(listed, cpv)
+		}
+	}
+	slices.Sort(listed)
+	return slices.Compact(listed)
 }
 
 // Remove deletes the repository. A zero Siblings removes nothing.
