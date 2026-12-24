@@ -33,6 +33,18 @@ const forbiddenBranchRunes = "~^:?*[\\"
 // "\u202e"; this keeps the two halves consistent.
 const rtlOverride = '\u202e'
 
+// requireURL refuses a repository that names no url, which every remote provider
+// fetches from. None of them can notice it later: git would clone
+// https://github.com/.git, and the GitHub and GitLab APIs answer 404, which a
+// lookup reads as "this repository does not carry the package".
+func requireURL(repoInfo *RepositoryInfo) error {
+	if strings.TrimSpace(repoInfo.URL) != "" {
+		return nil
+	}
+	return fmt.Errorf("%w: repository %q has no url to fetch from: set repositories.%s.url in the configuration, or use \"provider: local\" with a path to read a tree that is already on disk",
+		ErrInvalidRepoURL, repoInfo.Name, repoInfo.Name)
+}
+
 // ValidateRepoURL parses raw with net/url and rejects any repository URL whose
 // scheme is outside the allowed set {http, https, git, ssh} or whose host is
 // empty. The scheme comparison is case-insensitive.

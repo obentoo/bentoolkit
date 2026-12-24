@@ -18,8 +18,8 @@ var (
 	ErrUnauthorized = errors.New("authentication rejected")
 	// ErrCloneFailed indicates git clone operation failed
 	ErrCloneFailed = errors.New("git clone failed")
-	// ErrInvalidRepoURL indicates the repository URL has a scheme outside the
-	// allowed set {http, https, git, ssh}, or an empty host.
+	// ErrInvalidRepoURL indicates the repository URL is missing, has a scheme
+	// outside the allowed set {http, https, git, ssh}, or has an empty host.
 	ErrInvalidRepoURL = errors.New("invalid repository URL")
 	// ErrInvalidBranch indicates the git branch name fails git check-ref-format
 	// style validation (control chars, "..", "@{", a leading "-", shell
@@ -49,6 +49,14 @@ type Provider interface {
 // which is the "API-only" signal.
 type PackageDirProvider interface {
 	LocalPackagePath(category, pkg string) (string, error)
+}
+
+// Preparer is implemented by a provider that fetches its whole repository before
+// the first lookup. A lookup does that on its own when Prepare was not called;
+// calling it first turns a repository that cannot be fetched into one error,
+// where every package would otherwise report it.
+type Preparer interface {
+	Prepare(ctx context.Context) error
 }
 
 // RepositoryInfo contains information about a repository to compare against

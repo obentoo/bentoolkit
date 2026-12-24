@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/obentoo/bentoolkit/internal/common/procgroup"
@@ -42,6 +43,12 @@ type GitCloneProvider struct {
 
 	// UpdateInterval is how often to pull updates (default: 24h)
 	UpdateInterval time.Duration
+
+	// mu keeps git runs on LocalPath one at a time. ensured and ensureErr are
+	// the outcome of the run ensureRepo made, shared by every lookup.
+	mu        sync.Mutex
+	ensured   bool
+	ensureErr error
 
 	// local marks an on-disk tree used in place (provider "local"): LocalPath
 	// already points at an existing directory, so ensureRepo/repoExists are
@@ -110,6 +117,10 @@ func (p *GitCloneProvider) SetReporter(r tui.Reporter, id string) {
 // enables git flag-injection causes an early error wrapping ErrInvalidRepoURL
 // or ErrInvalidBranch respectively.
 func NewGitCloneProvider(repoInfo *RepositoryInfo) (*GitCloneProvider, error) {
+	if err := requireURL(repoInfo); err != nil {
+		return nil, err
+	}
+
 	// Determine the git URL
 	gitURL := repoInfo.URL
 	if !strings.Contains(gitURL, "://") && !strings.Contains(gitURL, "@") {
@@ -201,9 +212,25 @@ func (p *GitCloneProvider) LocalPackagePath(category, pkg string) (string, error
 	return pkgPath, nil
 }
 
-// ensureRepo ensures the repository is cloned and up-to-date. ctx is the
-// parent of the clone's and the update's own timeout, so a cancelled lookup
-// stops either one.
+// Prepare clones or updates the repository now rather than at the first lookup.
+func (p *GitCloneProvider) Prepare(ctx context.Context) error {
+	return p.ensureRepo(ctx)
+}
+
+// NeedsFetch reports whether Prepare has a clone or an update to run. Either can
+// take minutes, so a command says so before it waits.
+func (p *GitCloneProvider) NeedsFetch() bool {
+	return !p.local && (!p.repoExists() || p.needsUpdate())
+}
+
+// ensureRepo makes the clone present and up to date, once per provider. The
+// first lookup clones or updates under its ctx, so cancelling that lookup stops
+// git; every other one waits for it and gets the same answer. Lookups run in
+// parallel, and two git runs on one directory break each other.
+//
+// A failure is kept as a success is, a cancel included. One more attempt per
+// package would wait on the same broken remote again and again, and an attempt
+// LocalPackagePath made after a cancel has no context that could stop it.
 func (p *GitCloneProvider) ensureRepo(ctx context.Context) error {
 	// Local in-place tree: nothing to clone or update. The directory was
 	// validated to exist in NewLocalProvider and may be a non-git rsync tree.
@@ -211,16 +238,26 @@ func (p *GitCloneProvider) ensureRepo(ctx context.Context) error {
 		return nil
 	}
 
-	if p.repoExists() {
-		// Check if we need to update
-		if p.needsUpdate() {
-			return p.updateRepo(ctx)
-		}
-		return nil
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.ensured {
+		p.ensureErr = p.syncRepo(ctx, false)
+		p.ensured = true
 	}
+	return p.ensureErr
+}
 
-	// Clone the repository
-	return p.cloneRepo(ctx)
+// syncRepo clones a repository that is not on disk yet, and updates one that is
+// when it is older than UpdateInterval, or always with force. The caller holds
+// p.mu.
+func (p *GitCloneProvider) syncRepo(ctx context.Context, force bool) error {
+	if !p.repoExists() {
+		return p.cloneRepo(ctx)
+	}
+	if force || p.needsUpdate() {
+		return p.updateRepo(ctx)
+	}
+	return nil
 }
 
 // repoExists checks if the local repository exists
@@ -445,25 +482,31 @@ func (p *GitCloneProvider) scanLocalPackage(pkgPath, pkgName string) ([]string, 
 	return versions, nil
 }
 
-// ForceUpdate forces an update of the repository regardless of age. It is a
-// no-op for a local in-place tree, which bentoo does not own and must not pull.
+// ForceUpdate forces an update of the repository regardless of age, and its
+// outcome is the one later lookups get. It is a no-op for a local in-place tree,
+// which bentoo does not own and must not pull.
 func (p *GitCloneProvider) ForceUpdate() error {
 	if p.local {
 		return nil
 	}
-	if !p.repoExists() {
-		return p.cloneRepo(context.Background()) // SAFE: ForceUpdate has no ctx parameter; the clone stays bounded by DefaultGitCloneTimeout
-	}
-	return p.updateRepo(context.Background()) // SAFE: ForceUpdate has no ctx parameter; updateRepo still bounds the run by DefaultGitCloneTimeout
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.ensureErr = p.syncRepo(context.Background(), true) // SAFE: ForceUpdate has no ctx parameter; the clone or update stays bounded by DefaultGitCloneTimeout
+	p.ensured = true
+	return p.ensureErr
 }
 
-// RemoveCache removes the cached repository. It is a no-op for a local in-place
-// tree: LocalPath there is the user's real tree (e.g. /var/db/repos/gentoo), not
-// a bentoo-managed cache, so os.RemoveAll must never run against it.
+// RemoveCache removes the cached repository, and the next lookup clones it
+// again. It is a no-op for a local in-place tree: LocalPath there is the user's
+// real tree (e.g. /var/db/repos/gentoo), not a bentoo-managed cache, so
+// os.RemoveAll must never run against it.
 func (p *GitCloneProvider) RemoveCache() error {
 	if p.local {
 		return nil
 	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.ensured, p.ensureErr = false, nil
 	return os.RemoveAll(p.LocalPath)
 }
 
@@ -472,3 +515,6 @@ var _ Provider = (*GitCloneProvider)(nil)
 
 // Ensure GitCloneProvider implements PackageDirProvider interface
 var _ PackageDirProvider = (*GitCloneProvider)(nil)
+
+// Ensure GitCloneProvider implements Preparer interface
+var _ Preparer = (*GitCloneProvider)(nil)
