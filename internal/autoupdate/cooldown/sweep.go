@@ -51,7 +51,24 @@ func ParseConfirm(atom string) (Confirm, error) {
 
 // Installed answers which version of a package is installed from a repository.
 type Installed interface {
+	// HighestFromRepo returns the highest installed version of pkg, whatever
+	// its release line.
 	HighestFromRepo(pkg, repo string) (version string, ok bool)
+	// HighestInLine returns the highest installed version of e's own release
+	// line: an installed net-libs/nodejs 26 says nothing about a masked 24.
+	HighestInLine(e Entry, repo string) (version string, ok bool)
+}
+
+// LineFilter reports whether an installed version of e's package, in the slot
+// it was installed to, belongs to e's release line. This package reads no
+// registry, so its caller says what tells two lines apart.
+type LineFilter func(e Entry, version, slot string) bool
+
+// Covered reports whether the host has e's version, or a newer one of its
+// release line, installed from Repo.
+func Covered(inst Installed, e Entry) bool {
+	v, ok := inst.HighestInLine(e, Repo)
+	return ok && ebuild.CompareVersions(v, e.Version) >= 0
 }
 
 // ErrPkgdbUnreadable is wrapped by NewPkgdbInstalled when the installed
@@ -59,36 +76,57 @@ type Installed interface {
 // Installed, which skips installation-based lifting only.
 var ErrPkgdbUnreadable = errors.New("installed-package database unreadable")
 
-type pkgdbInstalled map[string]map[string]string // repo -> cat/pkg -> highest version
+// installedVersion is one installed version and the slot it is in.
+type installedVersion struct{ version, slot string }
+
+type pkgdbInstalled struct {
+	// versions is repo -> cat/pkg -> what is installed.
+	versions map[string]map[string][]installedVersion
+	inLine   LineFilter
+}
 
 func (p pkgdbInstalled) HighestFromRepo(pkg, repo string) (string, bool) {
-	v, ok := p[repo][pkg]
-	return v, ok
+	return p.highest(pkg, repo, func(installedVersion) bool { return true })
+}
+
+func (p pkgdbInstalled) HighestInLine(e Entry, repo string) (string, bool) {
+	return p.highest(e.Package, repo, func(v installedVersion) bool {
+		return p.inLine == nil || p.inLine(e, v.version, v.slot)
+	})
+}
+
+// highest is the highest installed version of pkg from repo that counts.
+func (p pkgdbInstalled) highest(pkg, repo string, counts func(installedVersion) bool) (version string, ok bool) {
+	for _, v := range p.versions[repo][pkg] {
+		if counts(v) && (!ok || ebuild.CompareVersions(v.version, version) > 0) {
+			version, ok = v.version, true
+		}
+	}
+	return version, ok
 }
 
 // NewPkgdbInstalledContext reads <root>/var/db/pkg once and answers from that
 // snapshot; ctx bounds the read. A package with no repository record answers
-// for no repository.
-func NewPkgdbInstalledContext(ctx context.Context, root string) (Installed, error) {
+// for no repository. inLine tells the release lines of a package apart; nil
+// reads every version of it as one line.
+func NewPkgdbInstalledContext(ctx context.Context, root string, inLine LineFilter) (Installed, error) {
 	dir := filepath.Join(root, strings.TrimPrefix(pkgdb.DefaultRoot, "/"))
 	pkgs, _, err := pkgdb.Read(ctx, dir)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrPkgdbUnreadable, err)
 	}
-	out := pkgdbInstalled{}
+	versions := map[string]map[string][]installedVersion{}
 	for _, p := range pkgs {
 		if p.Repo == "" {
 			continue
 		}
-		if out[p.Repo] == nil {
-			out[p.Repo] = map[string]string{}
+		if versions[p.Repo] == nil {
+			versions[p.Repo] = map[string][]installedVersion{}
 		}
 		key := p.Category + "/" + p.Name
-		if have, ok := out[p.Repo][key]; !ok || ebuild.CompareVersions(p.Version, have) > 0 {
-			out[p.Repo][key] = p.Version
-		}
+		versions[p.Repo][key] = append(versions[p.Repo][key], installedVersion{version: p.Version, slot: p.Slot})
 	}
-	return out, nil
+	return pkgdbInstalled{versions: versions, inLine: inLine}, nil
 }
 
 // members returns the packages released together with pkg: the transitive
@@ -146,33 +184,49 @@ func (s liftSet) claim(i int, reason string) {
 	}
 }
 
-// manualRule lifts, for each confirm =pkg-N, every entry of the package at
-// version N or older; for a grouped package, every entry of every member.
+// manualRule lifts, for each confirm =pkg-N, every entry of N's release line
+// at version N or older; for a grouped package, every entry of every member.
 func (b *Block) manualRule(s liftSet, confirms []Confirm) {
 	for _, c := range confirms {
 		members := b.members(c.Package)
 		grouped := len(members) > 1
+		line := b.lineOf(c)
 		for i, e := range b.Entries {
 			switch {
 			case grouped && isMember(members, e.Package):
 				s.claim(i, ReasonManual)
-			case !grouped && e.Package == c.Package && ebuild.CompareVersions(e.Version, c.Version) <= 0:
+			case !grouped && e.Package == c.Package && sameLine(e.Line, line) && ebuild.CompareVersions(e.Version, c.Version) <= 0:
 				s.claim(i, ReasonManual)
 			}
 		}
 	}
 }
 
+// lineOf is the release line of the entry c names, "" when no entry does.
+func (b *Block) lineOf(c Confirm) string {
+	for _, e := range b.Entries {
+		if e.Package == c.Package && e.Version == c.Version {
+			return e.Line
+		}
+	}
+	return ""
+}
+
+// sameLine reports whether two entries of one package may share a release
+// line: they name the same one, or one of them names none (a manual add).
+func sameLine(a, b string) bool { return a == "" || b == "" || a == b }
+
 // Sweep decides every lift and removes the lifted entries from b, which it
 // returns as rest (keeping the load-time hash Save checks). Each entry is
 // lifted once, by the first rule that applies:
 //
 //   - stale: exists(pkg, ver) reports the ebuild gone;
-//   - manual: a confirm of =pkg-N lifts the package's entries <= N, and a
-//     grouped package's confirm lifts every entry of every member;
-//   - installed: version V installed from ::bentoo lifts the entries <= V; a
-//     group lifts only when every member is installed from ::bentoo — at or
-//     above each of its own masked versions — and then lifts whole;
+//   - manual: a confirm of =pkg-N lifts the entries <= N of its release line,
+//     and a grouped package's confirm lifts every entry of every member;
+//   - installed: version V installed from ::bentoo lifts the entries <= V of
+//     its release line; a group lifts only when every member is installed from
+//     ::bentoo and every masked version of them is covered that way, and then
+//     lifts whole;
 //   - elapsed: now >= Eligible lifts the package — or group — whole.
 //
 // A nil inst skips the installed rule only. A Since after now counts as now.
@@ -201,7 +255,7 @@ func (b *Block) installedRule(s liftSet, inst Installed) {
 	for i, e := range b.Entries {
 		members := b.members(e.Package)
 		if len(members) == 1 {
-			if v, ok := inst.HighestFromRepo(e.Package, Repo); ok && ebuild.CompareVersions(e.Version, v) <= 0 {
+			if Covered(inst, e) {
 				s.claim(i, ReasonInstalled)
 			}
 			continue
@@ -219,8 +273,8 @@ func (b *Block) installedRule(s liftSet, inst Installed) {
 }
 
 // groupInstalled reports whether every member is installed from ::bentoo
-// (a member with no entry left still has to be), each at or above
-// every one of its masked versions.
+// (a member with no entry left still has to be) and every masked version of
+// the group is covered by an installed one.
 func (b *Block) groupInstalled(members []string, inst Installed) bool {
 	for _, m := range members {
 		if _, ok := inst.HighestFromRepo(m, Repo); !ok {
@@ -228,11 +282,7 @@ func (b *Block) groupInstalled(members []string, inst Installed) bool {
 		}
 	}
 	for _, e := range b.Entries {
-		if !isMember(members, e.Package) {
-			continue
-		}
-		v, ok := inst.HighestFromRepo(e.Package, Repo)
-		if !ok || ebuild.CompareVersions(e.Version, v) > 0 {
+		if isMember(members, e.Package) && !Covered(inst, e) {
 			return false
 		}
 	}

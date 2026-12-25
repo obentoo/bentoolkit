@@ -9,6 +9,17 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Fixed
+
+- A masked version is released by installation only when the version installed is
+  of its own release line. Any newer version of the package was enough, so on a
+  host with net-libs/nodejs 26 a new 24 left the cooldown at the next `--apply`.
+  app-office/libreoffice-l10n 26.8.4.1 left after two of its seven days, because
+  27.2.0.1_pre of the testing line was installed (2026-12-24). 113 packages of the
+  overlay are followed on more than one line. The `installed` column of
+  `overlay cooldown status` answers the same question, and `overlay cooldown
+  confirm` releases the older versions of the line it names, not of the package.
+
 ## [0.64.0] - 2026-12-24
 
 ### Changed

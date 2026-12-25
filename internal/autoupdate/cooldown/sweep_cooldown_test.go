@@ -7,7 +7,7 @@ package cooldown_test
 //
 //	Sweep(b *Block, now time.Time, inst Installed, confirms []Confirm,
 //	      exists func(pkg, ver string) bool) (lifts []Lift, rest *Block)
-//	NewPkgdbInstalledContext(ctx context.Context, root string) (Installed, error)
+//	NewPkgdbInstalledContext(ctx context.Context, root string, inLine LineFilter) (Installed, error)
 //
 // ASSUMPTION (not fixed by the contract excerpt): Confirm is a struct with the
 // fields Package ("cat/pkg") and Version (the PVR), mirroring Lift. If the
@@ -32,8 +32,10 @@ import (
 
 var sweepNow = time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
 
-// fakeInstalled answers HighestFromRepo from a fixed table keyed by package
-// and repository, and records every repository it was asked about.
+// fakeInstalled answers from a fixed table keyed by package and repository,
+// and records every repository it was asked about. Its packages have one
+// release line; the lines are tested against the real adapter in
+// sweep_line_cooldown_test.go.
 type fakeInstalled struct {
 	byRepo map[string]map[string]string // repo -> pkg -> version
 	asked  map[string]bool              // repos queried
@@ -55,6 +57,10 @@ func (f *fakeInstalled) HighestFromRepo(pkg, repo string) (string, bool) {
 	f.asked[repo] = true
 	v, ok := f.byRepo[repo][pkg]
 	return v, ok
+}
+
+func (f *fakeInstalled) HighestInLine(e cooldown.Entry, repo string) (string, bool) {
+	return f.HighestFromRepo(e.Package, repo)
 }
 
 func everyEbuildExists(string, string) bool { return true }
@@ -396,7 +402,7 @@ func TestCooldownInstalled_ReadsTheHighestVersionPerRepository(t *testing.T) {
 	writeInstalled(t, root, "media-libs", "libfoo-2d-1.0-r1", "bentoo")
 	writeInstalled(t, root, "dev-libs", "norepo-1.0", "")
 
-	inst, err := cooldown.NewPkgdbInstalledContext(t.Context(), root)
+	inst, err := cooldown.NewPkgdbInstalledContext(t.Context(), root, nil)
 	if err != nil {
 		t.Fatalf("NewPkgdbInstalledContext(%s): %v", root, err)
 	}
@@ -428,7 +434,7 @@ func TestCooldownInstalled_ReadsTheHighestVersionPerRepository(t *testing.T) {
 // with no var/db/pkg is reported, so the caller can warn once and pass nil.
 func TestCooldownInstalled_AnUnreadableDatabaseIsAnError(t *testing.T) {
 	root := t.TempDir()
-	if _, err := cooldown.NewPkgdbInstalledContext(t.Context(), root); err == nil {
+	if _, err := cooldown.NewPkgdbInstalledContext(t.Context(), root, nil); err == nil {
 		t.Errorf("NewPkgdbInstalledContext(%s) with no var/db/pkg returned no error", root)
 	}
 }

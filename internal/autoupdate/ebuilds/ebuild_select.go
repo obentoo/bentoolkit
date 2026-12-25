@@ -245,6 +245,30 @@ func (m seriesMatcher) Matches(version string) bool {
 // Active reports whether the matcher actually filters anything.
 func (m seriesMatcher) Active() bool { return m.re != nil }
 
+// LineFilter tells the parallel versions of one package apart: the ":slot" of
+// a registry key and the `series` of its record.
+type LineFilter struct {
+	slot   string
+	series seriesMatcher
+}
+
+// NewLineFilter is the filter of the release line key follows. A series that
+// does not compile is warned about to log; nil discards it.
+func NewLineFilter(log *slog.Logger, key, series string) LineFilter {
+	_, slot := SplitPkgSlot(key)
+	return LineFilter{slot: slot, series: NewSeriesMatcher(log, series)}
+}
+
+// Holds reports whether version belongs to the line. slotOf is asked only when
+// the key names a slot, since answering may cost reading an ebuild.
+func (f LineFilter) Holds(version string, slotOf func() string) bool {
+	// The series names an upstream release line, so it is matched against the
+	// PV: matched against the PVR, an exact `^1\.8\.3$` rejected the line's
+	// own 1.8.3-r1 and every revbump broke the entry.
+	return f.series.Matches(RevisionSuffixRegex.ReplaceAllString(version, "")) &&
+		(f.slot == "" || slotOf() == f.slot)
+}
+
 // SelectCurrentEbuild returns the highest-version, non-live ebuild for pkg in
 // the overlay — the one scan behind the checker's getCurrentVersion and
 // currentEbuildPath and the applier's resolveCurrentVersion. Two filters narrow
@@ -267,8 +291,7 @@ func SelectCurrentEbuild(log *slog.Logger, overlayPath, pkg, series string) (ebu
 	if !ok {
 		return ebuildCandidate{}, fmt.Errorf("invalid package name format: %s", pkg)
 	}
-	_, slot := SplitPkgSlot(pkg)
-	matcher := NewSeriesMatcher(log, series)
+	filter := NewLineFilter(log, pkg, series)
 
 	pkgDir := filepath.Join(overlayPath, category, pkgName)
 	entries, err := os.ReadDir(pkgDir)
@@ -280,7 +303,7 @@ func SelectCurrentEbuild(log *slog.Logger, overlayPath, pkg, series string) (ebu
 	}
 
 	var best ebuildCandidate
-	for _, c := range lineCandidates(entries, pkgDir, category, pkgName, slot, matcher) {
+	for _, c := range lineCandidates(entries, pkgDir, category, pkgName, filter) {
 		if best.Version == "" || ebuild.CompareVersions(c.Version, best.Version) > 0 {
 			best = c
 		}
@@ -290,10 +313,10 @@ func SelectCurrentEbuild(log *slog.Logger, overlayPath, pkg, series string) (ebu
 		// The package directory exists (ReadDir succeeded above), so this is
 		// never an orphan. With a filter it is a config error; without one the
 		// directory holds no parsable, non-live ebuild at all.
-		if slot != "" {
-			return ebuildCandidate{}, fmt.Errorf("%w: %s (slot %q)", ErrSlotNotFound, pkg, slot)
+		if filter.slot != "" {
+			return ebuildCandidate{}, fmt.Errorf("%w: %s (slot %q)", ErrSlotNotFound, pkg, filter.slot)
 		}
-		if matcher.Active() {
+		if filter.series.Active() {
 			return ebuildCandidate{}, fmt.Errorf("%w: %s (series %q)", ErrSeriesNotFound, pkg, series)
 		}
 		return ebuildCandidate{}, fmt.Errorf("%w: %s", ErrNoEbuildFound, pkg)
@@ -302,9 +325,8 @@ func SelectCurrentEbuild(log *slog.Logger, overlayPath, pkg, series string) (ebu
 }
 
 // lineCandidates returns the non-live ebuilds of a package directory that
-// belong to one release line: the series matcher on the PV and, when slot is
-// set, the ebuild's SLOT. It is the filter SelectCurrentEbuild picks from.
-func lineCandidates(entries []os.DirEntry, pkgDir, category, pkgName, slot string, matcher seriesMatcher) []ebuildCandidate {
+// belong to one release line. SelectCurrentEbuild picks from them.
+func lineCandidates(entries []os.DirEntry, pkgDir, category, pkgName string, filter LineFilter) []ebuildCandidate {
 	var out []ebuildCandidate
 	for _, entry := range entries {
 		if entry.IsDir() {
@@ -318,14 +340,8 @@ func lineCandidates(entries []os.DirEntry, pkgDir, category, pkgName, slot strin
 		if err != nil {
 			continue // Skip invalid ebuild files
 		}
-		// The series names an upstream release line, so it is matched against the
-		// PV: matched against the PVR, an exact `^1\.8\.3$` rejected the line's
-		// own 1.8.3-r1 and every revbump broke the entry.
-		if !matcher.Matches(RevisionSuffixRegex.ReplaceAllString(eb.Version, "")) {
-			continue
-		}
 		path := filepath.Join(pkgDir, name)
-		if slot != "" && readEbuildSlot(path, eb.Version) != slot {
+		if !filter.Holds(eb.Version, func() string { return readEbuildSlot(path, eb.Version) }) {
 			continue
 		}
 		out = append(out, ebuildCandidate{Version: eb.Version, Path: path})
@@ -341,7 +357,6 @@ func LineVersions(log *slog.Logger, overlayPath, key, series string) ([]string, 
 	if !ok {
 		return nil, fmt.Errorf("invalid package name format: %s", key)
 	}
-	_, slot := SplitPkgSlot(key)
 	pkgDir := filepath.Join(overlayPath, category, pkgName)
 	entries, err := os.ReadDir(pkgDir)
 	if err != nil {
@@ -351,7 +366,7 @@ func LineVersions(log *slog.Logger, overlayPath, key, series string) ([]string, 
 		return nil, fmt.Errorf("reading %s: %w", pkgDir, err)
 	}
 	var out []string
-	for _, c := range lineCandidates(entries, pkgDir, category, pkgName, slot, NewSeriesMatcher(log, series)) {
+	for _, c := range lineCandidates(entries, pkgDir, category, pkgName, NewLineFilter(log, key, series)) {
 		out = append(out, c.Version)
 	}
 	return out, nil

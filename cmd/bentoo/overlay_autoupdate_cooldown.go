@@ -47,7 +47,8 @@ func sweepCooldown(ctx context.Context, log *slog.Logger, overlayPath, pkgdbRoot
 	if err != nil || block == nil {
 		return nil, nil, err
 	}
-	inst, err := cooldown.NewPkgdbInstalledContext(ctx, pkgdbRoot)
+	records := cooldownRecords(log, overlayPath)
+	inst, err := cooldown.NewPkgdbInstalledContext(ctx, pkgdbRoot, autoupdate.CooldownLineFilter(log, overlayPath, records))
 	if err != nil {
 		log.Warn("cooldown: release by installation skipped this run", "root", pkgdbRoot, "err", err)
 		inst = nil
@@ -57,27 +58,33 @@ func sweepCooldown(ctx context.Context, log *slog.Logger, overlayPath, pkgdbRoot
 		log.Warn("cooldown: entry dated in the future, read as now", "package", e.Package, "version", e.Version,
 			"since", e.Since.Format(time.RFC3339))
 	}
-	reconciled := cooldownReconcile(log, block, overlayPath)
+	reconciled := cooldownReconcile(log, block, records)
 	lifts, rest := cooldown.Sweep(block, now, inst, confirms, ebuildExistsFn(overlayPath))
 	lifts = append(reconciled, lifts...)
 	logCooldownLifts(log, lifts)
 	return rest, lifts, nil
 }
 
+// cooldownRecords is the registry as the release rules read it, nil when it
+// cannot be read. That is warned about and not fatal: the time rules need no
+// registry, and refusing them would keep every entry masked over an unrelated
+// typo.
+func cooldownRecords(log *slog.Logger, overlayPath string) map[string]registry.PackageConfig {
+	cfg, err := registry.LoadPackagesConfig(overlayPath)
+	if err != nil {
+		log.Warn("cooldown: the registry cannot be read; masked entries keep the cooldown_days they were masked with, and no installed version speaks for a labelled line (cat/pkg@label)", "err", err)
+		return nil
+	}
+	return cfg.Packages
+}
+
 // cooldownReconcile applies the registry's current cooldown_days to the
 // entries already masked: an entry froze the policy of the day it was masked,
 // so a record taken out of the cooldown kept its version masked until the old
-// clock ran out. A registry that cannot be read is warned about and skipped:
-// the time rules need no registry, and refusing them would keep every entry
-// masked over an unrelated typo.
-func cooldownReconcile(log *slog.Logger, block *cooldown.Block, overlayPath string) []cooldown.Lift {
-	cfg, err := registry.LoadPackagesConfig(overlayPath)
-	if err != nil {
-		log.Warn("cooldown: the registry cannot be read; masked entries keep the cooldown_days they were masked with this run", "err", err)
-		return nil
-	}
-	policy := make(map[string]cooldown.LinePolicy, len(cfg.Packages))
-	for key, rec := range cfg.Packages {
+// clock ran out.
+func cooldownReconcile(log *slog.Logger, block *cooldown.Block, records map[string]registry.PackageConfig) []cooldown.Lift {
+	policy := make(map[string]cooldown.LinePolicy, len(records))
+	for key, rec := range records {
 		policy[key] = cooldown.LinePolicy{Off: rec.CooldownOff(), Days: rec.CooldownDaysOverride()}
 	}
 	lifts, retimed := block.Reconcile(policy)
