@@ -20,8 +20,15 @@ func StagedRepoSection(stagedRoot, atom, version string) (name, section string, 
 		return "", "", fmt.Errorf("resolving the staged tree path %s: %w", stagedRoot, err)
 	}
 	name = stagedRepoNameAt(stagedRoot, suffixedPkg, version)
+	return name, repoSection(name, location), nil
+}
+
+// repoSection is the repos.conf section that registers a tree of this run at
+// location. The masters line is stage.go's own stagedMasters, taken apart
+// rather than retyped: a section and the layout.conf written into the tree
+// must not be able to name different masters.
+func repoSection(name, location string) string {
 	mastersKey, mastersValue, _ := strings.Cut(stagedMasters, "=")
-	section = fmt.Sprintf("[%s]\nlocation = %s\n%s = %s\n", name, location,
+	return fmt.Sprintf("[%s]\nlocation = %s\n%s = %s\n", name, location,
 		strings.TrimSpace(mastersKey), strings.TrimSpace(mastersValue))
-	return name, section, nil
 }

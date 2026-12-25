@@ -283,12 +283,14 @@ func RuntimeOnlyNote(runtime []string) string {
 	return " (also missing, but needed only at run time and not for a build phase: " + strings.Join(runtime, ", ") + ")"
 }
 
+// BuildOnlyDependencies has an `emerge --onlydeps` drop the candidate's
+// RDEPEND/PDEPEND (emerge(1)). The packages its build dependencies need at run
+// time are still pulled, as they must be: a build tool has to be runnable.
+const BuildOnlyDependencies = "--onlydeps-with-rdeps=n"
+
 // buildOnlyResolveArgs narrow a pretend resolve to the candidate's build-time
-// dependencies: --onlydeps leaves the candidate itself out, and
-// --onlydeps-with-rdeps=n drops its RDEPEND/PDEPEND (emerge(1)). The packages
-// those dependencies need at run time are still pulled, as they must be: a
-// build tool has to be runnable.
-var buildOnlyResolveArgs = []string{"--onlydeps", "--onlydeps-with-rdeps=n"}
+// dependencies; --onlydeps leaves the candidate itself out.
+var buildOnlyResolveArgs = []string{"--onlydeps", BuildOnlyDependencies}
 
 // classifyDependencies splits the full resolve's answer into Build and
 // Runtime. build is the build-only resolve's answer, and buildErr its failure:
@@ -517,22 +519,14 @@ func composePortageRepositories(stagedRoot, repoName string, siblings Siblings) 
 		// tree, which is a worse outcome than refusing to answer.
 		return "", fmt.Errorf("this host already configures a repository named %q, so the staged tree at %s cannot be registered under that name", repoName, location)
 	}
-	cfg.set(repoName, "location", location)
-
-	// The masters line is stage.go's own stagedMasters, taken apart
-	// rather than retyped: the section written here and the layout.conf written
-	// into the tree must not be able to name different masters.
-	mastersKey, mastersValue, _ := strings.Cut(stagedMasters, "=")
-	cfg.set(repoName, strings.TrimSpace(mastersKey), strings.TrimSpace(mastersValue))
+	cfg.merge(repoSection(repoName, location))
 
 	if siblings.Root != "" {
 		name := siblings.Name()
 		if cfg.has(name) {
 			return "", fmt.Errorf("this host already configures a repository named %q, so the run's siblings at %s cannot be registered under that name", name, siblings.Root)
 		}
-		cfg.set(name, "location", siblings.Root)
-		cfg.set(name, strings.TrimSpace(mastersKey), strings.TrimSpace(mastersValue))
-		cfg.set(name, "priority", siblingsPriority)
+		cfg.merge(siblings.RepoSection())
 	}
 
 	return cfg.render(), nil

@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -95,6 +96,33 @@ func TestStageSiblings_HoldsEveryCandidateUnderAPortageLegalName(t *testing.T) {
 	}
 	if _, err := os.Stat(repo.Root); !os.IsNotExist(err) {
 		t.Errorf("Remove left %s behind: %v", repo.Root, err)
+	}
+}
+
+// TestSiblings_ListedNamesTheCandidatesAnInstallWouldTake: the merge list is
+// read as the resolve gates read it, and only the run's candidates are named.
+func TestSiblings_ListedNamesTheCandidatesAnInstallWouldTake(t *testing.T) {
+	repo := stageMesaSiblings(t)
+	const mesaCPV = "media-libs/mesa-" + mesaVersion
+	for name, tc := range map[string]struct {
+		list string
+		want []string
+	}{
+		"as --quiet prints it, beside a published package": {
+			"[binary  N    ] " + vulkanLibCPV + "\n[ebuild     U ] " + mesaClcCPV + " [26.3.1]\n", []string{mesaClcCPV},
+		},
+		"with its repository, twice and out of order": {
+			"[ebuild  N    ] " + mesaCPV + "::" + repo.Name() + "\n[ebuild  N    ] " + mesaClcCPV + "::" + repo.Name() + " USE=\"-debug\"\n" +
+				"[ebuild  N    ] " + mesaClcCPV + "\n", []string{mesaClcCPV, mesaCPV},
+		},
+		"already installed": {"[nomerge       ] " + mesaClcCPV + "\n[ebuild   R   ] " + mesaCPV + "\n", nil},
+		"another version":   {"[ebuild  N    ] dev-util/mesa_clc-26.3.1\n", nil},
+		"only in the prose": {"  (" + mesaClcCPV + "::" + repo.Name() + ", ebuild scheduled for merge)\n", nil},
+		"an empty list":     {"", nil},
+	} {
+		if got := repo.Listed(tc.list); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: Listed = %q, want %q", name, got, tc.want)
+		}
 	}
 }
 

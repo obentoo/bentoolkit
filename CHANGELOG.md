@@ -19,6 +19,19 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   overlay are followed on more than one line. The `installed` column of
   `overlay cooldown status` answers the same question, and `overlay cooldown
   confirm` releases the older versions of the line it names, not of the package.
+- A coupled bump is proved on the `container` and `vm` backends too. They install
+  dependencies only from the trees they carry, and a `cooldown_with` partner that
+  is a candidate of the same run is in none of them, so media-libs/mesa (built
+  against dev-util/mesa_clc at the same version) waited at every check. Everything
+  but the partner is installed now, the bump is proved up to `patches`, as on this
+  host, and `--apply` publishes it only together with the partner. A partner needed
+  only at run time (gui-libs/vte-common for gui-libs/vte) does not limit the
+  depth. The manual said that a VM proves the deeper phases of such a bump; it
+  does not.
+- A container or VM that serves a second bump forgets the staged tree of the
+  first. One that has built nothing is not replaced, and the first tree stayed in
+  its `repos.conf`, so the second bump could take its dependencies from a version
+  nobody has published.
 
 ## [0.64.0] - 2026-12-24
 

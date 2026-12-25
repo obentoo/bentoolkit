@@ -13,10 +13,12 @@ import (
 // container or VM session is; only its type matters here.
 type separateMachine struct{}
 
+var _ buildEnvironment = separateMachine{}
+
 func (separateMachine) Name() string                                      { return validate.BackendContainer }
 func (separateMachine) Wrap(name string, arg []string) (string, []string) { return name, arg }
-func (separateMachine) Prepare(context.Context, buildenv.PrepareRequest) error {
-	return nil
+func (separateMachine) Prepare(context.Context, buildenv.PrepareRequest) ([]string, error) {
+	return nil, nil
 }
 func (separateMachine) Adapt(_ context.Context, cmd *exec.Cmd) *exec.Cmd { return cmd }
 func (separateMachine) Fresh(context.Context) error                      { return nil }

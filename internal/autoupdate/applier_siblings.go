@@ -112,14 +112,18 @@ func (a *Applier) siblingCandidate(update PendingUpdate) (validate.SiblingCandid
 // repositories and its own staged tree: the run's siblings, and the versions
 // the overlay's cooldown holds.
 func (a *Applier) resolveScope() validate.ResolveScope {
-	var scope validate.ResolveScope
-	if a.siblings != nil {
-		a.siblings.mu.RLock()
-		scope.Siblings = a.siblings.repo
-		a.siblings.mu.RUnlock()
+	return validate.ResolveScope{Siblings: a.runSiblings(), CooldownHeld: a.cooldownHeld()}
+}
+
+// runSiblings is the run's siblings repository, the zero value when the run
+// staged none.
+func (a *Applier) runSiblings() validate.Siblings {
+	if a.siblings == nil {
+		return validate.Siblings{}
 	}
-	scope.CooldownHeld = a.cooldownHeld()
-	return scope
+	a.siblings.mu.RLock()
+	defer a.siblings.mu.RUnlock()
+	return a.siblings.repo
 }
 
 // cooldownHeld is the set of category/package-version strings the overlay's

@@ -91,7 +91,7 @@ func TestSession_ADependencyFailureNamesItsCauseAndKeepsTheOutput(t *testing.T) 
 	root, _ := stagedFixture(t)
 	dir := filepath.Join(t.TempDir(), "logs")
 	s := NewSession(emergeFails{slotConflict}, WithLogDir(dir))
-	err := s.Prepare(t.Context(), PrepareRequest{StagedRoot: root, RepoName: "r", Atom: "=app-misc/demo-2.0::r"})
+	_, err := s.Prepare(t.Context(), PrepareRequest{StagedRoot: root, RepoName: "r", Atom: "=app-misc/demo-2.0::r"})
 	if !errors.Is(err, ErrEnvironment) {
 		t.Fatalf("err = %v, want ErrEnvironment", err)
 	}
@@ -114,7 +114,7 @@ func TestSession_AnOutputThatCannotBeKeptStillReportsTheCause(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := NewSession(emergeFails{"unknown words\n"}, WithLogDir(file))
-	err := s.Prepare(t.Context(), PrepareRequest{StagedRoot: root, RepoName: "r", Atom: "=app-misc/demo-2.0::r"})
+	_, err := s.Prepare(t.Context(), PrepareRequest{StagedRoot: root, RepoName: "r", Atom: "=app-misc/demo-2.0::r"})
 	if err == nil || !strings.Contains(err.Error(), "unknown words") || !strings.Contains(err.Error(), "could not be kept") {
 		t.Errorf("err = %v, want the output's tail and why it was not kept", err)
 	}

@@ -1403,8 +1403,9 @@ dependency this host lacks, and the build gates are declined (WAIT) naming it.
     to `configure`: its reason ends in `back to patches`;
   - a bump whose policy asks for `configure` or deeper reaches `patches` and
     stays WAIT, the deeper gates declined naming the partner: those phases need
-    it installed, which this host cannot do before it is published. A lab VM or
-    container that carries both proves it;
+    it installed, and nothing installs it before it is published, a container or
+    VM included. To publish such a pair, give the bump that waits an entry with
+    `depth: patches` and a `reason` in `autoupdate.validate.packages`;
   - when those phases fail, the bump stays WAIT as before, the reason quoting
     the failure; with a dependency missing the failure is never read as the
     ebuild's, and the LLM fixer is not called.
@@ -1415,6 +1416,14 @@ dependency this host lacks, and the build gates are declined (WAIT) naming it.
   **Unproven**, naming the partner. A sibling that is not coupled
   (`requires`, or an undeclared dependency) still waits for its dependency to
   be published and installed.
+
+  The `container` and `vm` backends do the same. They install dependencies, but
+  only from the trees they carry, which hold no candidate of the run. When that
+  install fails, emerge is asked again with the run's candidates visible. The
+  coupled partners it then names are declared in the environment's
+  `package.provided`, and everything else is installed. On every backend, only a
+  partner the build needs limits the depth; one needed at run time alone
+  (`gui-libs/vte-common` for `gui-libs/vte`) does not.
 - **A bump that builds nothing still waits for a same-run dependency.** A
   binary record (depth `none`) or a source record held at `options` runs no
   build gate, so the resolve above never ran for it. When the run has
@@ -1568,10 +1577,14 @@ run. For every bump, bentoo:
    whose verdict is recorded never inherits an earlier build's disk;
 2. sends the staged tree and the archives its Manifest names into the
    container by `tar`, at the same absolute paths;
-3. registers the staged tree in the container's `repos.conf`;
+3. registers the staged tree in the container's `repos.conf`, in place of the
+   previous bump's;
 4. installs the build dependencies with
    `emerge -1 --onlydeps --with-bdeps=y --getbinpkg`. A failure here is the
-   environment's: the bump is WAIT and the LLM fixer is not called;
+   environment's: the bump is WAIT and the LLM fixer is not called. A coupled
+   partner that is a candidate of the same run is left out instead (see "A
+   coupled sibling does not stop the patches depth" under
+   [the host backend](#the-host-backends-dependency-resolve));
 5. runs the build gates inside, with the gate's own environment and none of
    this host's `PATH` or `HOME`.
 

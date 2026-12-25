@@ -21,12 +21,26 @@ import (
 // coupled candidates of the same run, the build gates run the phases that do
 // not need them installed (up to patches), the deeper ones stay declined over
 // the host, and the proof records which candidates it must be published with.
+//
+// A container or VM is no different: it can install, but only what is
+// published, so there the environment reports the partners it had to leave out
+// (buildenv.Session.Prepare).
 
-// coupledPartnersMissing is what this host lacks to build a candidate when
+// coupledPartnersMissing is what the place a candidate builds in lacks when
 // that is nothing but coupled candidates of the same run.
 type coupledPartnersMissing struct {
 	// cpvs are the candidates, as category/package-version, sorted.
 	cpvs []string
+	// where names the build environment; "" is this host.
+	where string
+}
+
+// place is where the candidate builds, as a gate's reason names it.
+func (m *coupledPartnersMissing) place() string {
+	if m.where == "" {
+		return "this host"
+	}
+	return m.where
 }
 
 // missingCoupledPartners returns the missing entries as coupled partners when
@@ -78,6 +92,18 @@ func coupledPartnerOf(partners, siblings []string, entry string) (string, bool) 
 	return "", false
 }
 
+// coupledCandidates returns the run's candidates, of siblings, that belong to a
+// package in partners.
+func coupledCandidates(partners, siblings []string) []string {
+	var cpvs []string
+	for _, cpv := range siblings {
+		if _, _, ok := splitPartnerCPV(partners, cpv); ok {
+			cpvs = append(cpvs, cpv)
+		}
+	}
+	return cpvs
+}
+
 // splitPartnerCPV splits cpv into the partner atom it belongs to and its
 // version; ok is false when it is no version of a package in partners.
 func splitPartnerCPV(partners []string, cpv string) (atom, version string, ok bool) {
@@ -108,9 +134,9 @@ func (m *coupledPartnersMissing) gates(built []validate.GateResult, buildErr err
 			}
 		}
 		return hostDeclinedGates(depth, fmt.Sprintf(
-			"this host does not hold the build dependencies of %s-%s; publish and install %s (a candidate of this same run, so not published yet) first to validate it here; "+
+			"%s does not hold the build dependencies of %s-%s; publish and install %s (a candidate of this same run, so not published yet) first to validate it there; "+
 				"the phases up to %s were attempted without it and failed: %s",
-			pkg, version, names, validate.DepthPatches, cause))
+			m.place(), pkg, version, names, validate.DepthPatches, cause))
 	}
 
 	out := make([]validate.GateResult, 0, len(built)+2)
@@ -129,8 +155,8 @@ func (m *coupledPartnersMissing) gates(built []validate.GateResult, buildErr err
 	}
 	deeper := fmt.Sprintf(
 		"%s-%s was validated up to %s without %s installed (coupled by cooldown_with and a candidate of this same run, so not published yet); "+
-			"the deeper build phases need it installed, so they were not run on this host",
-		pkg, version, validate.DepthPatches, names)
+			"the deeper build phases need it installed, so they were not run on %s",
+		pkg, version, validate.DepthPatches, names, m.place())
 	for _, gate := range hostDeclinedGates(depth, deeper) {
 		if rung, ok := gateDepths[gate.Gate]; ok && rung > validate.DepthPatches {
 			out = append(out, gate)

@@ -215,7 +215,7 @@ func TestBuildEnvironment_ALostEnvironmentIsTheMachines(t *testing.T) {
 	env := &envTransport{}
 	session := buildenv.NewSession(env)
 	a := &Applier{buildBackend: session}
-	if err := session.Prepare(t.Context(), buildenv.PrepareRequest{StagedRoot: t.TempDir(), Atom: "=app-misc/x-1::s"}); err != nil {
+	if _, err := session.Prepare(t.Context(), buildenv.PrepareRequest{StagedRoot: t.TempDir(), Atom: "=app-misc/x-1::s"}); err != nil {
 		t.Fatal(err)
 	}
 

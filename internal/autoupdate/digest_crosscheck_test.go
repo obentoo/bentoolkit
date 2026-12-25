@@ -134,7 +134,8 @@ func TestRunManifestWithFix_RefusesADigestGentooDisagreesWith(t *testing.T) {
 	}
 	cand := candidatePaths{staged: true, repoRoot: repo, pkgDir: pkgDir, ebuildPath: filepath.Join(pkgDir, "hello-2.12.3.ebuild")}
 
-	_, err = a.runManifestWithFix(t.Context(), cand, digestPkg, "2.12.3", &ApplyResult{})
+	distdir, err := a.runManifestWithFix(t.Context(), cand, digestPkg, "2.12.3", &ApplyResult{})
+	t.Cleanup(func() { removeStagedDistdir(nil, distdir) })
 
 	if !errors.Is(err, ErrDistfileDigestMismatch) {
 		t.Fatalf("runManifestWithFix = %v, want ErrDistfileDigestMismatch", err)
