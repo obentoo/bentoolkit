@@ -48,6 +48,7 @@ var CanonicalFieldOrder = []string{
 	"transform", "select", "min_age_days", "published_path",
 	"cooldown_with", "cooldown_days", "cooldown_reason", "suffix", "suffix_when",
 	"commit_sha_path", "commit_message_path", "commit_version_pattern",
+	"pin_url", "pin_pattern",
 	"base_from", "base_url", "base_pattern", "base_tag_pattern",
 	"headers", "timeout", "meta", "type", "patched", "series",
 	"aux_var", "aux_pattern", "aux_url", "requires", "revision", "version",

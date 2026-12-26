@@ -1487,8 +1487,9 @@ func (r *applyRun) resolveCurrent() (*ApplyResult, error) {
 	return nil, nil
 }
 
-// awaitRequirements gates the bump on its captured requirements. It ends the
-// apply on a failure or a bump left waiting.
+// awaitRequirements gates the bump on its captured requirements and on
+// ::gentoo having keyworded the ebuild it is rebuilt from. It ends the apply on
+// a failure or a bump left waiting.
 func (r *applyRun) awaitRequirements() (*ApplyResult, error) {
 	// Requirements are gated after the captured values were checked above, so an
 	// invalid replayed version fails as such and is never turned into a wait, and
@@ -1505,6 +1506,12 @@ func (r *applyRun) awaitRequirements() (*ApplyResult, error) {
 	if len(waiting) > 0 {
 		r.result.Waiting = waiting
 		return r.result, nil
+	}
+	if r.a.adoptedRoot == "" {
+		if reason := r.a.unkeywordedInGentoo(r.pkg, r.currentVersion, r.newVersion, r.update); reason != "" {
+			r.result.Waiting = []string{reason}
+			return r.result, nil
+		}
 	}
 	return nil, nil
 }

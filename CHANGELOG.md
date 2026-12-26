@@ -9,6 +9,25 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Added
+
+- `pin_url` and `pin_pattern`, for a held library whose commit is chosen by the
+  package that uses it. Telegram pins tg_owt, tmath, tmarkdown, tinyasr and
+  tinylid in its `prepare.py`, and every check reported their newer commits as
+  updates although taking one is wrong. Such a record is now up to date while its
+  ebuild holds the pinned commit, and is reported when the pin moves.
+
+### Fixed
+
+- The `container` and `vm` backends build a dependency from source when its binary
+  package no longer fits. app-office/libreoffice waited because the binary
+  dev-cpp/libcmis wanted a boost the environment could not provide (2026-12-26).
+  Emerge names that binary package, and the install is tried again without it.
+- A bump whose ebuild ::gentoo ships without KEYWORDS waits and says so, before
+  anything is downloaded or a VM starts. ::gentoo holds a version back that way:
+  sys-apps/coreutils 9.13 was reported as masked by a missing keyword after a VM
+  had started for it (2026-12-26).
+
 ## [0.65.0] - 2026-12-26
 
 ### Changed
