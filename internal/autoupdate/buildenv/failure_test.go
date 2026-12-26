@@ -35,6 +35,36 @@ The following packages are causing rebuilds:
  * Use eselect news read to view new items.
 `
 
+// The resolves of 2026-12-25 that failed for a reason only the line below a
+// heading gives, as emerge printed them.
+const (
+	maskedCandidate = `All ebuilds that could satisfy "=dev-util/mdds-4.1.0::staged" have been masked.
+!!! One of the following masked packages is required to complete your request:
+- dev-util/mdds-4.1.0::staged (masked by: package.mask)
+/staging/dev-util/mdds/4.1.0/profiles/package.mask:
+# The mdds 4 chain and LibreOffice 27.2 beta1 are masked together.
+
+
+For more information, see the MASKED PACKAGES section in the emerge
+man page or refer to the Gentoo Handbook.
+`
+	requiredUse = `!!! The ebuild selected to satisfy "=net-libs/webkit-gtk-2.54.6-r410::staged" has unmet requirements.
+- net-libs/webkit-gtk-2.54.6-r410::staged USE="gstreamer introspection -X -wayland"
+
+  The following REQUIRED_USE flag constraints are unsatisfied:
+    any-of ( aqua wayland X )
+
+`
+	useChange = `The following USE changes are necessary to proceed:
+ (see "package.use" in the portage(5) man page for more details)
+# required by x11-libs/gtk+-3.24.52::gentoo
+# required by =app-office/libreoffice-26.8.4.1::staged (argument)
+>=media-libs/mesa-27.0.0_pre20261213 wayland
+
+Use --autounmask-write to write changes to config files (honoring
+`
+)
+
 func TestFailureLines(t *testing.T) {
 	cases := []struct {
 		name, out  string
@@ -47,6 +77,11 @@ func TestFailureLines(t *testing.T) {
 			[]string{`emerge: there are no ebuilds to satisfy "dev-go/x".`}, []string{"Calculating"}},
 		{"autounmask", "The following keyword changes are necessary to proceed:\n (see \"package.accept_keywords\")\n",
 			[]string{"The following keyword changes are necessary to proceed:"}, nil},
+		{"masked candidate", maskedCandidate,
+			[]string{`"=dev-util/mdds-4.1.0::staged" have been masked.`, "- dev-util/mdds-4.1.0::staged (masked by: package.mask)"},
+			[]string{"LibreOffice", "Handbook"}},
+		{"REQUIRED_USE", requiredUse, []string{"has unmet requirements.", "any-of ( aqua wayland X )"}, []string{"introspection"}},
+		{"USE change", useChange, []string{">=media-libs/mesa-27.0.0_pre20261213 wayland"}, []string{"man page", "required by", "autounmask-write"}},
 		{"build failure", " * ERROR: dev-util/x-1::gentoo failed (compile phase):\n *   emake failed\n>>> Failed to emerge dev-util/x-1\n",
 			[]string{"* ERROR: dev-util/x-1::gentoo failed (compile phase):", ">>> Failed to emerge dev-util/x-1"}, nil},
 	}

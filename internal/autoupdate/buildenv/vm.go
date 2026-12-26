@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +14,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/obentoo/bentoolkit/internal/common/logging"
 )
 
 // ErrNoISO is returned when Shidashi has no ISO to boot (its exit code 3).
@@ -21,10 +24,12 @@ var ErrNoISO = errors.New("shidashi has no ISO to boot")
 // shidashiNoISO is the exit code of `shidashi vm start --dev` with no ISO.
 const shidashiNoISO = 3
 
-// VMSeams are the process seams of the VM transport.
+// VMSeams are the process seams of the VM transport, and the logger it reports
+// Shidashi's warnings to (nil discards them).
 type VMSeams struct {
 	LookPath    func(string) (string, error)
 	ExecCommand func(ctx context.Context, name string, arg ...string) *exec.Cmd
+	Log         *slog.Logger
 }
 
 func (s VMSeams) lookPath() func(string) (string, error) {
@@ -145,6 +150,12 @@ func (v *VM) Start(ctx context.Context) error {
 	}
 	if started.Worker != "" {
 		v.identity += " on worker " + started.Worker
+	}
+	// After a start that worked, stderr holds only Shidashi's warnings.
+	for line := range strings.Lines(stderr.String()) {
+		if line = strings.TrimSpace(line); line != "" {
+			logging.OrDiscard(v.seams.Log).Warn("shidashi warned while starting the build VM", "vm", v.name, "warning", line)
+		}
 	}
 	return nil
 }

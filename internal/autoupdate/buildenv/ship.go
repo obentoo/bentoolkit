@@ -2,6 +2,7 @@ package buildenv
 
 import (
 	"archive/tar"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -22,10 +23,13 @@ func writeTar(w io.Writer, paths []string) error {
 			return fmt.Errorf("resolving %s: %w", root, err)
 		}
 		walkErr := filepath.WalkDir(abs, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
+			if err == nil {
+				err = addEntry(tw, path, d)
 			}
-			return addEntry(tw, path, d)
+			if path != abs && errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return err
 		})
 		if walkErr != nil {
 			return fmt.Errorf("archiving %s: %w", abs, walkErr)
@@ -34,7 +38,7 @@ func writeTar(w io.Writer, paths []string) error {
 	return tw.Close()
 }
 
-// addEntry writes one file system entry to tw.
+// addEntry writes one file system entry to tw, and nothing when it is gone.
 func addEntry(tw *tar.Writer, path string, d fs.DirEntry) error {
 	info, err := d.Info()
 	if err != nil {
@@ -55,17 +59,19 @@ func addEntry(tw *tar.Writer, path string, d fs.DirEntry) error {
 		hdr.Name += "/"
 	}
 	inEnvironment(hdr, info.Mode())
-	if err := tw.WriteHeader(hdr); err != nil {
-		return err
-	}
 	if !info.Mode().IsRegular() {
-		return nil
+		return tw.WriteHeader(hdr)
 	}
-	f, err := os.Open(path) //nolint:gosec // G304: a path under a tree this run staged or a distfile its Manifest names
+	// Opened before its header is written: a header without its bytes would
+	// break the archive.
+	f, err := os.Open(path) //nolint:gosec // G304: a path under a tree this run staged, a distfile its Manifest names or a file of the overlay
 	if err != nil {
 		return err
 	}
 	defer f.Close() //nolint:errcheck // read-only
+	if err := tw.WriteHeader(hdr); err != nil {
+		return err
+	}
 	_, err = io.Copy(tw, f)
 	return err
 }

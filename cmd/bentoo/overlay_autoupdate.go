@@ -2999,7 +2999,7 @@ func (ar *autoupdateRun) openBuildEnvironment(ctx context.Context, configDir str
 		}
 		transport = c
 	case validate.BackendVM:
-		transport, err = buildenv.NewVM(ctx, ar.validate.VM.Shidashi, ar.validate.VM.ISO, ar.validate.VM.Worker, buildenv.VMSeams{})
+		transport, err = buildenv.NewVM(ctx, ar.validate.VM.Shidashi, ar.validate.VM.ISO, ar.validate.VM.Worker, buildenv.VMSeams{Log: ar.log()})
 	default:
 		err = fmt.Errorf("no environment is built for backend %q", ar.validate.Environment)
 	}

@@ -20,18 +20,13 @@ import (
 // declares there itself stays.
 const providedDir = "/etc/portage/profile/package.provided"
 
-// installWithoutPartners is Prepare's second attempt, after failure: the
+// installWithoutPartners is Prepare's last attempt, after failure: the
 // dependencies are installed without the coupled partners that only this run
 // holds. It returns the partners a build phase needs; one needed only at run
 // time is left out of the answer, since no build phase misses it. failure
 // stands when no partner explains it.
 func (s *Session) installWithoutPartners(ctx context.Context, req PrepareRequest, failure error) ([]string, error) {
-	if len(req.Partners) == 0 || ctx.Err() != nil {
-		return nil, failure
-	}
-	// The resolve alone passes: a dependency failed to build, and no partner is
-	// missing.
-	if _, err := s.emergeLocked(ctx, req.Atom, "--pretend"); err == nil {
+	if len(req.Partners) == 0 || !s.unresolvedLocked(ctx, req.Atom) {
 		return nil, failure
 	}
 	missing, atBuild, err := s.missingPartnersLocked(ctx, req)
@@ -57,7 +52,7 @@ func (s *Session) installWithoutPartners(ctx context.Context, req PrepareRequest
 // does not match the candidate's dependency is not one of them. The repository
 // is out of sight again on return.
 func (s *Session) missingPartnersLocked(ctx context.Context, req PrepareRequest) (all, atBuild []string, err error) {
-	if err := s.shipLocked(ctx, []string{req.Siblings.Root}); err != nil {
+	if err := s.shipLocked(ctx, "/", []string{req.Siblings.Root}); err != nil {
 		return nil, nil, err
 	}
 	conf := reposConf(req.Siblings.Name())
@@ -89,12 +84,10 @@ func partnersListed(req PrepareRequest, mergeList []byte) []string {
 	})
 }
 
-// provideLocked has Portage take cpvs as installed for the next emerge. An
-// image that keeps package.provided as a file keeps its entries beside ours.
+// provideLocked has Portage take cpvs as installed for the next emerge.
 func (s *Session) provideLocked(ctx context.Context, cpvs []string) error {
-	script := `if [ -f "$1" ]; then mv "$1" "$1.image" && mkdir "$1" && mv "$1.image" "$1/image"; fi`
-	if out, err := s.runLocked(ctx, []string{"sh", "-c", script, "sh", providedDir}, nil); err != nil {
-		return fmt.Errorf("%w: opening %s: %w%s", ErrEnvironment, providedDir, err, tail(out))
+	if err := s.openDirLocked(ctx, providedDir); err != nil {
+		return err
 	}
 	if err := s.writeLocked(ctx, providedDir+"/bentoolkit", strings.Join(cpvs, "\n")+"\n"); err != nil {
 		return fmt.Errorf("%w: declaring %s provided: %w", ErrEnvironment, strings.Join(cpvs, ", "), err)

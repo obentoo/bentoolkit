@@ -3,6 +3,7 @@ package buildenv
 import (
 	"bytes"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,7 +34,7 @@ case "$cmd" in
 start)
 	[ "$1" = --help ] && { echo '` + help + `'; exit 0; }
 	[ -n "$FAKE_SHIDASHI_NO_ISO" ] && { echo 'error: no minimal ISO' >&2; exit 3; }
-	echo "starting" >&2
+	[ -n "$FAKE_SHIDASHI_WARNS" ] && printf '%s\n\n' "$FAKE_SHIDASHI_WARNS" >&2
 	echo running > "$state"
 	worker=$SHIDASHI_DEV_WORKER
 	while [ $# -gt 0 ]; do [ "$1" = --worker ] && worker=$2; shift; done
@@ -112,6 +113,32 @@ func TestVM_StartNamesWhatItBooted(t *testing.T) {
 	v, _ := startedVM(t)
 	if want := "bentoo-2026.11.12-minimal-systemd-v3.iso (p20261101.28ad071a)"; v.Identity() != want {
 		t.Errorf("identity = %q, want %q", v.Identity(), want)
+	}
+}
+
+// TestVM_WhatShidashiWarnsOfIsLogged: a build VM that comes up without the
+// ISO's binary packages compiles every dependency, for hours. Shidashi says so
+// on stderr, which was dropped when the start succeeded (2026-12-25).
+func TestVM_WhatShidashiWarnsOfIsLogged(t *testing.T) {
+	bin, _ := fakeShidashi(t, true)
+	const warning = "the ISO's binhost bentoo did not answer: a package only it has is compiled in this VM"
+	for _, warns := range []string{"", warning} {
+		t.Setenv("FAKE_SHIDASHI_WARNS", warns)
+		var log bytes.Buffer
+		v, err := NewVM(t.Context(), bin, "", "", VMSeams{Log: slog.New(slog.NewJSONHandler(&log, nil))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := v.Start(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Count(log.String(), "\n")
+		if warns == "" && lines != 0 {
+			t.Errorf("a quiet start logged %s", log.String())
+		}
+		if warns != "" && (lines != 1 || !strings.Contains(log.String(), `"level":"WARN"`) || !strings.Contains(log.String(), warning) || !strings.Contains(log.String(), v.name)) {
+			t.Errorf("logged %q, want one WARN with the warning and the VM's name", log.String())
+		}
 	}
 }
 
