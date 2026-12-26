@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -136,5 +137,64 @@ func TestShip_ADirectoryIsAlwaysTraversableInside(t *testing.T) {
 	inEnvironment(hdr, fs.ModeDir|0o640)
 	if hdr.Mode != 0o755 {
 		t.Errorf("a directory without execute bits ships with mode %o, want 755", hdr.Mode)
+	}
+}
+
+// deleteOnWrite deletes paths once the header of the entry named after is
+// written: they were listed with it, and are still to be archived.
+type deleteOnWrite struct {
+	bytes.Buffer
+	after string
+	paths []string
+}
+
+func (d *deleteOnWrite) Write(p []byte) (int, error) {
+	if bytes.Contains(p, []byte(d.after)) {
+		for _, path := range d.paths {
+			if err := os.RemoveAll(path); err != nil {
+				return 0, err
+			}
+		}
+	}
+	return d.Buffer.Write(p)
+}
+
+// The overlay is in use while it is sent: another bump of the run may be
+// published into it, which deletes the version it replaces.
+func TestShip_AnEntryDeletedMeanwhileIsLeftOut(t *testing.T) {
+	root := t.TempDir()
+	for _, file := range []string{"a-1.ebuild", "b-1.ebuild", "c/c-1.ebuild", "d-1.ebuild"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(root, file)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, file), []byte("EAPI=8\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := &deleteOnWrite{after: "a-1.ebuild", paths: []string{filepath.Join(root, "b-1.ebuild"), filepath.Join(root, "c")}}
+	if err := writeTar(w, []string{root}); err != nil {
+		t.Fatalf("a deleted entry stopped the archive: %v", err)
+	}
+	var names []string
+	for tr := tar.NewReader(&w.Buffer); ; {
+		hdr, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, strings.TrimPrefix(hdr.Name, name(root)+"/"))
+	}
+	if want := []string{"", "a-1.ebuild", "d-1.ebuild"}; !slices.Equal(names, want) {
+		t.Errorf("shipped %q, want %q", names, want)
+	}
+}
+
+// A path the caller named is not such an entry: without it the build would
+// fail later, for a reason that names nothing.
+func TestShip_AMissingPathIsAnError(t *testing.T) {
+	if err := writeTar(io.Discard, []string{filepath.Join(t.TempDir(), "absent")}); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("err = %v, want fs.ErrNotExist", err)
 	}
 }

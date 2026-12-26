@@ -23,13 +23,19 @@ const (
 // fakePortage is an environment whose emerge resolves one candidate the way
 // Portage does: a partner is found only while the siblings repository is there
 // and registered, is skipped once it is provided, and cannot be built from the
-// siblings repository. It stops at the first dependency it does not find. Files
-// are written and unpacked for real, under root.
+// siblings repository; a dependency newer than the image is found only in this
+// host's overlay. It stops at the first dependency it does not find. Files are
+// written and unpacked for real, under root.
 type fakePortage struct {
 	t    *testing.T
 	root string
 	// siblings is where this host keeps the run's candidates.
 	siblings string
+	// overlay is this host's overlay, unmask what it masks the candidate with.
+	overlay Overlay
+	unmask  []string
+	// newer is a dependency published after the image was made.
+	newer string
 	// build and runtime are the partners the candidate needs in each phase.
 	build, runtime []string
 	// lacks is a dependency nobody holds; broken is one that fails to build.
@@ -52,13 +58,13 @@ func (f *fakePortage) Command(ctx context.Context, argv, _ []string, _ string) *
 	case "sh", "rm":
 		moved := slices.Clone(argv)
 		for i, arg := range moved {
-			if strings.HasPrefix(arg, "/etc/portage/") {
+			if strings.HasPrefix(arg, "/etc/portage/") || arg == overlayDir {
 				moved[i] = f.root + arg
 			}
 		}
 		return exec.CommandContext(ctx, moved[0], moved[1:]...)
 	case "tar":
-		return exec.CommandContext(ctx, "tar", "-C", f.root, "-xf", "-")
+		return exec.CommandContext(ctx, "tar", "-C", filepath.Join(f.root, argv[2]), "-xf", "-")
 	case "emerge":
 		out, code := f.emerge(argv)
 		return exec.CommandContext(ctx, "sh", "-c", `printf '%s' "$1"; exit "$2"`, "sh", out, code)
@@ -66,12 +72,16 @@ func (f *fakePortage) Command(ctx context.Context, argv, _ []string, _ string) *
 	return exec.CommandContext(ctx, "true")
 }
 
-// emerge answers one run and records it as "<install|pretend> [build] visible=…
-// provided=…".
+// emerge answers one run and records it as "<install|pretend> [build] [with
+// siblings] [with overlay] [provided=…]".
 func (f *fakePortage) emerge(argv []string) (out, code string) {
 	pretend, buildOnly := slices.Contains(argv, "--pretend"), slices.Contains(argv, validate.BuildOnlyDependencies)
 	_, err := os.Stat(f.root + f.siblings)
 	visible := f.read(reposConf(siblRun)) != "" && err == nil
+	overlaid := f.read(overlayConf) != ""
+	if overlaid != slices.Contains(argv, "--useoldpkg-atoms=*/*") { // emerge's own spelling
+		f.t.Errorf("emerge %q: this host's overlay is registered = %v, and only then are older binaries preferred", argv, overlaid)
+	}
 	provided := strings.Fields(f.read(providedDir + "/bentoolkit"))
 
 	kind := "install"
@@ -84,6 +94,9 @@ func (f *fakePortage) emerge(argv []string) (out, code string) {
 	if visible {
 		kind += " with siblings"
 	}
+	if overlaid {
+		kind += " with overlay"
+	}
 	if len(provided) > 0 {
 		kind += " provided=" + strings.Join(provided, ",")
 	}
@@ -91,6 +104,9 @@ func (f *fakePortage) emerge(argv []string) (out, code string) {
 
 	if buildOnly && f.buildOnlyFails {
 		return "emerge: error: unrecognized arguments\n", "2"
+	}
+	if f.newer != "" && !overlaid {
+		return `emerge: there are no ebuilds to satisfy ">=` + f.newer + `".` + "\n", "1"
 	}
 	needs := slices.Clone(f.build)
 	if !buildOnly {
@@ -142,6 +158,7 @@ func (f *fakePortage) prepare(t *testing.T, s *Session, repo string, partners ..
 	return s.Prepare(t.Context(), PrepareRequest{
 		StagedRoot: staged, RepoName: repo, RepoSection: "[" + repo + "]\n", Atom: "=media-libs/mesa-27.0.0::" + repo,
 		Partners: partners, Siblings: validate.Siblings{Root: f.siblings, CPVs: cpvs},
+		Overlay: f.overlay, Unmask: f.unmask,
 	})
 }
 

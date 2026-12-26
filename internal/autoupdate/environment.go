@@ -70,6 +70,10 @@ func (a *Applier) prepareEnvironment(ctx context.Context, env buildEnvironment, 
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", buildenv.ErrEnvironment, err)
 	}
+	unmask, err := a.environmentUnmask(cand, category, pkgName, version)
+	if err != nil {
+		return nil, fmt.Errorf("%w: reading what this host's overlay masks: %w", buildenv.ErrEnvironment, err)
+	}
 	siblings := a.runSiblings()
 	missing, err := env.Prepare(ctx, buildenv.PrepareRequest{
 		StagedRoot:  cand.repoRoot,
@@ -79,6 +83,8 @@ func (a *Applier) prepareEnvironment(ctx context.Context, env buildEnvironment, 
 		Atom:        "=" + category + "/" + pkgName + "-" + version + "::" + name,
 		Partners:    coupledCandidates(a.coupledPartners(pkg), siblings.CPVs),
 		Siblings:    siblings,
+		Unmask:      unmask,
+		Overlay:     a.environmentOverlay(),
 	})
 	if err != nil || len(missing) == 0 {
 		return nil, err

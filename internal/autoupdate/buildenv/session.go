@@ -31,6 +31,12 @@ type PrepareRequest struct {
 	// environment that lacks nothing else is readied without them.
 	Partners []string
 	Siblings validate.Siblings
+	// Unmask are the atoms the environment accepts although the overlay masks
+	// them: a mask is for users, and no reason to leave a candidate unproved.
+	Unmask []string
+	// Overlay is this host's copy of the overlay the candidate goes into, used
+	// when the environment's own copy lacks a dependency. Zero uses none.
+	Overlay Overlay
 }
 
 // Session is one environment for one bentoo run: started at the first build,
@@ -52,6 +58,8 @@ type Session struct {
 	// The next Prepare removes them: an environment that built nothing is used
 	// again, and must not resolve with another candidate's configuration.
 	written []string
+	// overlay names this host's overlay while it stands in for the image's copy.
+	overlay string
 	// logDir receives the whole output of a failed dependency install; empty
 	// keeps none.
 	logDir string
@@ -95,19 +103,53 @@ func (s *Session) Prepare(ctx context.Context, req PrepareRequest) (missing []st
 	if err := s.removeLocked(ctx, slices.Clone(s.written)...); err != nil {
 		return nil, fmt.Errorf("%w: removing the previous candidate's configuration: %w", ErrEnvironment, err)
 	}
+	s.overlay = ""
 	ship := append([]string{req.StagedRoot}, req.Distfiles...)
-	if err := s.shipLocked(ctx, ship); err != nil {
+	if err := s.shipLocked(ctx, "/", ship); err != nil {
 		return nil, err
 	}
 	if err := s.writeLocked(ctx, reposConf(req.RepoName), req.RepoSection); err != nil {
 		return nil, fmt.Errorf("%w: registering the staged repository %s: %w", ErrEnvironment, req.RepoName, err)
 	}
-	out, err := s.emergeLocked(ctx, req.Atom)
-	if err == nil {
+	if err := s.unmaskLocked(ctx, req.Unmask); err != nil {
+		return nil, err
+	}
+	failure := s.installLocked(ctx, req.Atom)
+	if failure != nil && req.Overlay.Root != "" && s.unresolvedLocked(ctx, req.Atom) {
+		if err := s.useOverlayLocked(ctx, req.Overlay); err != nil {
+			return nil, err
+		}
+		failure = s.installLocked(ctx, req.Atom)
+	}
+	if failure == nil {
 		return nil, nil
 	}
-	return s.installWithoutPartners(ctx, req,
-		fmt.Errorf("%w: installing the build dependencies of %s: %w%s", ErrEnvironment, req.Atom, err, s.emergeFailure(req.Atom, out)))
+	return s.installWithoutPartners(ctx, req, failure)
+}
+
+// installLocked installs the build dependencies of atom.
+func (s *Session) installLocked(ctx context.Context, atom string) error {
+	out, err := s.emergeLocked(ctx, atom)
+	if err == nil {
+		return nil
+	}
+	trees := ""
+	if s.overlay != "" {
+		trees = " with this host's " + s.overlay
+	}
+	return fmt.Errorf("%w: installing the build dependencies of %s%s: %w%s", ErrEnvironment, atom, trees, err, s.emergeFailure(atom, out))
+}
+
+// unresolvedLocked reports, after a failed install, whether emerge cannot even
+// resolve the dependencies of atom. When it can, one of them failed to build:
+// nothing is missing, and no other tree would help. An interrupted run is not
+// asked, since every further emerge fails for the interrupt alone.
+func (s *Session) unresolvedLocked(ctx context.Context, atom string) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	_, err := s.emergeLocked(ctx, atom, "--pretend")
+	return err != nil
 }
 
 // reposConf is where the environment's Portage reads the section of the
@@ -151,8 +193,16 @@ func (s *Session) Isolated(ctx context.Context) (bool, string) {
 	return true, ""
 }
 
-// Identity is what the running environment was started from.
-func (s *Session) Identity() string { return s.t.Identity() }
+// Identity is what the running environment was started from, and whether this
+// host's overlay stands in for the image's copy.
+func (s *Session) Identity() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.overlay == "" {
+		return s.t.Identity()
+	}
+	return s.t.Identity() + ", with this host's " + s.overlay
+}
 
 // Alive reports whether the environment still runs commands. After a failed
 // build it tells a build that failed from an environment that died under it:
@@ -213,7 +263,7 @@ func (s *Session) startLocked(ctx context.Context) error {
 	if err := s.t.Start(ctx); err != nil {
 		return fmt.Errorf("%w: starting the %s environment: %w", ErrEnvironment, s.t.Name(), err)
 	}
-	s.running, s.builds, s.written = true, 0, nil
+	s.running, s.builds, s.written, s.overlay = true, 0, nil, ""
 	return nil
 }
 
@@ -225,6 +275,9 @@ func (s *Session) startLocked(ctx context.Context) error {
 // that never signs.
 func (s *Session) emergeLocked(ctx context.Context, atom string, extra ...string) ([]byte, error) {
 	argv := append([]string{"emerge", "-1", "--onlydeps", "--with-bdeps=y", "--getbinpkg", "--quiet", "--color=n"}, extra...)
+	if s.overlay != "" {
+		argv = append(argv, preferBinaries)
+	}
 	return s.runLockedEnv(ctx, append(argv, atom), validate.WithSigningDisabled(nil), nil)
 }
 
@@ -251,13 +304,13 @@ func (s *Session) removeLocked(ctx context.Context, paths ...string) error {
 	return nil
 }
 
-// shipLocked sends paths into the environment by tar, at the same absolute
-// paths. Sent rather than shared, so an agent's edit on this host never reaches
-// a build through a stale shared mount.
-func (s *Session) shipLocked(ctx context.Context, paths []string) error {
+// shipLocked sends paths into the environment by tar, each at its own absolute
+// path below dir ("/" for that very path). Sent rather than shared, so an
+// agent's edit on this host never reaches a build through a stale shared mount.
+func (s *Session) shipLocked(ctx context.Context, dir string, paths []string) error {
 	pr, pw := io.Pipe()
 	go func() { pw.CloseWithError(writeTar(pw, paths)) }()
-	out, err := s.runLocked(ctx, []string{"tar", "-C", "/", "-xf", "-"}, pr)
+	out, err := s.runLocked(ctx, []string{"tar", "-C", dir, "-xf", "-"}, pr)
 	_ = pr.Close()
 	if err != nil {
 		return fmt.Errorf("%w: shipping %s: %w%s", ErrEnvironment, strings.Join(paths, ", "), err, tail(out))

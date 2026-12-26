@@ -10,6 +10,10 @@ import (
 // maxFailureLines bounds what an error message quotes of emerge's output.
 const maxFailureLines = 12
 
+// headingPrefix starts the heading of a list whose entries are the cause: the
+// unmet REQUIRED_USE, the USE or keyword change a dependency asks for.
+const headingPrefix = "The following "
+
 // emergeReasons are what emerge starts the line naming a failure's cause with.
 // The last lines of its output are no substitute: a slot conflict is followed
 // by the list of rebuilds and the news reminder, which name nothing.
@@ -18,7 +22,8 @@ var emergeReasons = []string{
 	"[blocks ",
 	"* ERROR: ",
 	"emerge: there are no ",
-	"The following ",
+	"All ebuilds that could satisfy ",
+	headingPrefix,
 	">>> Failed to ",
 	"error: ",
 }
@@ -31,12 +36,21 @@ var emergeNoise = []string{
 // failureLines picks the lines of a failed emerge that say why it failed, the
 // first maxFailureLines of them, or nil when none is recognised. A slot
 // conflict names the slot alone on the line after its heading, so a bare
-// "cat/pkg:slot" line counts too.
+// "cat/pkg:slot" line counts too. What a picked heading lists counts up to the
+// blank line that ends it, without emerge's own comments: the heading alone
+// left webkit-gtk's report without the USE flag it lacked (2026-12-25).
 func failureLines(out []byte) []string {
 	var picked []string
+	listing := false
 	for _, line := range strings.Split(string(out), "\n") {
 		line = strings.TrimSpace(line)
-		if !isFailureLine(line) {
+		switch {
+		case isFailureLine(line):
+			listing = strings.HasPrefix(line, headingPrefix)
+		case line == "":
+			listing = false
+			continue
+		case !listing, strings.HasPrefix(line, "#"), strings.HasPrefix(line, "(see "):
 			continue
 		}
 		if len(picked) == maxFailureLines {
@@ -58,7 +72,13 @@ func isFailureLine(line string) bool {
 			return true
 		}
 	}
-	return isBareSlot(line)
+	return isBareSlot(line) || isMaskedPackage(line)
+}
+
+// isMaskedPackage reports whether line is one of the masked packages emerge
+// lists, "- cat/pkg-version::repo (masked by: package.mask)".
+func isMaskedPackage(line string) bool {
+	return strings.HasPrefix(line, "- ") && strings.Contains(line, " (masked by: ")
 }
 
 // isBareSlot reports whether line is only "cat/pkg:slot".

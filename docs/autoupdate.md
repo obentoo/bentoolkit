@@ -1418,7 +1418,7 @@ dependency this host lacks, and the build gates are declined (WAIT) naming it.
   be published and installed.
 
   The `container` and `vm` backends do the same. They install dependencies, but
-  only from the trees they carry, which hold no candidate of the run. When that
+  only from published trees, which hold no candidate of the run. When that
   install fails, emerge is asked again with the run's candidates visible. The
   coupled partners it then names are declared in the environment's
   `package.provided`, and everything else is installed. On every backend, only a
@@ -1580,7 +1580,9 @@ run. For every bump, bentoo:
 3. registers the staged tree in the container's `repos.conf`, in place of the
    previous bump's;
 4. installs the build dependencies with
-   `emerge -1 --onlydeps --with-bdeps=y --getbinpkg`. A failure here is the
+   `emerge -1 --onlydeps --with-bdeps=y --getbinpkg`, from this host's overlay
+   when the image's own is too old (see
+   [below](#masks-and-dependencies-newer-than-the-image)). A failure here is the
    environment's: the bump is WAIT and the LLM fixer is not called. A coupled
    partner that is a candidate of the same run is left out instead (see "A
    coupled sibling does not stop the patches depth" under
@@ -1599,10 +1601,9 @@ not labelled `unverified isolation`. Docker and rootful Podman get neither,
 because there the capabilities would reach the host; their passes say
 `unverified isolation`.
 
-The image must carry a Portage tree: `::gentoo`, and `::bentoo` too when a
-candidate depends on a package only the overlay has. Without it that
-dependency cannot be installed and the bump stays WAIT. A Bentoo live ISO can
-be turned into such an image without root:
+The image must carry a Portage tree: `::gentoo`, and `::bentoo` too, so that
+most bumps resolve with the trees the image's binary packages were built from. A
+Bentoo live ISO can be turned into such an image without root:
 
 ```sh
 bsdtar -xf bentoo-<date>-minimal-systemd-v3.iso LiveOS/squashfs.img
@@ -1633,7 +1634,9 @@ autoupdate:
 
 Each build VM is `shidashi vm start --dev`: the ISO's own pinned `::gentoo`
 and `::bentoo` trees, a work disk created anew for `/var/tmp` and the
-distfiles, and the binhost the ISO was built against. Without `iso`, Shidashi
+distfiles, and the binhost the ISO was built against. What Shidashi warns of
+while it starts, such as a binhost that does not answer, is logged as a WARN:
+without it, every dependency is compiled. Without `iso`, Shidashi
 boots its newest minimal ISO. The steps are the container's (fresh VM before
 each pass, `tar`, `repos.conf`, `emerge --onlydeps`, build inside), and
 commands run with `shidashi vm run --stream --timeout 0`: no time limit, the
@@ -1653,11 +1656,35 @@ A Shidashi without `vm start --dev`, a `worker` with a Shidashi that cannot
 relay to one, an `iso` that is not a file, or no ISO at all stops every mode
 that builds before any work.
 
+##### Masks and dependencies newer than the image
+
+An image or an ISO knows the overlay as it was on the day it was made. For both
+backends, bentoo hands in what this host knows since:
+
+- **A mask does not stop a proof.** A mask asks users to wait; the proof is what
+  they wait for. The environment accepts every atom of the
+  `profiles/package.mask` entry that masks the candidate, and the versions the
+  cooldown holds, as a host that links `.autoupdate/cooldown.unmask` does. The
+  whole entry counts, because versions masked together need each other: mdds 4,
+  libixion 0.21, liborcus 0.22 and the LibreOffice built with them. So keep such
+  a chain in one entry, with no blank line inside it. A dependency that another
+  entry masks stays masked, since no user could install the bump either.
+- **This host's overlay stands in when the image's trees do not resolve.**
+  `media-libs/vulkan-layers` may need a `vulkan-utility-libraries` published
+  after the ISO was made. The overlay is then sent in, without its hidden
+  entries (`.git`, `.autoupdate`), registered in the place of the image's copy
+  for that one candidate, and the install is tried once more. Uncommitted
+  changes go with it, as they do on the host backend. `::gentoo` stays the
+  image's, and an older binary package that satisfies a dependency is taken over
+  a newer ebuild, so the newer overlay does not have everything compiled again.
+
 ##### What the proof records, and a lost environment
 
 The stage record names what the gates ran against: the container image and
 its id, or the ISO and its tree pin (`bentoo-2026.11.12-minimal-systemd-v3.iso
-(p20261101.28ad071a)`). On the host it is the `::gentoo` sync time.
+(p20261101.28ad071a)`). On the host it is the `::gentoo` sync time. When this
+host's overlay stood in for the image's, the name ends with
+`, with this host's bentoo`.
 
 When a build fails in a container or VM, bentoo asks the environment to run a
 no-op before blaming the ebuild. An environment that no longer answers (a VM

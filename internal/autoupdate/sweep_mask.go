@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate/cooldown"
+	"github.com/obentoo/bentoolkit/internal/autoupdate/targets"
 	"github.com/obentoo/bentoolkit/internal/common/ebuild"
 	"github.com/obentoo/bentoolkit/internal/gentoo/mirror"
 )
@@ -34,42 +35,78 @@ type overlayMask struct {
 	atom mirror.MaskAtom
 }
 
-// readOverlayMasks returns the lines of overlayPath's profiles/package.mask (a
-// file, or a directory of them) that mask a version of atom in this overlay.
-//
-// Two kinds of line are left out on purpose. The cooldown block's: its versions
-// and their predecessors are held by heldVersions, under the cooldown's own
-// attribution. And a line qualified with ANOTHER repository (the mirror guard's
-// `>cat/pkg-PVR:SLOT::gentoo`): it masks ::gentoo's copy, not this overlay's
-// ebuilds. A missing file masks nothing; any other read error is returned, so
-// the caller removes nothing rather than guess.
+// readOverlayMasks returns the lines of overlayPath's profiles/package.mask
+// that mask a version of atom in this overlay (see overlayMaskEntries and
+// masksAbout for the two kinds of line that never do).
 func readOverlayMasks(overlayPath, atom string) ([]overlayMask, error) {
-	path := filepath.Join(overlayPath, cooldown.MaskRel)
-	texts, err := readMaskTexts(path)
+	entries, err := overlayMaskEntries(overlayPath)
 	if err != nil {
 		return nil, err
 	}
-	repo := ""
-	if b, err := os.ReadFile(filepath.Join(overlayPath, "profiles", "repo_name")); err == nil { // #nosec G304 -- a fixed name under the overlay
-		repo = strings.TrimSpace(string(b))
-	}
-
 	var out []overlayMask
+	for _, entry := range entries {
+		out = append(out, masksAbout(overlayPath, entry, atom)...)
+	}
+	return out, nil
+}
+
+// overlayMaskEntries returns the atoms of overlayPath's profiles/package.mask
+// (a file, or a directory of them) by entry: what a maintainer masks together
+// stands together, up to the next blank line.
+//
+// The cooldown block's lines are left out on purpose: its versions and their
+// predecessors are held by heldVersions, under the cooldown's own attribution.
+// A missing file masks nothing; any other read error is returned, so the caller
+// removes nothing rather than guess.
+func overlayMaskEntries(overlayPath string) ([][]string, error) {
+	texts, err := readMaskTexts(filepath.Join(overlayPath, cooldown.MaskRel))
+	if err != nil {
+		return nil, err
+	}
+	var entries [][]string
 	for _, text := range texts {
-		for _, line := range cooldown.OutsideBlock(text) {
+		var atoms []string
+		for _, line := range append(cooldown.OutsideBlock(text), "") {
 			line = strings.TrimSpace(line)
-			if line == "" || strings.HasPrefix(line, "#") || !strings.Contains(line, atom) {
-				continue
-			}
-			if _, qual, found := strings.Cut(line, "::"); found && qual != repo {
-				continue
-			}
-			if a, ok := mirror.ParseMaskAtom(line, atom); ok {
-				out = append(out, overlayMask{text: line, atom: a})
+			switch {
+			case line == "" && len(atoms) > 0:
+				entries, atoms = append(entries, atoms), nil
+			case line != "" && !strings.HasPrefix(line, "#"):
+				atoms = append(atoms, line)
 			}
 		}
 	}
-	return out, nil
+	return entries, nil
+}
+
+// masksAbout returns the lines of entry that mask a version of atom in the
+// overlay at overlayPath. A line qualified with ANOTHER repository (the mirror
+// guard's `>cat/pkg-PVR:SLOT::gentoo`) is not one: it masks ::gentoo's copy, not
+// this overlay's ebuilds.
+func masksAbout(overlayPath string, entry []string, atom string) []overlayMask {
+	var out []overlayMask
+	for _, line := range entry {
+		if !strings.Contains(line, atom) {
+			continue
+		}
+		if _, qual, found := strings.Cut(line, "::"); found && qual != overlayRepoName(overlayPath) {
+			continue
+		}
+		if a, ok := mirror.ParseMaskAtom(line, atom); ok {
+			out = append(out, overlayMask{text: line, atom: a})
+		}
+	}
+	return out
+}
+
+// overlayRepoName is the name of the repository at overlayPath, or "" when its
+// profiles/repo_name cannot be read.
+func overlayRepoName(overlayPath string) string {
+	name, err := targets.RepoName(overlayPath)
+	if err != nil {
+		return ""
+	}
+	return name
 }
 
 // readMaskTexts reads path, or every regular file of the directory path the

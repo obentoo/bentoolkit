@@ -9,6 +9,26 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Fixed
+
+- The `container` and `vm` backends prove a bump that needs something newer than
+  their image. They knew the overlay only as it was when the image was made, so
+  media-libs/vulkan-layers, which needs a vulkan-utility-libraries published ten
+  days after the ISO, waited at every check (2026-12-25). When the image's trees
+  do not resolve, this host's overlay takes the place of the image's copy for that
+  candidate, and the proof record says so.
+- The same backends prove a bump the overlay masks. dev-util/mdds 4.1.0 waited at
+  every check because the overlay masks mdds 4 by hand (2026-12-25). The
+  environment accepts the whole `package.mask` entry that masks the candidate, and
+  the versions the cooldown holds.
+- A bump that waits because an environment could not install its dependencies
+  names the cause. The report stopped at emerge's heading (`The following USE
+  changes are necessary to proceed:`) and left out the lines below it: the flag,
+  the unmet REQUIRED_USE, the masked package.
+- What Shidashi warns of while it starts a build VM is logged. A VM that comes up
+  without the ISO's binary packages compiles every dependency, for hours, and
+  nothing said so.
+
 ## [0.64.1] - 2026-12-24
 
 ### Fixed
