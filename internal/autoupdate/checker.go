@@ -1006,6 +1006,15 @@ func (c *Checker) checkCommitTracked(ctx context.Context, pkg string, pkgConfig 
 		result.HasUpdate = false
 	}
 
+	if result.HasUpdate && pkgConfig.PinURL != "" {
+		pinned, err := c.holdsPinnedCommit(ctx, pkg, pkgConfig)
+		if err != nil {
+			result.Error = errors.Join(result.Error, err)
+			return result, result.Error
+		}
+		result.HasUpdate = !pinned
+	}
+
 	if result.HasUpdate && !c.holdsBack(pkg, result) {
 		update := PendingUpdate{
 			Package:        pkg,

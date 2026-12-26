@@ -110,8 +110,8 @@ func (a *Applier) Validate(ctx context.Context, pkg string, ceiling validate.Dep
 	// removed: a repair in progress is not restaged over by a check either.
 	// An adopted tree IS that repair, so it is not refused.
 	if !adopted {
-		if _, _, err := a.repairPending(pkg, newVersion); err != nil {
-			return checkSkipped(pkg, newVersion, err.Error())
+		if declined := a.declineToStage(pkg, currentVersion, newVersion, update); declined != nil {
+			return *declined
 		}
 	}
 

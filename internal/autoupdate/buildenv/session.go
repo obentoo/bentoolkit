@@ -60,6 +60,9 @@ type Session struct {
 	written []string
 	// overlay names this host's overlay while it stands in for the image's copy.
 	overlay string
+	// excluded are the packages whose binary package emerge must not take, for
+	// this candidate only (staleBinaries).
+	excluded []string
 	// logDir receives the whole output of a failed dependency install; empty
 	// keeps none.
 	logDir string
@@ -103,7 +106,7 @@ func (s *Session) Prepare(ctx context.Context, req PrepareRequest) (missing []st
 	if err := s.removeLocked(ctx, slices.Clone(s.written)...); err != nil {
 		return nil, fmt.Errorf("%w: removing the previous candidate's configuration: %w", ErrEnvironment, err)
 	}
-	s.overlay = ""
+	s.overlay, s.excluded = "", nil
 	ship := append([]string{req.StagedRoot}, req.Distfiles...)
 	if err := s.shipLocked(ctx, "/", ship); err != nil {
 		return nil, err
@@ -119,6 +122,8 @@ func (s *Session) Prepare(ctx context.Context, req PrepareRequest) (missing []st
 		if err := s.useOverlayLocked(ctx, req.Overlay); err != nil {
 			return nil, err
 		}
+		// Other trees, other binary packages that fit them.
+		s.excluded = nil
 		failure = s.installLocked(ctx, req.Atom)
 	}
 	if failure == nil {
@@ -127,9 +132,19 @@ func (s *Session) Prepare(ctx context.Context, req PrepareRequest) (missing []st
 	return s.installWithoutPartners(ctx, req, failure)
 }
 
-// installLocked installs the build dependencies of atom.
+// installLocked installs the build dependencies of atom, building from source
+// those whose binary package no longer fits the trees.
 func (s *Session) installLocked(ctx context.Context, atom string) error {
 	out, err := s.emergeLocked(ctx, atom)
+	for err != nil && ctx.Err() == nil {
+		// Every turn excludes a package the last one did not, so the loop ends.
+		stale := s.staleBinariesLocked(out)
+		if len(stale) == 0 {
+			break
+		}
+		s.excluded = append(s.excluded, stale...)
+		out, err = s.emergeLocked(ctx, atom)
+	}
 	if err == nil {
 		return nil
 	}
@@ -193,15 +208,20 @@ func (s *Session) Isolated(ctx context.Context) (bool, string) {
 	return true, ""
 }
 
-// Identity is what the running environment was started from, and whether this
-// host's overlay stands in for the image's copy.
+// Identity is what the running environment was started from, whether this
+// host's overlay stands in for the image's copy, and which dependencies were
+// built from source because their binary package did not fit.
 func (s *Session) Identity() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.overlay == "" {
-		return s.t.Identity()
+	identity := s.t.Identity()
+	if len(s.excluded) > 0 {
+		identity += ", without the binary package of " + strings.Join(s.excluded, ", ")
 	}
-	return s.t.Identity() + ", with this host's " + s.overlay
+	if s.overlay != "" {
+		identity += ", with this host's " + s.overlay
+	}
+	return identity
 }
 
 // Alive reports whether the environment still runs commands. After a failed
@@ -263,7 +283,7 @@ func (s *Session) startLocked(ctx context.Context) error {
 	if err := s.t.Start(ctx); err != nil {
 		return fmt.Errorf("%w: starting the %s environment: %w", ErrEnvironment, s.t.Name(), err)
 	}
-	s.running, s.builds, s.written, s.overlay = true, 0, nil, ""
+	s.running, s.builds, s.written, s.overlay, s.excluded = true, 0, nil, "", nil
 	return nil
 }
 
@@ -277,6 +297,9 @@ func (s *Session) emergeLocked(ctx context.Context, atom string, extra ...string
 	argv := append([]string{"emerge", "-1", "--onlydeps", "--with-bdeps=y", "--getbinpkg", "--quiet", "--color=n"}, extra...)
 	if s.overlay != "" {
 		argv = append(argv, preferBinaries)
+	}
+	if len(s.excluded) > 0 {
+		argv = append(argv, excludeBinaries+strings.Join(s.excluded, " "))
 	}
 	return s.runLockedEnv(ctx, append(argv, atom), validate.WithSigningDisabled(nil), nil)
 }

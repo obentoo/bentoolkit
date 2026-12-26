@@ -369,6 +369,18 @@ type PackageConfig struct {
 	// looks correct at a glance. The source must match the EBUILD's scheme.
 	BaseFrom string `toml:"base_from,omitempty"`
 
+	// PinURL is a file of the package that consumes this one, naming the commit
+	// it builds with, and PinPattern a regex whose ONE capture group is that
+	// commit. While the current ebuild holds the pinned commit the record is up
+	// to date, however far the tracked branch has moved: telegram-desktop pins
+	// tg_owt, tmath and others in its prepare.py, and their newer commits were
+	// reported at every check although taking one is wrong. Once the pin moves,
+	// the update is reported as before. They need each other, track = "commit"
+	// and hold = true: the candidate version is still the branch's, so the bump
+	// to the pinned commit is made by hand.
+	PinURL     string `toml:"pin_url,omitempty"`
+	PinPattern string `toml:"pin_pattern,omitempty"`
+
 	// BaseURL is the endpoint fetched to resolve the base version when
 	// base_from = "file". Point it at the raw file, not at an API wrapper:
 	// "https://raw.githubusercontent.com/<owner>/<repo>/<branch>/<path>" for
@@ -1414,6 +1426,9 @@ func ValidatePackageConfig(log *slog.Logger, pkg string, cfg *PackageConfig) err
 	if err := validateFallback(pkg, cfg); err != nil {
 		return err
 	}
+	if err := validatePin(pkg, cfg); err != nil {
+		return err
+	}
 	if err := validateMinAge(pkg, cfg); err != nil {
 		return err
 	}
@@ -1981,6 +1996,28 @@ func validateVendorSubdir(pkg string, cfg *PackageConfig) error {
 	if path.IsAbs(d) || path.Clean(d) != d || d == "." || d == ".." || strings.HasPrefix(d, "../") ||
 		strings.Contains(d, "\\") {
 		return fmt.Errorf("package %s: vendor_subdir %q must be a clean relative path inside the source tree", pkg, d)
+	}
+	return nil
+}
+
+// validatePin checks pin_url and pin_pattern, which only work as a pair and on
+// a held, commit-tracked record.
+func validatePin(pkg string, cfg *PackageConfig) error {
+	if cfg.PinURL == "" && cfg.PinPattern == "" {
+		return nil
+	}
+	if cfg.PinURL == "" || cfg.PinPattern == "" {
+		return fmt.Errorf("package %s: pin_url and pin_pattern require each other", pkg)
+	}
+	if cfg.Track != "commit" || !cfg.Hold {
+		return fmt.Errorf("package %s: pin_url requires track=\"commit\" and hold=true: the pinned commit is bumped by hand", pkg)
+	}
+	re, err := regexp.Compile(cfg.PinPattern)
+	if err != nil {
+		return fmt.Errorf("package %s: invalid pin_pattern %q: %w", pkg, cfg.PinPattern, err)
+	}
+	if n := re.NumSubexp(); n != 1 {
+		return fmt.Errorf("package %s: pin_pattern %q must have exactly one capture group, got %d", pkg, cfg.PinPattern, n)
 	}
 	return nil
 }

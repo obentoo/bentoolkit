@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/obentoo/bentoolkit/internal/autoupdate/targets"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/validate"
 )
 
@@ -40,6 +41,9 @@ type fakePortage struct {
 	build, runtime []string
 	// lacks is a dependency nobody holds; broken is one that fails to build.
 	lacks, broken string
+	// stale is a binary package, as category/package-version, that asks for a
+	// subslot the environment no longer has; it builds from source.
+	stale string
 	// buildOnlyFails makes the narrower resolve fail, buildAfter the install
 	// that follows the partners being provided.
 	buildOnlyFails bool
@@ -100,6 +104,11 @@ func (f *fakePortage) emerge(argv []string) (out, code string) {
 	if len(provided) > 0 {
 		kind += " provided=" + strings.Join(provided, ",")
 	}
+	for _, arg := range argv {
+		if list, ok := strings.CutPrefix(arg, "--usepkg-exclude="); ok { // emerge's own spelling
+			kind += " excluding=" + list
+		}
+	}
 	f.emerges = append(f.emerges, kind)
 
 	if buildOnly && f.buildOnlyFails {
@@ -107,6 +116,12 @@ func (f *fakePortage) emerge(argv []string) (out, code string) {
 	}
 	if f.newer != "" && !overlaid {
 		return `emerge: there are no ebuilds to satisfy ">=` + f.newer + `".` + "\n", "1"
+	}
+	if f.stale != "" {
+		name, _, _ := targets.SplitPF(f.stale)
+		if !strings.Contains(kind, "excluding="+name) {
+			return staleBinaryOutput(f.stale), "1"
+		}
 	}
 	needs := slices.Clone(f.build)
 	if !buildOnly {

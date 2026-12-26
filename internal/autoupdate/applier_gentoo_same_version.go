@@ -2,11 +2,13 @@ package autoupdate
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate/ebuilds"
+	"github.com/obentoo/bentoolkit/internal/autoupdate/validate"
 )
 
 // candidateBody returns the bytes a candidate is staged or published with.
@@ -97,4 +99,45 @@ func (a *Applier) deriveSameVersionGentooBody(pkg, currentVersion, newVersion st
 	a.logger().Info("candidate rebuilt from ::gentoo's ebuild of the same version",
 		"package", pkg, "version", newVersion, "gentoo_ebuild", theirs)
 	return body, true
+}
+
+// unkeywordedInGentoo returns why the bump waits when its candidate is
+// ::gentoo's own ebuild and carries no KEYWORDS while our current one does, or
+// "". ::gentoo ships a version that way while it holds it back: on 2026-12-26
+// sys-apps/coreutils 9.13 had its KEYWORDS commented out over test failures,
+// and every check started a build VM only to be told "masked by: missing
+// keyword". A package we keep without KEYWORDS ourselves is not held by this.
+func (a *Applier) unkeywordedInGentoo(pkg, currentVersion, newVersion string, update *PendingUpdate) string {
+	var body []byte
+	if update != nil && update.Remirror {
+		theirs, err := a.remirrorBody(pkg, currentVersion, newVersion)
+		if err != nil {
+			return "" // the refusal is reported where the candidate is staged
+		}
+		body = theirs
+	} else if theirs, ok := a.sameVersionGentooBody(pkg, currentVersion, newVersion); ok {
+		body = theirs
+	} else {
+		return ""
+	}
+	if keywordsAssignRe.Match(body) || !ebuildHasKeywords(a.EbuildPath(pkg, currentVersion)) {
+		return ""
+	}
+	return fmt.Sprintf("::gentoo ships %s-%s without KEYWORDS, so it is holding that version back; the bump waits until ::gentoo keywords it", pkg, newVersion)
+}
+
+// declineToStage returns the check's answer for a candidate it must not stage,
+// before anything is fetched or a build environment starts: a repair of it is
+// in progress, or ::gentoo is holding the version back. nil means go on.
+func (a *Applier) declineToStage(pkg, currentVersion, newVersion string, update *PendingUpdate) *validate.EbuildResult {
+	if _, _, err := a.repairPending(pkg, newVersion); err != nil {
+		res := checkSkipped(pkg, newVersion, err.Error())
+		return &res
+	}
+	if reason := a.unkeywordedInGentoo(pkg, currentVersion, newVersion, update); reason != "" {
+		res := checkSkipped(pkg, newVersion, reason)
+		res.Gates[0].Declined = validate.DeclineHost
+		return &res
+	}
+	return nil
 }

@@ -112,6 +112,8 @@ base_from = "file"                  # where the base lives: file | tag | commit_
 base_url = "https://raw.…/VERSION"  # REQUIRED with base_from="file"
 base_pattern = '^([0-9][0-9.]*)-devel'  # …1 capture group, the base version
 base_tag_pattern = 'vulkan-sdk-([0-9.]+)'  # REQUIRED with base_from="tag"
+pin_url = "https://raw.…/prepare.py"  # the consumer's file naming the commit it builds with…
+pin_pattern = "fooRevision = '([0-9a-f]{40})'"  # …1 capture group; needs track="commit" and hold
 headers = { "User-Agent" = "bentoo-autoupdate" }
 timeout = 60                        # seconds, only for reliably slow hosts
 meta = { fetch_url = "https://…" }  # authenticated fetch; NEVER a secret
@@ -516,6 +518,7 @@ from https to http is refused too, with or without a credential. Only loopback
 | `suffix_when` | Regex gating `suffix`: the suffix is appended only to a version matching it. Omit when the probed URL *is* the pre-release channel. |
 | `min_age_days` | Minimum age, in days, of the upstream release before it is offered as a bump. A younger candidate is kept back: the current version stays, `--check` reports the package as `held` with the line `held by min_age_days: <version> published <time>, eligible <time>`, and nothing is queued. Only the newest version is considered — the gate never steps down to an older release that would pass. Requires `published_path`; absent/`0` means no gate. |
 | `published_path` | JSON path, in the same response the version came from, to the candidate's publication time as an RFC 3339 string. `{version}` is replaced by the candidate and stays one member name even when the version holds dots, so npm's registry document reads `"time.{version}"`. A missing, non-string or unparseable time **holds** the candidate and the report says why. Requires `min_age_days` and `parser = "json"`. |
+| `pin_url`, `pin_pattern` | For a library whose commit is chosen by the package that uses it. `pin_url` is that package's file naming the commit, `pin_pattern` a regex whose one capture group is the full 40-character hash. While the current ebuild holds that commit, the record is up to date, however far the library's branch has moved; once the pin moves, the update is reported `on hold` as before. A pattern that finds no full hash is the package's check error, never "up to date". Need each other, `track = "commit"` and `hold = true`: the bump is made by hand, to the pinned commit and not to the version shown, which is the branch's. The record's `headers` are not sent to `pin_url`. |
 | `cooldown_with` | Packages (bare `category/package`, sorted, never the record itself) masked and released **together** with this one by the [cooldown](#the-autoupdate-cooldown): a pair that cannot be installed apart, such as `sys-apps/ai-jail` and `sys-apps/ai-jail-bin`. `--apply` also **publishes** the group together or not at all: a bump whose partner has a pending candidate this run does not publish stays WAIT, naming that partner, and `--clean` keeps a version the partner's newest ebuild shares. Every target needs a record, and the relation is a clique — each member lists every other member — so the load and `--lint` fail naming both records of the first missing link. |
 | `cooldown_days` | The [cooldown](#the-autoupdate-cooldown)'s delay for this record's release line, overriding the block's `days=`: `0` takes the package out of the cooldown (its promotions land unmasked), `1` to `3650` sizes the wait. Written on each entry as `days=N`. Members of one `cooldown_with` group must share the same value, and `0` cannot be combined with `cooldown_with` (a group is released whole). Set it with `bentoo overlay cooldown set` and drop it with `unset` instead of editing the file (see the cooldown commands below). It replaced `cooldown_exempt`, which now fails the load naming its replacement. |
 | `cooldown_reason` | Why the record does not wait the block's days. Required with any `cooldown_days`, and refused without one — a shorter wait trades away the users' protection, so the registry records why. |
@@ -1680,6 +1683,13 @@ backends, bentoo hands in what this host knows since:
   changes go with it, as they do on the host backend. `::gentoo` stays the
   image's, and an older binary package that satisfies a dependency is taken over
   a newer ebuild, so the newer overlay does not have everything compiled again.
+- **A binary package that no longer fits is built from source.** A binary
+  package remembers the versions it was built against. When the environment
+  cannot provide one of them, the resolve fails although the same package builds
+  from source: `dev-cpp/libcmis`, built against an older boost, kept
+  `app-office/libreoffice` waiting. Emerge names the binary package at fault, and
+  the install is tried again without it. A slot conflict names none, so it still
+  waits.
 
 ##### What the proof records, and a lost environment
 
@@ -1687,7 +1697,8 @@ The stage record names what the gates ran against: the container image and
 its id, or the ISO and its tree pin (`bentoo-2026.11.12-minimal-systemd-v3.iso
 (p20261101.28ad071a)`). On the host it is the `::gentoo` sync time. When this
 host's overlay stood in for the image's, the name ends with
-`, with this host's bentoo`.
+`, with this host's bentoo`; when a dependency was built from source because
+its binary package did not fit, the name says which.
 
 When a build fails in a container or VM, bentoo asks the environment to run a
 no-op before blaming the ebuild. An environment that no longer answers (a VM
