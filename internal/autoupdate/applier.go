@@ -2872,8 +2872,8 @@ func literalReplacement(value string) string {
 // configured, performs a single agentic repair-and-retry:
 //
 //  1. Run `pkgdev manifest`; on success, return nil (no fix needed).
-//  2. A failure of the machine, or a distfile upstream has not published yet,
-//     returns without a fixer (refuseFixOn{EnvironmentFailure,UnpublishedUpstream}).
+//  2. A failure of the machine, or a distfile nobody serves yet, returns without
+//     a fixer (refuseFixOn{EnvironmentFailure,MissingDistfile}).
 //  3. If no fixer is wired, return the original error (legacy fail-fast).
 //  4. Otherwise let the fixer edit the ebuild, then re-run `pkgdev manifest`
 //     ONCE; that run — bentoo's own, not the agent's self-report — decides:
@@ -3222,11 +3222,12 @@ func environmentVerdict(firstErr error) error {
 		return fmt.Errorf("%w: %w", ErrManifestEnvironment, firstErr)
 	}
 
-	// Upstream trouble: the run hit its deadline, the server sent another file
-	// than the one asked for, or the fetcher reported a server-side HTTP error
-	// and no 4xx. None is something an ebuild edit can repair, and a fixer
-	// handed one edits a correct SRC_URI.
-	if errors.Is(firstErr, ErrManifestTimedOut) || errors.Is(firstErr, ErrDistfileIdentity) {
+	// A server's trouble: the run hit its deadline, the server sent another file
+	// than the one asked for or lacks one only this overlay publishes, or the
+	// fetcher reported a server-side HTTP error and no 4xx. None is something an
+	// ebuild edit can repair, and a fixer handed one edits a correct SRC_URI.
+	if errors.Is(firstErr, ErrManifestTimedOut) || errors.Is(firstErr, ErrDistfileIdentity) ||
+		errors.Is(firstErr, ErrOwnDistfileUnserved) {
 		return fmt.Errorf("%w: %w", ErrManifestEnvironment, firstErr)
 	}
 	if code, ok := upstreamServerError(firstErr); ok {

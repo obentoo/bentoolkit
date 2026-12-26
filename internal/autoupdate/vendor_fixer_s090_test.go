@@ -10,23 +10,25 @@ import (
 // returned as is and never reaches the LLM fixer. The converses come first:
 // a failure the step does NOT own must still reach the fixer.
 func TestVendorFailureNeverReachesTheFixer(t *testing.T) {
+	const upstreams = "https://example.org/govulncheck-1.9.0-vendor.tar.xz"
 	cases := []struct {
 		name       string
 		inherit    string
+		vendorURI  string
 		head       s090Resp
 		wantFixers int
 	}{
 		// R1.8 superseded the 503 row: a failed probe is owned now and is
 		// covered by TestVendorProbeFailureIsWarnedAndOwned. A 403 is a
 		// definite answer from a host that is not ours to repair.
-		{"not owned: vendor probe answered 403", "go-module", s090Resp{status: 403}, 1},
-		{"not a Go vendor candidate", "cargo", s090Resp{status: 404}, 1},
-		{"owned: tarball generated after a 404", "go-module", s090Resp{status: 404}, 0},
+		{"not owned: vendor probe answered 403", "go-module", s090VendorOK, s090Resp{status: 403}, 1},
+		{"not a Go vendor candidate", "cargo", upstreams, s090Resp{status: 404}, 1},
+		{"owned: tarball generated after a 404", "go-module", s090VendorOK, s090Resp{status: 404}, 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			f := s090Fixture(t, "1.9.0", tc.inherit, s090VendorOK)
-			f.tr.set(http.MethodHead, s090VendorOK, tc.head)
+			f := s090Fixture(t, "1.9.0", tc.inherit, tc.vendorURI)
+			f.tr.set(http.MethodHead, tc.vendorURI, tc.head)
 			f.exec.pkgdevFail = true
 			fx := &fakeFixer{summary: "rewrote SRC_URI"}
 			a := f.applier(t, fx)

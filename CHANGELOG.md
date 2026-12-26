@@ -28,6 +28,15 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 - What Shidashi warns of while it starts a build VM is logged. A VM that comes up
   without the ISO's binary packages compiles every dependency, for hours, and
   nothing said so.
+- A bump that needs a file only this overlay can make says so, before it downloads
+  anything. dev-util/basedpyright 1.40.3 fetched its sources, failed on the
+  `node_modules` archive we generate and upload, and was reported as "upstream has
+  not published it yet; retry later" (2026-12-25). The check asks our own server
+  first and names every file to upload.
+- That question leaves no 404 in the CDN's cache. The check used to ask for the
+  file by its public address, and the CDN then kept answering 404 after the
+  upload, for a year or until someone purged it. When the server holds the file
+  and only the CDN answers 404, the reason asks for the purge.
 
 ## [0.64.1] - 2026-12-24
 

@@ -115,21 +115,10 @@ func prefetchPlan(fetchables []vendor.Fetchable, restrict []string) []prefetchIt
 	return out
 }
 
-// prefetchStagedDistfiles downloads the staged candidate's missing distfiles
-// into distdir in parallel, before pkgdev manifest runs, so pkgdev finds them
-// present and only digests them. It is best effort and never fails the
-// package: a file it could not download is left absent, and pkgdev fetches it
-// as it always has. A file only ever appears under its final name once it is
-// complete. Nothing is checked here: checkDistfileIdentity reads the files
-// after pkgdev, so it covers the ones pkgdev fetched too.
-//
-// It returns the plan it worked from, for the checks that follow the manifest
-// run; nil when the candidate's SRC_URI could not be read.
-//
-// ctx is the manifest run's own context, so the watch's stall timeout and
-// ceiling bound the prefetch too, and the bytes it writes into distdir count
-// as the run's progress.
-func (s *sweeper) prefetchStagedDistfiles(ctx context.Context, stagedRoot, pkg, version, distdir string) []prefetchItem {
+// stagedDistfiles reads what the staged candidate fetches from its expanded
+// SRC_URI. It returns nil when that cannot be read: nothing is prefetched or
+// checked then, and pkgdev downloads every file as it always has.
+func (s *sweeper) stagedDistfiles(ctx context.Context, stagedRoot, pkg, version string) []prefetchItem {
 	if s.httpClient == nil {
 		return nil
 	}
@@ -150,9 +139,23 @@ func (s *sweeper) prefetchStagedDistfiles(ctx context.Context, stagedRoot, pkg, 
 			"package", pkg, "version", version, "reason", "cannot parse the candidate's fetchables", "error", err)
 		return nil
 	}
-	items := prefetchPlan(fetchables, restrict)
+	return prefetchPlan(fetchables, restrict)
+}
+
+// prefetchStagedDistfiles downloads the items missing from distdir in parallel,
+// before pkgdev manifest runs, so pkgdev finds them present and only digests
+// them. It is best effort and never fails the package: a file it could not
+// download is left absent, and pkgdev fetches it as it always has. A file only
+// ever appears under its final name once it is complete. Nothing is checked
+// here: checkDistfileIdentity reads the files after pkgdev, so it covers the
+// ones pkgdev fetched too.
+//
+// ctx is the manifest run's own context, so the watch's stall timeout and
+// ceiling bound the prefetch too, and the bytes it writes into distdir count
+// as the run's progress.
+func (s *sweeper) prefetchStagedDistfiles(ctx context.Context, pkg, version, distdir string, items []prefetchItem) {
 	if len(items) == 0 {
-		return nil
+		return
 	}
 
 	s.reporter.TaskStage(pkg, "prefetch")
@@ -162,7 +165,7 @@ func (s *sweeper) prefetchStagedDistfiles(ctx context.Context, stagedRoot, pkg, 
 	if stats.Fetched == 0 && stats.Failed == 0 {
 		s.log.Debug("prefetch: every distfile already present",
 			"package", pkg, "version", version, "present", stats.Present)
-		return items
+		return
 	}
 	attrs := []any{"package", pkg, "version", version, "fetched", stats.Fetched, "bytes", stats.Bytes,
 		"failed", stats.Failed, "present", stats.Present, "jobs", s.manifestLimits.withDefaults().FetchJobs,
@@ -178,7 +181,6 @@ func (s *sweeper) prefetchStagedDistfiles(ctx context.Context, stagedRoot, pkg, 
 		s.reporter.Log("info", fmt.Sprintf(i18n.TCount("prefetched %d distfile(s) in parallel for %s", stats.Fetched),
 			stats.Fetched, pkg))
 	}
-	return items
 }
 
 // prefetchDistfiles downloads every item absent from distdir with a pool of
