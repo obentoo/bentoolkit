@@ -73,7 +73,7 @@ func Classify(entry io.Reader, hosts []string) (c Candidate, ok bool, err error)
 		return Candidate{}, false, nil
 	}
 	vend, src := fetchables[vendorIdx], fetchables[1-vendorIdx]
-	if !hostAllowed(vend.URI, hosts) {
+	if !HostAllowed(vend.URI, hosts) {
 		return Candidate{}, false, nil
 	}
 	return Candidate{
@@ -131,9 +131,9 @@ func readEntry(entry io.Reader) (inherit, srcURI, restrict string, err error) {
 	return inherit, srcURI, restrict, nil
 }
 
-// hostAllowed reports whether uri's host, lower-cased, is one of hosts. The
+// HostAllowed reports whether uri's host, lower-cased, is one of hosts. The
 // host comes from net/url, so userinfo, port and path never take part.
-func hostAllowed(uri string, hosts []string) bool {
+func HostAllowed(uri string, hosts []string) bool {
 	u, err := url.Parse(uri)
 	if err != nil {
 		return false

@@ -179,10 +179,10 @@ func (s *sweeper) publishedFetchables(category, pkgName, version string) []publi
 
 // refuseFixOnMissingDistfile returns why a failed manifest step has to wait
 // when it lacks a distfile no ebuild edit can bring: the file's host did not
-// answer, or upstream has not published the file yet. nil leaves the failure
-// to the LLM fixer. Only a staged candidate is classified: its expanded SRC_URI
-// is read with egencache, and its private distdir says which files the run
-// could not fetch.
+// answer, this overlay's own server does not hand it out, or upstream has not
+// published it yet. nil leaves the failure to the LLM fixer. Only a staged
+// candidate is classified: its expanded SRC_URI is read with egencache, and its
+// private distdir says which files the run could not fetch.
 func (a *Applier) refuseFixOnMissingDistfile(ctx context.Context, sw *sweeper, cand candidatePaths,
 	pkg, version, distdir string, firstErr error) error {
 	if !cand.staged || sw.httpClient == nil || distdir == "" {
@@ -207,6 +207,9 @@ func (a *Applier) refuseFixOnMissingDistfile(ctx context.Context, sw *sweeper, c
 
 	// First, because it asks no server: the prefetch already knows.
 	if err := a.refuseFixOnUnreachableUpstream(sw, pkg, version, items, present, firstErr); err != nil {
+		return err
+	}
+	if err := a.refuseFixOnUnservedOwnDistfile(ctx, sw, pkg, version, items, present, firstErr); err != nil {
 		return err
 	}
 	published := sw.publishedFetchables(category, pkgName, version)

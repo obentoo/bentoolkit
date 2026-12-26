@@ -307,7 +307,7 @@ func TestPrefetchStagedDistfilesReadsTheCandidate(t *testing.T) {
 	s := newPrefetchSweeper(t, ManifestLimits{}, withSweeperExec(eg.fn), withSweeperLogger(slog.New(slog.NewJSONHandler(&logs, nil))))
 	distdir := t.TempDir()
 
-	s.prefetchStagedDistfiles(context.Background(), staged, "dev-util/foo", "2", distdir)
+	s.prefetchStagedDistfiles(t.Context(), "dev-util/foo", "2", distdir, s.stagedDistfiles(t.Context(), staged, "dev-util/foo", "2"))
 
 	if got := dirNames(t, distdir); !reflect.DeepEqual(got, []string{"foo-2.tar.gz", "serde-1.0.crate"}) {
 		t.Errorf("distdir = %v, want both http distfiles and no mirror:// one", got)
@@ -329,7 +329,7 @@ func TestPrefetchStagedDistfilesSkipsFetchRestricted(t *testing.T) {
 	}
 	s := newPrefetchSweeper(t, ManifestLimits{}, withSweeperExec(eg.fn))
 	distdir := t.TempDir()
-	s.prefetchStagedDistfiles(context.Background(), staged, "dev-util/foo", "2", distdir)
+	s.prefetchStagedDistfiles(t.Context(), "dev-util/foo", "2", distdir, s.stagedDistfiles(t.Context(), staged, "dev-util/foo", "2"))
 	if srv.hits.Load() != 0 || len(dirNames(t, distdir)) != 0 {
 		t.Errorf("a fetch-restricted package was prefetched (hits %d)", srv.hits.Load())
 	}
@@ -342,14 +342,14 @@ func TestPrefetchStagedDistfilesNeverFailsTheRun(t *testing.T) {
 	eg := &prefetchEgencache{path: filepath.Join(staged, "metadata", "md5-cache", "dev-util", "foo-2")}
 	s := newPrefetchSweeper(t, ManifestLimits{}, withSweeperExec(eg.fn))
 	distdir := t.TempDir()
-	s.prefetchStagedDistfiles(context.Background(), staged, "dev-util/foo", "2", distdir)
+	s.prefetchStagedDistfiles(t.Context(), "dev-util/foo", "2", distdir, s.stagedDistfiles(t.Context(), staged, "dev-util/foo", "2"))
 	if eg.calls != 1 || len(dirNames(t, distdir)) != 0 {
 		t.Errorf("egencache calls = %d, distdir = %v", eg.calls, dirNames(t, distdir))
 	}
 
 	// No HTTP client: nothing runs at all.
 	bare := newSweeper(t.TempDir(), withSweeperExec(eg.fn))
-	bare.prefetchStagedDistfiles(context.Background(), staged, "dev-util/foo", "2", distdir)
+	bare.prefetchStagedDistfiles(t.Context(), "dev-util/foo", "2", distdir, bare.stagedDistfiles(t.Context(), staged, "dev-util/foo", "2"))
 	if eg.calls != 1 {
 		t.Errorf("a sweeper without an HTTP client ran egencache")
 	}

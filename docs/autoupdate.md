@@ -1158,7 +1158,7 @@ Each planned bump ends in one of four states, shown in the STATE column of
 | State | Meaning | What to do |
 |---|---|---|
 | READY | proven at the depth the policy asked for | `--apply` may publish it |
-| WAIT | only the environment stood in the way: a missing or blocking package, an upstream timeout or 5xx, a host that does not answer, a file upstream has not published yet or served wrong, a full disk, another bump this one requires | run the check again later, or fix the host |
+| WAIT | only the environment stood in the way: a missing or blocking package, an upstream timeout or 5xx, a host that does not answer, a file upstream has not published yet or served wrong, a file of this overlay's own nobody has uploaded, a full disk, another bump this one requires | run the check again later, or do what the reason asks: upload the file, fix the host |
 | HUMAN | a gate failed, the candidate itself could not be read, or nothing recorded whose fault it was | look at the ebuild or the registry entry |
 | EXCLUDED | the policy asked for no gate (`depth = none`) | nothing was proven; raise the depth to validate it |
 
@@ -1804,6 +1804,23 @@ rewrites SRC_URI, and the fixer is not called:
 app-arch/rpm-6.1.1: upstream HAS published rpm-6.1.1.tar.bz2, at https://github.com/rpm-software-management/rpm/releases/download/rpm-6.1.1-release/rpm-6.1.1.tar.bz2 (an asset of the release https://api.github.com/repos/rpm-software-management/rpm/releases/latest lists), but SRC_URI fetches https://ftp.osuosl.org/pub/rpm/releases/rpm-6.1.x/rpm-6.1.1.tar.bz2, which answers HTTP 404; point the ebuild's SRC_URI at the release asset by hand …
 ```
 
+**A file of this overlay's own that is not uploaded.** Some distfiles exist only
+because this overlay makes them: a `node_modules` archive, or a vendor tarball
+the [vendor step](#vendor-tarballs) cannot build. A distfile is one of those when
+every address `SRC_URI` gives for it is on a host of `autoupdate.vendor.hosts`; a
+copy kept beside upstream's address is not. Before the manifest step downloads
+anything, the check asks that host for each such file it does not have here. A
+`404` ends the bump there, WAIT, and the reason names every file to upload:
+
+```text
+dev-util/basedpyright-1.40.3: … this overlay's own distfile is not served: HTTP 404 from https://distfiles.obentoo.org/basedpyright-node_modules-1.40.3.tar.xz; generate and upload it, waiting does not bring it …
+```
+
+The question goes past the CDN's cache, so it leaves no 404 there for the users
+of the file. When the host holds the file and only its CDN still answers `404`,
+left by a request older than the upload, the reason asks for that address to be
+purged instead. Any other answer, or none, stops nothing.
+
 **A file that is not the one its address names.** A new version has no digest to
 compare with, so whatever the server sent would be digested and published, and
 users who later download the right file would fail on it. After `pkgdev
@@ -2234,9 +2251,11 @@ rule that does not cache 404s avoids the purge.
 
 To keep a run from creating that cached 404 itself, every request made before
 the tarball is known to exist carries a fresh `?bentoo-verify=<n>` query string:
-the `--check` probe that decides to generate the tarball, and the `--apply`
-check for a manual upload. The bare URL, the one users fetch, is asked only
-after the origin has served the right bytes.
+the `--check` probe that decides to generate the tarball, its question for any
+other file of this overlay's own
+([above](#how-many-manifest-runs-download-at-once-and-when-one-is-stopped)), and
+the `--apply` check for a manual upload. The bare URL, the one users fetch, is
+asked only after the origin has served the right bytes.
 
 `--timeout` (see [Timeouts](behaviour.md#timeouts)) also bounds the HEAD probe
 of an `--apply` run.
