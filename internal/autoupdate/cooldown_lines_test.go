@@ -61,7 +61,7 @@ func TestCooldownLineFilter_AnInstalledVersionSpeaksForItsOwnLine(t *testing.T) 
 
 // Without the registry nothing tells "@stable" from "@testing"; a slot still
 // does, and a plain record never had a second line.
-func TestCooldownLineFilter_WithoutARegistryALabelledLineWaitsForTime(t *testing.T) {
+func TestCooldownLineFilter_WithoutARegistryNothingSpeaksForALabelledLine(t *testing.T) {
 	filter := CooldownLineFilter(nil, t.TempDir(), nil)
 	for line, want := range map[string]bool{
 		"app-editors/zed@stable": false,
@@ -98,13 +98,13 @@ func TestCooldownLineFilter_AManualEntryIsReadFromTheTree(t *testing.T) {
 	// No record's line holds the version: the whole package answers, as before.
 	manual.Version = "20.1.0"
 	if !filter(manual, "26.4.0", "26") {
-		t.Error("a manual entry no record's line holds lost its release by installation")
+		t.Error("the installed 26 did not speak for a manual entry no record's line holds")
 	}
 }
 
 // With the package directory unreadable nothing says which of its lines a
-// manual entry is of, so no installed version releases it.
-func TestCooldownLineFilter_AnUnreadableTreeLeavesAManualEntryToTime(t *testing.T) {
+// manual entry is of, so no installed version speaks for it.
+func TestCooldownLineFilter_InAnUnreadableTreeNothingSpeaksForAManualEntry(t *testing.T) {
 	const pkg = "net-libs/nodejs"
 	overlay := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(overlay, "net-libs"), 0o755); err != nil {

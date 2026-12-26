@@ -2235,7 +2235,7 @@ msgstr ""
 msgid ""
 "The autoupdate cooldown keeps every version the autoupdate promotes masked in\n"
 "profiles/package.mask (the managed bentoo-cooldown block) until it is released:\n"
-"by time (days= on the BEGIN line), by installation from ::bentoo, or by hand.\n"
+"by time (days= on the BEGIN line) or by hand.\n"
 ".autoupdate/cooldown.unmask lists the same atoms for a host that wants them now."
 msgstr ""
 
@@ -2276,15 +2276,11 @@ msgid "masked  %s (eligible %s)\n"
 msgstr ""
 
 #: cmd/bentoo/overlay_cooldown.go
-msgid "Release every entry that is due (elapsed, installed, stale), outside an apply"
+msgid "Release every entry that is due (elapsed, stale), outside an apply"
 msgstr ""
 
 #: cmd/bentoo/overlay_cooldown.go
 msgid "print what would be lifted and write nothing"
-msgstr ""
-
-#: cmd/bentoo/overlay_cooldown.go
-msgid "system root whose var/db/pkg releases entries by installation"
 msgstr ""
 
 #: cmd/bentoo/overlay_cooldown.go
@@ -2305,10 +2301,6 @@ msgstr ""
 
 #: cmd/bentoo/overlay_cooldown_set.go
 msgid "run the cooldown sweep right after the write"
-msgstr ""
-
-#: cmd/bentoo/overlay_cooldown_set.go
-msgid "system root whose var/db/pkg releases entries by installation (with --sweep)"
 msgstr ""
 
 #: cmd/bentoo/overlay_cooldown_set.go

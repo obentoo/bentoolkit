@@ -2477,12 +2477,12 @@ msgstr "Inspeccionar y gestionar el cooldown de autoupdate"
 msgid ""
 "The autoupdate cooldown keeps every version the autoupdate promotes masked in\n"
 "profiles/package.mask (the managed bentoo-cooldown block) until it is released:\n"
-"by time (days= on the BEGIN line), by installation from ::bentoo, or by hand.\n"
+"by time (days= on the BEGIN line) or by hand.\n"
 ".autoupdate/cooldown.unmask lists the same atoms for a host that wants them now."
 msgstr ""
 "El cooldown de la autoupdate mantiene enmascarada cada versión que la autoupdate promueve en\n"
 "profiles/package.mask (el bloque gestionado bentoo-cooldown) hasta que se publique:\n"
-"por tiempo (days= en la línea BEGIN), por instalación desde ::bentoo o manualmente.\n"
+"por tiempo (days= en la línea BEGIN) o manualmente.\n"
 ".autoupdate/cooldown.unmask enumera los mismos átomos para un host que los quiere ahora."
 
 #: cmd/bentoo/overlay_cooldown.go
@@ -2522,16 +2522,12 @@ msgid "masked  %s (eligible %s)\n"
 msgstr "enmascarado  %s (elegible %s)\n"
 
 #: cmd/bentoo/overlay_cooldown.go
-msgid "Release every entry that is due (elapsed, installed, stale), outside an apply"
-msgstr "Liberar todas las entradas que deban liberarse (elapsed, installed, stale), fuera de una ejecución de apply"
+msgid "Release every entry that is due (elapsed, stale), outside an apply"
+msgstr "Liberar todas las entradas que deban liberarse (elapsed, stale), fuera de una ejecución de apply"
 
 #: cmd/bentoo/overlay_cooldown.go
 msgid "print what would be lifted and write nothing"
 msgstr "mostrar lo que se eliminaría y no escribir nada"
-
-#: cmd/bentoo/overlay_cooldown.go
-msgid "system root whose var/db/pkg releases entries by installation"
-msgstr "raíz del sistema cuya var/db/pkg libera entradas por instalación"
 
 #: cmd/bentoo/overlay_cooldown.go
 msgid "nothing to lift"
@@ -2552,10 +2548,6 @@ msgstr "imprimir el diff y no escribir nada"
 #: cmd/bentoo/overlay_cooldown_set.go
 msgid "run the cooldown sweep right after the write"
 msgstr "ejecutar el sweep del cooldown justo después de la escritura"
-
-#: cmd/bentoo/overlay_cooldown_set.go
-msgid "system root whose var/db/pkg releases entries by installation (with --sweep)"
-msgstr "raíz del sistema cuyo var/db/pkg libera entradas por instalación (con --sweep)"
 
 #: cmd/bentoo/overlay_cooldown_set.go
 msgid "Set a registry record's cooldown_days and cooldown_reason"
@@ -5765,6 +5757,12 @@ msgstr[1] "Se han eliminado %d elementos."
 #: misc/safety/bentoo-secure-delete.desktop.in
 msgid "Delete permanently (Bentoo code)"
 msgstr "Eliminar permanentemente (código Bentoo)"
+
+#~ msgid "system root whose var/db/pkg releases entries by installation"
+#~ msgstr "raíz del sistema cuya var/db/pkg libera entradas por instalación"
+
+#~ msgid "system root whose var/db/pkg releases entries by installation (with --sweep)"
+#~ msgstr "raíz del sistema cuyo var/db/pkg libera entradas por instalación (con --sweep)"
 
 #~ msgid "Review the diff before it is published: 'bentoo overlay diff'"
 #~ msgstr "Revise el diff antes de publicarlo: 'bentoo overlay diff'"

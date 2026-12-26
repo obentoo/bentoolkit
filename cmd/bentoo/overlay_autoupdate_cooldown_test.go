@@ -8,10 +8,10 @@ package main
 // options; the newApplier seam only APPENDS the hermetic ones (every child
 // process is `true`, isolation reported verified, the registry pin a no-op).
 //
-// Contract: design.md "Applier integration" — "Apply entry (runApplyAll and
-// the single-package path): call Sweep with time.Now() and pkgdb BEFORE
-// checking candidates, then save, then continue. Lifts are reported in the
-// run summary." R3.1: the sweep runs when an apply run STARTS.
+// Contract: design.md "Applier integration" — the apply entry (runApplyAll and
+// the single-package path) calls Sweep with time.Now() BEFORE checking
+// candidates, then saves, then continues. Lifts are reported in the run
+// summary. R3.1: the sweep runs when an apply run STARTS.
 //
 // The hostile half of R3.1 is ORDER. Plant an entry for dev-test/cda-foo-1.0.0
 // whose clock ran out years ago and a pending bump of the same package to

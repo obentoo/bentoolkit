@@ -1,8 +1,7 @@
 package main
 
-// An installed version releases the masked versions of its own release line
-// and of no other, in `cooldown sweep` (the apply-start sweep is the same
-// function) and in the `installed` column of `cooldown status`.
+// What this host has installed is shown by `cooldown status`, for the release
+// line it belongs to and no other, and releases nothing.
 
 import (
 	"encoding/json"
@@ -56,18 +55,25 @@ func plantTwoLines(t *testing.T, c *testCLI) (pkgdbRoot string) {
 	return pkgdbRoot
 }
 
-func TestCooldownSweepCmd_AnInstalledVersionReleasesItsOwnLineOnly(t *testing.T) {
-	c := newTestCLI(t)
-	root := plantTwoLines(t, c)
+// The host that runs the autoupdate links cooldown.unmask and installs a bump
+// the day it is masked. 15 versions left the cooldown that way, for every user,
+// 16 hours after they were masked (2026-12-25).
+func TestCooldown_AnInstalledVersionReleasesNothing(t *testing.T) {
+	for name, args := range map[string][]string{
+		"cooldown sweep":    {"overlay", "cooldown", "sweep"},
+		"start of an apply": {"overlay", "autoupdate", "--apply", "all"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := cooldownApplyCLI(t)
+			c.deps.cooldownPkgdbRoot = plantTwoLines(t, c)
+			seedCooldownPending(t, c)
 
-	stdout, stderr, code := c.Run("overlay", "cooldown", "sweep", "--pkgdb-root", root)
-	if code != 0 {
-		t.Fatalf("sweep exited %d\nstderr: %s", code, stderr)
+			if _, stderr, code := c.Run(args...); code != 0 {
+				t.Fatalf("%v exited %d\nstderr: %s", args, code, stderr)
+			}
+			expectAtoms(t, c, "=dev-test/two-26.8.4", "=dev-test/two-27.2.0")
+		})
 	}
-	if !strings.Contains(stdout, "dev-test/two-27.2.0 (installed)") {
-		t.Errorf("the installed testing version was not released:\n%s", stdout)
-	}
-	expectAtoms(t, c, "=dev-test/two-26.8.4")
 }
 
 func TestCooldownStatus_InstalledAnswersForTheEntrysLine(t *testing.T) {

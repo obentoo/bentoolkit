@@ -38,41 +38,34 @@ func ebuildExistsFn(overlayPath string) func(pkg, ver string) bool {
 
 // sweepCooldown loads the block of overlayPath, reconciles its entries with the
 // registry as it stands now (cooldownReconcile), and applies every release
-// rule: elapsed, installed under pkgdbRoot, stale. It logs one Warn per
-// entry dated in the future and per stale lift, one Info per lift, and one
-// Warn when the installed-package database cannot be read. It does not
-// save. A nil block with a nil error is cooldown disabled.
-func sweepCooldown(ctx context.Context, log *slog.Logger, overlayPath, pkgdbRoot string, confirms []cooldown.Confirm) (*cooldown.Block, []cooldown.Lift, error) {
+// rule: elapsed and stale. It logs one Warn per entry dated in the future and
+// per stale lift, and one Info per lift. It does not save. A nil block with a
+// nil error is cooldown disabled.
+func sweepCooldown(log *slog.Logger, overlayPath string) (*cooldown.Block, []cooldown.Lift, error) {
 	block, err := cooldown.Load(overlayPath)
 	if err != nil || block == nil {
 		return nil, nil, err
-	}
-	records := cooldownRecords(log, overlayPath)
-	inst, err := cooldown.NewPkgdbInstalledContext(ctx, pkgdbRoot, autoupdate.CooldownLineFilter(log, overlayPath, records))
-	if err != nil {
-		log.Warn("cooldown: release by installation skipped this run", "root", pkgdbRoot, "err", err)
-		inst = nil
 	}
 	now := time.Now().UTC()
 	for _, e := range block.Future(now) {
 		log.Warn("cooldown: entry dated in the future, read as now", "package", e.Package, "version", e.Version,
 			"since", e.Since.Format(time.RFC3339))
 	}
-	reconciled := cooldownReconcile(log, block, records)
-	lifts, rest := cooldown.Sweep(block, now, inst, confirms, ebuildExistsFn(overlayPath))
+	reconciled := cooldownReconcile(log, block, cooldownRecords(log, overlayPath))
+	lifts, rest := cooldown.Sweep(block, now, nil, ebuildExistsFn(overlayPath))
 	lifts = append(reconciled, lifts...)
 	logCooldownLifts(log, lifts)
 	return rest, lifts, nil
 }
 
-// cooldownRecords is the registry as the release rules read it, nil when it
-// cannot be read. That is warned about and not fatal: the time rules need no
+// cooldownRecords is the registry as the cooldown reads it, nil when it cannot
+// be read. That is warned about and not fatal: the time rules need no
 // registry, and refusing them would keep every entry masked over an unrelated
 // typo.
 func cooldownRecords(log *slog.Logger, overlayPath string) map[string]registry.PackageConfig {
 	cfg, err := registry.LoadPackagesConfig(overlayPath)
 	if err != nil {
-		log.Warn("cooldown: the registry cannot be read; masked entries keep the cooldown_days they were masked with, and no installed version speaks for a labelled line (cat/pkg@label)", "err", err)
+		log.Warn("cooldown: the registry cannot be read; masked entries keep the cooldown_days they were masked with, and a labelled line (cat/pkg@label) reads as not installed", "err", err)
 		return nil
 	}
 	return cfg.Packages
@@ -112,7 +105,7 @@ func logCooldownLifts(log *slog.Logger, lifts []cooldown.Lift) {
 // with every promotion that needs an entry refused; a failed save
 // stops the run before anything is staged.
 func (ar *autoupdateRun) cooldownApplyStart(ctx context.Context, overlayPath string) (cooldownRun, error) {
-	block, lifts, err := sweepCooldown(ctx, ar.log(), overlayPath, ar.deps.cooldownPkgdbRoot, nil)
+	block, lifts, err := sweepCooldown(ar.log(), overlayPath)
 	if err != nil {
 		ar.log().Error("cooldown: the block cannot be read; every promotion that needs an entry is refused this run", "err", err)
 		output.Error.Printf("cooldown: %v\n", err)
