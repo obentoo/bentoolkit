@@ -75,7 +75,7 @@ func TestCooldownReplace_TheLineWaitIsBounded(t *testing.T) {
 	if want := queueT0.Add(day(21)); !b.EntryEligible(cand).Equal(want) {
 		t.Errorf("EntryEligible = %s, want %s (First + 3×7 days)", b.EntryEligible(cand), want)
 	}
-	lifts, rest := cooldown.Sweep(b, queueT0.Add(day(21)), nil, nil, everyEbuildExists)
+	lifts, rest := cooldown.Sweep(b, queueT0.Add(day(21)), nil, everyEbuildExists)
 	if len(lifts) != 1 || lifts[0].Reason != "elapsed" || len(rest.Entries) != 0 {
 		t.Errorf("lifts=%v rest=%+v, want the current candidate released as elapsed", lifts, rest.Entries)
 	}

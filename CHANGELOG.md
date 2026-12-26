@@ -9,6 +9,23 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Changed
+
+- Having a version installed no longer releases it from the cooldown. The host
+  that runs the autoupdate links `.autoupdate/cooldown.unmask` and installs a bump
+  the day it is masked, so its next `--apply` released that bump to every user of
+  the overlay: on 2026-12-25, 15 versions left 16 hours after they were masked
+  instead of after 7 days. A version now leaves by time, by an advisory, by the
+  registry's `cooldown_days`, or by `bentoo overlay cooldown confirm`. Linking
+  `cooldown.unmask` still gives a host every bump at once, and the `installed`
+  column of `cooldown status` stays, as information.
+
+### Removed
+
+- The `--pkgdb-root` flag of `overlay cooldown sweep`, `set` and `unset`. It named
+  the root whose installed packages released entries. `cooldown status` keeps its
+  own.
+
 ### Fixed
 
 - The `container` and `vm` backends prove a bump that needs something newer than

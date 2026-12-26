@@ -23,21 +23,19 @@ import (
 
 // cooldownEditOpts are the flags the two subcommands share.
 type cooldownEditOpts struct {
-	allLines  bool
-	dryRun    bool
-	sweep     bool
-	pkgdbRoot string
+	allLines bool
+	dryRun   bool
+	sweep    bool
 }
 
 func (o *cooldownEditOpts) register(cmd *cobra.Command) {
 	cmd.Flags().BoolVar(&o.allLines, "all-lines", false, i18n.N("let a bare cat/pkg stand for every record of the package (each @series and :slot)"))
 	cmd.Flags().BoolVar(&o.dryRun, "dry-run", false, i18n.N("print the diff and write nothing"))
 	cmd.Flags().BoolVar(&o.sweep, "sweep", false, i18n.N("run the cooldown sweep right after the write"))
-	cmd.Flags().StringVar(&o.pkgdbRoot, "pkgdb-root", o.pkgdbRoot, i18n.N("system root whose var/db/pkg releases entries by installation (with --sweep)"))
 }
 
-func newCooldownSetCmd(d *deps) *cobra.Command {
-	opts := cooldownEditOpts{pkgdbRoot: d.cooldownPkgdbRoot}
+func newCooldownSetCmd() *cobra.Command {
+	var opts cooldownEditOpts
 	var days int
 	var reason string
 	cmd := &cobra.Command{
@@ -69,8 +67,8 @@ The change acts on the versions already masked at the next --apply or
 	return cmd
 }
 
-func newCooldownUnsetCmd(d *deps) *cobra.Command {
-	opts := cooldownEditOpts{pkgdbRoot: d.cooldownPkgdbRoot}
+func newCooldownUnsetCmd() *cobra.Command {
+	var opts cooldownEditOpts
 	cmd := &cobra.Command{
 		Use:   "unset <record-key>...",
 		Short: i18n.N("Drop a registry record's cooldown override: it waits the block's days again"),
@@ -93,8 +91,7 @@ The change acts on the versions already masked at the next --apply or
 // runCooldownEdit is the shared body of set and unset: lock, plan, report,
 // write, and the optional sweep.
 func runCooldownEdit(cmd *cobra.Command, verb string, opts cooldownEditOpts, req registry.CooldownRequest) error {
-	ctx := commandContext(cmd)
-	log := logging.FromContext(ctx)
+	log := logging.FromContext(commandContext(cmd))
 	if opts.dryRun && opts.sweep {
 		return failWith(1, fmt.Errorf("cooldown %s: --sweep writes the cooldown block and cannot be combined with --dry-run", verb))
 	}
@@ -153,7 +150,7 @@ func runCooldownEdit(cmd *cobra.Command, verb string, opts cooldownEditOpts, req
 		fmt.Println("  " + i18n.T("It acts on the versions already masked at the next --apply or 'bentoo overlay cooldown sweep'."))
 		return nil
 	}
-	block, lifts, err := sweepCooldown(ctx, log, overlayPath, opts.pkgdbRoot, nil)
+	block, lifts, err := sweepCooldown(log, overlayPath)
 	if err != nil {
 		return failWith(1, fmt.Errorf("cooldown %s: the registry was written but the sweep failed: %w", verb, err))
 	}

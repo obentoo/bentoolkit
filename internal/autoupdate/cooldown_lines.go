@@ -12,19 +12,19 @@ import (
 	"github.com/obentoo/bentoolkit/internal/common/logging"
 )
 
-// CooldownLineFilter tells the cooldown which installed versions speak for a
-// masked one: those of its own release line. Read by package name alone,
-// app-office/libreoffice-l10n 27.2.0.1_pre, installed, released the masked
-// 26.8.4.1 of the stable line after two of its seven days (2026-12-24).
+// CooldownLineFilter tells `cooldown status` which installed versions speak for
+// a masked one: those of its own release line. Read by package name alone, an
+// installed app-office/libreoffice-l10n 27.2.0.1_pre spoke for the masked
+// 26.8.4.1 of the stable line (2026-12-24).
 //
 //   - An entry names its line, the registry key; the record's slot and series
 //     decide.
 //   - An entry with no line (a manual add) belongs to the lines whose versions
 //     in the tree hold it. When none does, every version of the package counts;
-//     when the tree cannot be read, none does and time alone releases it.
+//     when the tree cannot be read, none does.
 //   - A labelled line ("@testing") whose record is gone, or whose registry
 //     could not be read, has lost the series that told it apart: no installed
-//     version speaks for it and time alone releases it.
+//     version speaks for it.
 func CooldownLineFilter(log *slog.Logger, overlayPath string, cfgs map[string]registry.PackageConfig) cooldown.LineFilter {
 	log = logging.OrDiscard(log)
 	inLine := func(key, version, slot string) bool {
@@ -40,7 +40,7 @@ func CooldownLineFilter(log *slog.Logger, overlayPath string, cfgs map[string]re
 		}
 		lines, err := linesHolding(log, overlayPath, e, cfgs)
 		if err != nil {
-			log.Warn("cooldown: the release line of a manual entry cannot be told; time alone releases it", "package", e.Package, "version", e.Version, "err", err)
+			log.Warn("cooldown: the release line of a manual entry cannot be told; it reads as not installed", "package", e.Package, "version", e.Version, "err", err)
 			return false
 		}
 		return len(lines) == 0 || slices.ContainsFunc(lines, func(key string) bool { return inLine(key, version, slot) })

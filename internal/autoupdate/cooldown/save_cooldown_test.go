@@ -202,7 +202,7 @@ func TestCooldownSave_ALiftRemovesTheAtomFromBothFiles(t *testing.T) {
 	}
 
 	b = loadOrFatal(t, root)
-	_, rest := cooldown.Sweep(b, time.Now().UTC(), nil,
+	_, rest := cooldown.Sweep(b, time.Now().UTC(),
 		[]cooldown.Confirm{confirmOf("sys-apps/foo", "1.0")}, everyEbuildExists)
 	if rest == nil {
 		t.Fatal("Sweep returned a nil remaining block")

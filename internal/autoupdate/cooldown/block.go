@@ -1,7 +1,6 @@
 // Package cooldown is the autoupdate cooldown block as a value: the managed
 // section of an overlay's profiles/package.mask that holds every freshly
-// promoted version masked until it is released by time, by installation or by
-// hand.
+// promoted version masked until it is released by time or by hand.
 //
 // The block is a contract read by Portage (it is a plain package.mask
 // section), by bentoolkit and by the tray. Its shape is fixed here:

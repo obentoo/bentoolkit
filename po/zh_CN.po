@@ -2410,12 +2410,12 @@ msgstr "检查并驱动自动更新冷却期"
 msgid ""
 "The autoupdate cooldown keeps every version the autoupdate promotes masked in\n"
 "profiles/package.mask (the managed bentoo-cooldown block) until it is released:\n"
-"by time (days= on the BEGIN line), by installation from ::bentoo, or by hand.\n"
+"by time (days= on the BEGIN line) or by hand.\n"
 ".autoupdate/cooldown.unmask lists the same atoms for a host that wants them now."
 msgstr ""
 "自动更新冷却期会将自动更新所提升的每个版本都屏蔽在\n"
 "profiles/package.mask（受管理的 bentoo-cooldown 块），直到其发布：\n"
-"按时间（BEGIN 行上的 days=）、通过从 ::bentoo 安装，或手动。\n"
+"按时间（BEGIN 行上的 days=）或手动。\n"
 ".autoupdate/cooldown.unmask 为现在需要这些版本的宿主机列出了相同的原子。"
 
 #: cmd/bentoo/overlay_cooldown.go
@@ -2455,16 +2455,12 @@ msgid "masked  %s (eligible %s)\n"
 msgstr "已屏蔽  %s（符合条件 %s）\n"
 
 #: cmd/bentoo/overlay_cooldown.go
-msgid "Release every entry that is due (elapsed, installed, stale), outside an apply"
-msgstr "在 apply 之外释放所有已到期的条目（elapsed、installed、stale）"
+msgid "Release every entry that is due (elapsed, stale), outside an apply"
+msgstr "在 apply 之外释放所有已到期的条目（elapsed、stale）"
 
 #: cmd/bentoo/overlay_cooldown.go
 msgid "print what would be lifted and write nothing"
 msgstr "打印将要解除的内容，但不写入任何内容"
-
-#: cmd/bentoo/overlay_cooldown.go
-msgid "system root whose var/db/pkg releases entries by installation"
-msgstr "其 var/db/pkg 按安装情况释放条目的系统根目录"
 
 #: cmd/bentoo/overlay_cooldown.go
 msgid "nothing to lift"
@@ -2485,10 +2481,6 @@ msgstr "打印 diff，不写入任何内容"
 #: cmd/bentoo/overlay_cooldown_set.go
 msgid "run the cooldown sweep right after the write"
 msgstr "写入后立即运行 cooldown sweep"
-
-#: cmd/bentoo/overlay_cooldown_set.go
-msgid "system root whose var/db/pkg releases entries by installation (with --sweep)"
-msgstr "按安装情况释放条目所依据的 var/db/pkg 所在系统根（配合 --sweep）"
 
 #: cmd/bentoo/overlay_cooldown_set.go
 msgid "Set a registry record's cooldown_days and cooldown_reason"
@@ -5563,6 +5555,12 @@ msgstr[0] "已删除 %d 个项目。"
 #: misc/safety/bentoo-secure-delete.desktop.in
 msgid "Delete permanently (Bentoo code)"
 msgstr "永久删除（Bentoo 代码）"
+
+#~ msgid "system root whose var/db/pkg releases entries by installation"
+#~ msgstr "其 var/db/pkg 按安装情况释放条目的系统根目录"
+
+#~ msgid "system root whose var/db/pkg releases entries by installation (with --sweep)"
+#~ msgstr "按安装情况释放条目所依据的 var/db/pkg 所在系统根（配合 --sweep）"
 
 #~ msgid "Review the diff before it is published: 'bentoo overlay diff'"
 #~ msgstr "在发布之前查看差异：“bentoo overlay diff”"

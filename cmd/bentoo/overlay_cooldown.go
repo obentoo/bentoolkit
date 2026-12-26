@@ -32,11 +32,11 @@ func newCooldownCmd(d *deps) *cobra.Command {
 		Short: i18n.N("Inspect and drive the autoupdate cooldown"),
 		Long: i18n.N(`The autoupdate cooldown keeps every version the autoupdate promotes masked in
 profiles/package.mask (the managed bentoo-cooldown block) until it is released:
-by time (days= on the BEGIN line), by installation from ::bentoo, or by hand.
+by time (days= on the BEGIN line) or by hand.
 .autoupdate/cooldown.unmask lists the same atoms for a host that wants them now.`),
 	}
-	cmd.AddCommand(newCooldownStatusCmd(d), newCooldownConfirmCmd(), newCooldownAddCmd(), newCooldownSweepCmd(d),
-		newCooldownSetCmd(d), newCooldownUnsetCmd(d))
+	cmd.AddCommand(newCooldownStatusCmd(d), newCooldownConfirmCmd(), newCooldownAddCmd(), newCooldownSweepCmd(),
+		newCooldownSetCmd(), newCooldownUnsetCmd())
 	return cmd
 }
 
@@ -233,16 +233,14 @@ func recordCooldownGroup(log *slog.Logger, overlayPath, pkg string) string {
 	return ""
 }
 
-func newCooldownSweepCmd(d *deps) *cobra.Command {
+func newCooldownSweepCmd() *cobra.Command {
 	var dryRun bool
-	pkgdbRoot := d.cooldownPkgdbRoot
 	cmd := &cobra.Command{
 		Use:   "sweep",
-		Short: i18n.N("Release every entry that is due (elapsed, installed, stale), outside an apply"),
+		Short: i18n.N("Release every entry that is due (elapsed, stale), outside an apply"),
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			ctx := commandContext(cmd)
-			log := logging.FromContext(ctx)
+			log := logging.FromContext(commandContext(cmd))
 			overlayPath, err := cooldownOverlay(cmd)
 			if err != nil {
 				return err
@@ -254,7 +252,7 @@ func newCooldownSweepCmd(d *deps) *cobra.Command {
 				}
 				defer release()
 			}
-			block, lifts, err := sweepCooldown(ctx, log, overlayPath, pkgdbRoot, nil)
+			block, lifts, err := sweepCooldown(log, overlayPath)
 			if err != nil {
 				return failWith(1, fmt.Errorf("cooldown sweep: %w", err))
 			}
@@ -272,7 +270,6 @@ func newCooldownSweepCmd(d *deps) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, i18n.N("print what would be lifted and write nothing"))
-	cmd.Flags().StringVar(&pkgdbRoot, "pkgdb-root", pkgdbRoot, i18n.N("system root whose var/db/pkg releases entries by installation"))
 	return cmd
 }
 

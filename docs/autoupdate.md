@@ -590,21 +590,17 @@ someone has built it:
 - **Release rules**, applied at the start of every `--apply` (with or without
   pending bumps) and by `bentoo overlay cooldown sweep`, each entry once, in this
   order: **stale** (its ebuild is gone), **manual** (`cooldown confirm`: the
-  version named and the older ones of its line), **installed** (a version at or
-  above it, of its own line, is installed from the overlay's repository in
-  `/var/db/pkg`; an unreadable database skips only this rule, with
-  one warning), **elapsed** (the entry's own `since` is `days` old — a
-  replacement starts its own clock — or the line has waited three times
-  `days` since its `first=` candidate, so an upstream that releases faster than
-  the cooldown cannot keep a line masked for ever: 21 days with `days=7`). A
-  `cooldown_with` group lifts whole, when its newest member has aged; it lifts
-  by installation only when every member is installed.
-- **An installed version speaks for its own line only.** With
-  `app-office/libreoffice-l10n@stable` and `@testing` both followed, having 27.2
-  installed says nothing about a masked 26.8.4.1. The line is the record's
-  `:slot` and `series`; an entry that names none (a `cooldown add`) is of the
-  lines its ebuild belongs to. While the registry cannot be read, or once the
-  record is gone, an entry of a labelled line (`@testing`) is released by time.
+  version named and the older ones of its line), **elapsed** (the entry's own
+  `since` is `days` old — a replacement starts its own clock — or the line has
+  waited three times `days` since its `first=` candidate, so an upstream that
+  releases faster than the cooldown cannot keep a line masked for ever: 21 days
+  with `days=7`). A `cooldown_with` group lifts whole, when its newest member
+  has aged.
+- **Having a version installed does not release it.** The host that runs the
+  autoupdate usually links `cooldown.unmask`, so it installs a bump the day it
+  is masked, and one host running it is not the wait everybody else was
+  promised. `bentoo overlay cooldown confirm =cat/pkg-N` releases a version that
+  has proved itself sooner.
 - **Snapshots graduate.** A `track = "commit"` line whose URL is a commit list
   (GitHub `/repos/…/commits`, GitLab `…/repository/commits`) is not bounded by
   the line wait — that bound would unmask a commit a day old. Instead `--check`
@@ -693,11 +689,18 @@ someone has built it:
 - **Commands** (`bentoo overlay cooldown …`): `status [--json]` lists the entries
   and takes no lock; its JSON is an array of objects with exactly `package`,
   `version`, `since`, `eligible` (RFC 3339 UTC), `group` (array), `origin` and
-  `installed` (bool, or `null` when `/var/db/pkg` cannot be read). `confirm
-  =cat/pkg-N…` releases that version and every older one (a whole group for a
-  grouped package) and fails naming an atom not in the block. `add
-  =cat/pkg-PVR` masks an ebuild already in the overlay (`origin=manual`). `sweep
-  [--dry-run] [--pkgdb-root DIR]` runs the release rules outside an apply.
+  `installed` (bool, or `null` when `/var/db/pkg` cannot be read): whether this
+  host has that version, or a newer one of the same release line, from the
+  overlay. With `app-office/libreoffice-l10n@stable` and `@testing` both
+  followed, an installed 27.2 says nothing about a masked 26.8.4.1; an entry
+  that names no line (a `cooldown add`) is of the lines its ebuild belongs to,
+  and a labelled line (`@testing`) reads `false` while the registry cannot be
+  read or once its record is gone. `status --pkgdb-root DIR` reads another
+  root's `/var/db/pkg`. `confirm =cat/pkg-N…` releases that version and every
+  older one (a whole group for a grouped package) and fails naming an atom not
+  in the block. `add =cat/pkg-PVR` masks an ebuild already in the overlay
+  (`origin=manual`). `sweep [--dry-run]` runs the release rules outside an
+  apply.
   `set <record-key>... --days N --reason TEXT` writes `cooldown_days` and
   `cooldown_reason` on registry records, and `unset <record-key>...` removes
   both (the record waits the block's `days=` again). They edit

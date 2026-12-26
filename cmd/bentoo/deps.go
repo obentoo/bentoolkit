@@ -33,9 +33,8 @@ import (
 // context.Context (containedctx): a context is per-invocation and travels as a
 // parameter.
 type deps struct {
-	// cooldownPkgdbRoot is the system root whose var/db/pkg releases cooldown
-	// entries by installation at the start of an apply. Default "/"; tests
-	// point it at a root with no database.
+	// cooldownPkgdbRoot is the system root whose var/db/pkg answers the
+	// `installed` column of `cooldown status`. Default "/".
 	cooldownPkgdbRoot string
 	// registryWriter is how the post-check reconciliation writes
 	// packages.toml. The test that must prove NOTHING was written keeps the
