@@ -4,13 +4,12 @@ package cooldown_test
 // R1.5, R2.1, R3.3, R4.1.
 //
 // Contract: design.md "internal/autoupdate/cooldown" — Add (idempotent on
-// Package+Version, keeping the original Since), Eligible (minimum Since over
-// the package's entries and over every member of its Group, plus Days), Held
-// (every masked version plus the highest version present below the oldest
-// masked one) — with the refined signature
+// Package+Version, keeping the original Since), EntryEligible, Held
+// (every masked version plus the highest unmasked version present below the
+// newest masked one) — with the refined signature
 // `Held(tree func(pkg string) []string) map[string][]string`.
 //
-// Uses only Entry, Block, Add, Eligible and Held, so it compiles before Sweep
+// Uses only Entry, Block, Add, EntryEligible and Held, so it compiles before Sweep
 // and Save exist.
 //
 // Hostile halves, each before the benign case:
@@ -44,6 +43,21 @@ func grouped(pkg, version string, since time.Time, group string) cooldown.Entry 
 	e := entry(pkg, version, since)
 	e.Group = group
 	return e
+}
+
+// eligible is the next time any version of pkg is released: the earliest
+// EntryEligible over its entries.
+func eligible(b *cooldown.Block, pkg string) time.Time {
+	var next time.Time
+	for _, e := range b.Entries {
+		if e.Package != pkg {
+			continue
+		}
+		if d := b.EntryEligible(e); next.IsZero() || d.Before(next) {
+			next = d
+		}
+	}
+	return next
 }
 
 func sameSet(got, want []string) bool {
@@ -141,7 +155,7 @@ func TestCooldownEligible_IsTheOldestSincePlusDays(t *testing.T) {
 	b.Add(entry("sys-apps/foo", "1.1", queueT0.Add(day(2))))
 	b.Add(entry("sys-apps/foo", "1.0", queueT0))
 
-	if got, want := b.Eligible("sys-apps/foo"), queueT0.Add(day(3)); !got.Equal(want) {
+	if got, want := eligible(b, "sys-apps/foo"), queueT0.Add(day(3)); !got.Equal(want) {
 		t.Errorf("Eligible = %s, want %s (oldest since + days=3)", got, want)
 	}
 }
@@ -151,7 +165,7 @@ func TestCooldownEligible_IsTheOldestSincePlusDays(t *testing.T) {
 func TestCooldownEligible_ANewerBumpDoesNotMoveTheClock(t *testing.T) {
 	b := &cooldown.Block{Days: 7}
 	b.Add(entry("media-libs/mesa", "26.1.0_pre20261101", queueT0))
-	before := b.Eligible("media-libs/mesa")
+	before := eligible(b, "media-libs/mesa")
 	if want := queueT0.Add(day(7)); !before.Equal(want) {
 		t.Fatalf("Eligible before the newer bump = %s, want %s", before, want)
 	}
@@ -159,7 +173,7 @@ func TestCooldownEligible_ANewerBumpDoesNotMoveTheClock(t *testing.T) {
 	for i := 1; i <= 5; i++ {
 		b.Add(entry("media-libs/mesa", "26.1.0_pre2026110"+string(rune('1'+i)), queueT0.Add(day(i))))
 	}
-	if after := b.Eligible("media-libs/mesa"); !after.Equal(before) {
+	if after := eligible(b, "media-libs/mesa"); !after.Equal(before) {
 		t.Errorf("Eligible moved from %s to %s after newer bumps; the clock is anchored at the oldest masked version", before, after)
 	}
 }
@@ -172,10 +186,10 @@ func TestCooldownEligible_APrefixNamedPackageKeepsItsOwnClock(t *testing.T) {
 	b.Add(entry("sys-apps/ai-jail-bin", "3.2.0", queueT0.Add(-day(30))))
 	b.Add(entry("sys-apps/ai-jail", "3.2.0", queueT0))
 
-	if got, want := b.Eligible("sys-apps/ai-jail"), queueT0.Add(day(7)); !got.Equal(want) {
+	if got, want := eligible(b, "sys-apps/ai-jail"), queueT0.Add(day(7)); !got.Equal(want) {
 		t.Errorf("Eligible(sys-apps/ai-jail) = %s, want %s; sys-apps/ai-jail-bin's entry was borrowed", got, want)
 	}
-	if got, want := b.Eligible("sys-apps/ai-jail-bin"), queueT0.Add(-day(23)); !got.Equal(want) {
+	if got, want := eligible(b, "sys-apps/ai-jail-bin"), queueT0.Add(-day(23)); !got.Equal(want) {
 		t.Errorf("Eligible(sys-apps/ai-jail-bin) = %s, want %s", got, want)
 	}
 }
@@ -196,11 +210,11 @@ func TestCooldownEligible_AGroupOfThreeWaitsForItsNewestMember(t *testing.T) {
 	// waits for its newest member: dev-lang/a, masked at T0+2d.
 	want := queueT0.Add(day(9))
 	for _, pkg := range []string{"dev-lang/a", "dev-lang/b", "dev-lang/c"} {
-		if got := b.Eligible(pkg); !got.Equal(want) {
+		if got := eligible(b, pkg); !got.Equal(want) {
 			t.Errorf("Eligible(%s) = %s, want %s (newest since among the group's members)", pkg, got, want)
 		}
 	}
-	if got, want := b.Eligible("dev-lang/a-bin"), queueT0.Add(-day(3)); !got.Equal(want) {
+	if got, want := eligible(b, "dev-lang/a-bin"), queueT0.Add(-day(3)); !got.Equal(want) {
 		t.Errorf("Eligible(dev-lang/a-bin) = %s, want %s; a non-member joined or lent its clock", got, want)
 	}
 }
@@ -210,16 +224,16 @@ func tree(listing map[string][]string) func(string) []string {
 	return func(pkg string) []string { return listing[pkg] }
 }
 
-// TestCooldownHeld_NeverHoldsAnUnmaskedVersionAboveTheOldestMasked: R2.1.
-// Hostile half first: 2.1 sits between two masked versions and is NOT masked,
-// so it is not held — and 1.0, below the predecessor, is not held either.
-func TestCooldownHeld_NeverHoldsAnUnmaskedVersionAboveTheOldestMasked(t *testing.T) {
+// TestCooldownHeld_HoldsWhatUsersInstallBetweenTwoMaskedVersions: R2.1.
+// 2.1 is not masked and sits between two masked versions, so it is what users
+// have; removing it would downgrade them to 1.5, which nobody needs any more.
+func TestCooldownHeld_HoldsWhatUsersInstallBetweenTwoMaskedVersions(t *testing.T) {
 	b := &cooldown.Block{Days: 7}
 	b.Add(entry("sys-apps/foo", "2.0", queueT0))
 	b.Add(entry("sys-apps/foo", "2.2", queueT0))
 
 	held := b.Held(tree(map[string][]string{"sys-apps/foo": {"2.2", "1.0", "2.1", "1.5", "2.0"}}))
-	if got, want := held["sys-apps/foo"], []string{"1.5", "2.0", "2.2"}; !sameSet(got, want) {
+	if got, want := held["sys-apps/foo"], []string{"2.0", "2.1", "2.2"}; !sameSet(got, want) {
 		t.Errorf("Held[sys-apps/foo] = %v, want %v", got, want)
 	}
 }

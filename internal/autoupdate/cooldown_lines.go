@@ -47,6 +47,33 @@ func CooldownLineFilter(log *slog.Logger, overlayPath string, cfgs map[string]re
 	}
 }
 
+// ResolveCooldownLines tells block the release line of its entries that name
+// none (a `cooldown add`, or an entry older than the line= key): the one record
+// of the package whose versions in the tree hold the entry's. An entry no record
+// holds, or that more than one does, belongs to no line, so nothing released in
+// a line takes it along. A package without a record is left unknown: its
+// versions are taken for one line.
+func ResolveCooldownLines(log *slog.Logger, overlayPath string, block *cooldown.Block, cfgs map[string]registry.PackageConfig) {
+	log = logging.OrDiscard(log)
+	recorded := map[string]bool{}
+	for key := range cfgs {
+		recorded[PackageAtom(key)] = true
+	}
+	block.ResolveLines(func(e cooldown.Entry) (string, bool) {
+		if !recorded[e.Package] {
+			return "", false
+		}
+		lines, err := linesHolding(log, overlayPath, e, cfgs)
+		if err != nil {
+			log.Warn("cooldown: the release line of an entry without one cannot be told; no other version releases it", "package", e.Package, "version", e.Version, "err", err)
+		}
+		if err != nil || len(lines) != 1 {
+			return "", true
+		}
+		return lines[0], true
+	})
+}
+
 // linesHolding returns the registry keys, sorted, whose release line holds e's
 // version in the overlay's tree.
 func linesHolding(log *slog.Logger, overlayPath string, e cooldown.Entry, cfgs map[string]registry.PackageConfig) ([]string, error) {

@@ -167,7 +167,7 @@ func TestCheckPackageCommitTrack_NoGraduationOutsideTheCooldown(t *testing.T) {
 }
 
 // The apply moves the line's unmasked snapshot to the graduation target,
-// unmasked, then masks the new candidate, which supersedes the old one. The
+// unmasked, then masks the new candidate beside the one that matures. The
 // candidate's pending entry and pin are the candidate apply's, never the
 // graduation's.
 func TestCooldownApply_GraduatesTheInstallableSnapshotThenMasksTheCandidate(t *testing.T) {
@@ -201,11 +201,11 @@ func TestCooldownApply_GraduatesTheInstallableSnapshotThenMasksTheCandidate(t *t
 	if _, masked := entryFor(b, pkg, "1.0_p20261031"); masked {
 		t.Errorf("the graduated snapshot is masked:\n%s", f.mask(t))
 	}
-	if e, masked := entryFor(b, pkg, "1.0_p20261107"); !masked || !e.First.IsZero() && !e.First.Equal(e.Since) {
-		t.Errorf("candidate entry = %+v (masked %v), want masked on a fresh line", e, masked)
+	if e, masked := entryFor(b, pkg, "1.0_p20261107"); !masked || !e.Since.Equal(cooldownNow) {
+		t.Errorf("candidate entry = %+v (masked %v), want masked now", e, masked)
 	}
-	if f.ebuildExists(pkg, "1.0_p20261106") {
-		t.Error("the superseded candidate is still in the tree")
+	if _, masked := entryFor(b, pkg, "1.0_p20261106"); !masked || !f.ebuildExists(pkg, "1.0_p20261106") {
+		t.Errorf("the maturing snapshot is gone (masked %v):\n%s", masked, f.mask(t))
 	}
 	grad, err := os.ReadFile(filepath.Join(f.overlay, "media-libs", "cooldown-snap", "cooldown-snap-1.0_p20261031.ebuild"))
 	if err != nil || !strings.Contains(string(grad), shaGrad) {
@@ -454,8 +454,8 @@ func TestCooldownApply_GraduatesTheTargetTheCheckProved(t *testing.T) {
 			if _, masked := entryFor(b, pkg, "1.0_p20261107"); !masked {
 				t.Errorf("the candidate is not masked:\n%s", f.mask(t))
 			}
-			if maskedCandidate && f.ebuildExists(pkg, "1.0_p20261106") {
-				t.Error("the superseded candidate is still in the tree")
+			if maskedCandidate && !f.ebuildExists(pkg, "1.0_p20261106") {
+				t.Error("the maturing snapshot is gone from the tree")
 			}
 			grad, err := os.ReadFile(filepath.Join(f.overlay, "media-libs", "cooldown-snap", "cooldown-snap-1.0_p20261031.ebuild"))
 			if err != nil || !strings.Contains(string(grad), gradCommit) {

@@ -172,13 +172,11 @@ type ApplyResult struct {
 	// itself still succeeded). Empty on success.
 	CleanWarning string
 	// CooldownAdded holds the cooldown entry this apply added before the
-	// promotion, exactly as written to the block; empty when the version was
+	// promotion; empty when the version was
 	// already masked, the record is exempt, or the overlay has no block.
 	CooldownAdded []cooldown.Entry
-	// CooldownSuperseded lists the masked versions of the same release line
-	// this promotion replaces; completeApply retires them.
-	CooldownSuperseded []string
-	// CooldownRetired lists the superseded versions actually removed.
+	// CooldownRetired lists the masked versions of the same release line this
+	// promotion left behind and removed.
 	CooldownRetired []string
 	// CooldownSkipped says why the promoted version got no cooldown entry
 	// ("urgent", "same version in ::gentoo", "unkeyworded"), or is empty.
@@ -2029,8 +2027,11 @@ func (r *applyRun) promotionRefusal(ctx context.Context) error {
 // Success left true and Error left nil — setting Error would fire the deferred
 // rollback and delete the ebuild this apply just published.
 func (a *Applier) completeApply(ctx context.Context, pkg, newVersion string, result *ApplyResult) {
-	// The line's previous candidate goes only now, past a completed promotion.
-	a.retireSuperseded(ctx, pkg, newVersion, result)
+	// The masked versions this one replaces go only now, past a completed promotion;
+	// a coupled one's after its whole batch (ApplyAll).
+	if a.coupledRunFor() == nil || len(a.configs[pkg].CooldownWith) == 0 {
+		a.retireSuperseded(ctx, pkg, newVersion, result)
+	}
 
 	// Remove the now-applied package from pending.json so `--list` no
 	// longer surfaces it. A Delete failure is a bookkeeping miss, not

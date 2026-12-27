@@ -18,23 +18,24 @@ func blockWith(entries ...string) string {
 		"# END bentoo-cooldown\n"
 }
 
-// A new upstream release while the line's candidate is still masked
-// REPLACES it: the new version is masked with the line's First, and the old
-// candidate's ebuild and entry are gone once the promotion completed. The
-// unmasked version below it stays installable.
-func TestCooldownApply_ANewCandidateReplacesTheMaskedOne(t *testing.T) {
+// A new upstream release while the line already holds two masked versions
+// REPLACES the latest: the new version is masked with its own time, and the
+// replaced one's ebuild and entry are gone once the promotion completed. The
+// maturing version and the unmasked one below it stay. An entry with first=, as
+// bentoolkit wrote until 0.67, is read and matures on its since=.
+func TestCooldownApply_ANewCandidateReplacesTheLatestMaskedOne(t *testing.T) {
 	const pkg = "app-misc/cooldown-line"
-	first := cooldownNow.Add(-48 * time.Hour)
-	mask := blockWith("# cooldown since=" + first.Format(time.RFC3339) + " origin=autoupdate line=" + pkg + "\n=" + pkg + "-1.1\n")
-	f := newCooldownFixture(t, []cooldownBump{{pkg, "1.1", "1.2"}}, map[string][]string{pkg: {"1.0"}}, nil, mask)
+	since := cooldownNow.Add(-72 * time.Hour)
+	mask := blockWith("# cooldown since="+since.Format(time.RFC3339)+" origin=autoupdate line="+pkg+" first="+
+		since.Add(-72*time.Hour).Format(time.RFC3339)+"\n="+pkg+"-1.0.1\n", lineEntry(pkg, pkg, "1.1", 2))
+	f := newCooldownFixture(t, []cooldownBump{{pkg, "1.1", "1.2"}}, map[string][]string{pkg: {"1.0", "1.0.1"}}, nil, mask)
 
 	r := applyOne(t, f, pkg)
 	if !r.Success {
 		t.Fatalf("the apply failed: %v", r.Error)
 	}
-	if !f.ebuildExists(pkg, "1.2") || f.ebuildExists(pkg, "1.1") || !f.ebuildExists(pkg, "1.0") {
-		t.Errorf("tree after the replacement: 1.2=%v 1.1=%v 1.0=%v, want 1.2 and 1.0 only",
-			f.ebuildExists(pkg, "1.2"), f.ebuildExists(pkg, "1.1"), f.ebuildExists(pkg, "1.0"))
+	if got := f.treeOf(pkg, "1.0", "1.0.1", "1.1", "1.2"); got != "1.0 1.0.1 1.2" {
+		t.Errorf("tree after the replacement: %q, want 1.1 alone gone", got)
 	}
 	b := f.block(t)
 	if _, ok := entryFor(b, pkg, "1.1"); ok {
@@ -44,14 +45,17 @@ func TestCooldownApply_ANewCandidateReplacesTheMaskedOne(t *testing.T) {
 	if !ok {
 		t.Fatalf("the new candidate is not masked:\n%s", f.mask(t))
 	}
-	if e.Line != pkg || !e.Since.Equal(cooldownNow) || !e.First.Equal(first) {
-		t.Errorf("entry = %+v, want line %s since now first %s", e, pkg, first)
+	if e.Line != pkg || !e.Since.Equal(cooldownNow) {
+		t.Errorf("entry = %+v, want line %s since now", e, pkg)
+	}
+	if m, ok := entryFor(b, pkg, "1.0.1"); !ok || !m.Since.Equal(since) {
+		t.Errorf("maturing entry = %+v (found %v), want it since %s", m, ok, since)
 	}
 	if strings.Join(r.CooldownRetired, ",") != "1.1" {
 		t.Errorf("CooldownRetired = %v, want [1.1]", r.CooldownRetired)
 	}
-	if got := f.unmaskList(t); strings.Join(got, " ") != "="+pkg+"-1.2" {
-		t.Errorf("cooldown.unmask = %v, want only the new candidate", got)
+	if got := f.unmaskList(t); strings.Join(got, " ") != "="+pkg+"-1.0.1 ="+pkg+"-1.2" {
+		t.Errorf("cooldown.unmask = %v, want the maturing version and the new one", got)
 	}
 }
 

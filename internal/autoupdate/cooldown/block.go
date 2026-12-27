@@ -9,9 +9,18 @@
 //	# Managed by `bentoo overlay autoupdate`. Edit with `bentoo overlay cooldown`, never by hand.
 //	# cooldown since=2026-11-07T07:10:00Z origin=autoupdate group=sys-apps/a,sys-apps/b
 //	=sys-apps/a-3.2.0
-//	# cooldown since=2026-11-08T09:00:00Z origin=autoupdate line=app-editors/zed@preview first=2026-11-06T09:00:00Z
+//	# cooldown since=2026-11-06T09:00:00Z origin=autoupdate line=app-editors/zed@preview
 //	=app-editors/zed-1.28.0_pre
+//	# cooldown since=2026-11-11T09:00:00Z origin=autoupdate line=app-editors/zed@preview
+//	=app-editors/zed-1.28.3_pre
 //	# END bentoo-cooldown
+//
+// A release line (line=) holds at most two versions: the oldest, maturing, and
+// the latest, which every newer one replaces (see Superseded). A version is
+// released once its own days are over, and no sooner by time. A version masked by
+// hand is never replaced by a bump, so a line may hold it beside those two. The
+// versions of a cooldown_with group are released in two sets, told apart by first=
+// (see Place).
 //
 // The presence of the BEGIN line is what enables cooldown for an overlay; an
 // overlay without it is untouched. Enable writes it. The package never logs: it returns errors
@@ -51,12 +60,6 @@ const (
 	// FormatVersion is the only block format this package reads and writes.
 	FormatVersion = 1
 
-	// MaxWaitFactor bounds how long a release line can stay masked when every
-	// candidate is replaced before it ages: the line's first entry plus
-	// MaxWaitFactor times its days releases whatever candidate is current.
-	// With days=7 that is 21 days.
-	MaxWaitFactor = 3
-
 	// OriginAutoupdate marks an entry the applier added on promotion.
 	OriginAutoupdate = "autoupdate"
 	// OriginManual marks an entry added by `bentoo overlay cooldown add`.
@@ -73,25 +76,23 @@ type Entry struct {
 	Package string
 	// Version is the full PVR ("1.2.3-r1").
 	Version string
-	// Since is when the version was masked; the release clock starts here.
-	// A candidate that replaces another starts its own clock.
+	// Since is when the version was masked; its release clock starts here and
+	// nothing restarts it.
 	Since time.Time
 	// Line is the registry record key ("cat/pkg", "cat/pkg@label",
-	// "cat/pkg:slot") whose release line the entry is the candidate of, or
-	// empty for an entry that belongs to no line (a manual add). A line holds
-	// at most one candidate: Replace supersedes the previous one.
+	// "cat/pkg:slot") whose release line the entry belongs to, or empty when
+	// the entry does not say (a manual add; see ResolveLines).
 	Line string
-	// First is when the line's current run of candidates started: the Since
-	// of the first candidate a chain of replacements descends from. It bounds
-	// the wait (MaxWaitFactor). Zero means Since.
+	// First is, for an entry with a Group, when the set it is released with was
+	// opened (see Place); zero reads as Since. It is not kept without a Group.
 	First time.Time
-	// Days overrides the block's days=N for this entry (a record's
-	// cooldown_days); zero means the block's.
 	// Group is the sorted, comma-joined set {pkg} ∪ cooldown_with, or empty.
 	Group string
 	// Origin is OriginAutoupdate or OriginManual.
 	Origin string
-	Days   int
+	// Days overrides the block's days=N for this entry (a record's
+	// cooldown_days); zero means the block's.
+	Days int
 }
 
 // Atom returns the entry's package.mask atom, "=cat/pkg-PVR".
@@ -109,6 +110,10 @@ type Block struct {
 	// changed since. hashed is false on a Block built in memory.
 	loadHash [sha256.Size]byte
 	hashed   bool
+
+	// lines is the release line of the entries that name none, by atom
+	// (ResolveLines). It is never written.
+	lines map[string]string
 }
 
 // Category and package-name grammar of PMS 3.1.1 and 3.1.2. A package name
@@ -301,6 +306,9 @@ func (p *parser) atom(lineNo int, line string) error {
 	if err := validateEntry(*p.pending); err != nil {
 		return p.malformed(lineNo, "%v", err)
 	}
+	if p.pending.Group == "" {
+		p.pending.First = time.Time{}
+	}
 	p.b.Entries = append(p.b.Entries, *p.pending)
 	p.pending = nil
 	return nil
@@ -343,6 +351,11 @@ func parseBegin(line string) (int, error) {
 }
 
 // parseEntryComment reads "since=<RFC3339> origin=<o> [group=a,b] [line=<record>] [first=<RFC3339>] [days=N]".
+//
+// first= is when the set of a grouped entry was opened (Entry.First). bentoolkit
+// up to 0.67 wrote it on any entry, as the time its line started waiting, and
+// released the version after three times its days, however young. It releases
+// nothing now, and an entry without a group drops it (parser.atom).
 func parseEntryComment(s string) (Entry, error) {
 	var e Entry
 	var hasSince bool
@@ -405,9 +418,8 @@ func validateEntry(e Entry) error {
 	if e.Since.IsZero() {
 		return fmt.Errorf("=%s-%s: no since time", e.Package, e.Version)
 	}
-	if !e.First.IsZero() && e.First.After(e.Since) {
-		return fmt.Errorf("=%s-%s: first %s is after since %s", e.Package, e.Version,
-			e.First.UTC().Format(time.RFC3339), e.Since.UTC().Format(time.RFC3339))
+	if e.First.After(e.Since) {
+		return fmt.Errorf("=%s-%s: first %s is after since %s", e.Package, e.Version, e.First.Format(time.RFC3339), e.Since.Format(time.RFC3339))
 	}
 	if e.Days < 0 || e.Days > MaxDays {
 		return fmt.Errorf("=%s-%s: days %d must be from 1 to %d", e.Package, e.Version, e.Days, MaxDays)
@@ -447,7 +459,7 @@ func (b *Block) render() string {
 		if e.Line != "" {
 			sb.WriteString(" line=" + e.Line)
 		}
-		if !e.First.IsZero() && !e.First.Equal(e.Since) {
+		if e.Group != "" && !e.First.IsZero() {
 			sb.WriteString(" first=" + e.First.UTC().Format(time.RFC3339))
 		}
 		if e.Days != 0 {

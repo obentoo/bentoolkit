@@ -47,6 +47,13 @@ func (a *Applier) ApplyAll(ctx context.Context, updates []PendingUpdate, concurr
 	for _, wave := range applyWaves(updates, pins) {
 		failures += a.applyWave(ctx, updates, wave, results, concurrency)
 	}
+	// Known only now: which members of each group were published. A cancelled run
+	// leaves its older versions masked for the next bump.
+	for _, r := range results {
+		if ctx.Err() == nil && r != nil && r.Success && len(a.configs[r.Package].CooldownWith) > 0 {
+			a.retireSuperseded(ctx, r.Package, r.NewVersion, r)
+		}
+	}
 	return results, failures
 }
 

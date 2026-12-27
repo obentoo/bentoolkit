@@ -14,13 +14,16 @@ const (
 	ReasonStale   = "stale"
 	ReasonManual  = "manual"
 	ReasonElapsed = "elapsed"
+	// ReasonSuperseded is an older masked version of a line whose newer one
+	// Release let out ahead of its time: users get the newer one.
+	ReasonSuperseded = "superseded"
 )
 
 // Lift is one entry leaving the block.
 type Lift struct {
 	Package, Version string
-	// Reason is ReasonElapsed, ReasonManual, ReasonStale, ReasonRegistry, or
-	// the advisory that released the version.
+	// Reason is ReasonElapsed, ReasonManual, ReasonStale, ReasonRegistry,
+	// ReasonSuperseded, or the advisory that released the version.
 	Reason string
 }
 
@@ -77,15 +80,6 @@ func anyMember(group string, set map[string]bool) bool {
 	return false
 }
 
-func isMember(members []string, pkg string) bool {
-	for _, m := range members {
-		if m == pkg {
-			return true
-		}
-	}
-	return false
-}
-
 // liftSet records one reason per entry index; the first rule to claim an
 // entry names it.
 type liftSet map[int]string
@@ -96,37 +90,39 @@ func (s liftSet) claim(i int, reason string) {
 	}
 }
 
-// manualRule lifts, for each confirm =pkg-N, every entry of N's release line
-// at version N or older; for a grouped package, every entry of every member.
+// leaving returns the entries that go when named is released ahead of its time:
+// the versions of its release line up to it, or for a grouped version its set and
+// the older one.
+func (b *Block) leaving(named Entry) []int {
+	if b.grouped(named.Package) {
+		set, older := b.setOf(named.Package, named.Version)
+		return slices.Concat(older, set)
+	}
+	if i := b.index(named.Package, named.Version); i >= 0 {
+		named = b.Entries[i]
+	}
+	var out []int
+	for i, e := range b.Entries {
+		if b.sameLine(e, named) && ebuild.CompareVersions(e.Version, named.Version) <= 0 {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// manualRule lifts, for each confirm, the entries leaving with it.
 func (b *Block) manualRule(s liftSet, confirms []Confirm) {
 	for _, c := range confirms {
-		members := b.members(c.Package)
-		grouped := len(members) > 1
-		line := b.lineOf(c)
-		for i, e := range b.Entries {
-			switch {
-			case grouped && isMember(members, e.Package):
-				s.claim(i, ReasonManual)
-			case !grouped && e.Package == c.Package && sameLine(e.Line, line) && ebuild.CompareVersions(e.Version, c.Version) <= 0:
-				s.claim(i, ReasonManual)
-			}
+		for _, i := range b.leaving(Entry{Package: c.Package, Version: c.Version}) {
+			s.claim(i, ReasonManual)
 		}
 	}
 }
 
-// lineOf is the release line of the entry c names, "" when no entry does.
-func (b *Block) lineOf(c Confirm) string {
-	for _, e := range b.Entries {
-		if e.Package == c.Package && e.Version == c.Version {
-			return e.Line
-		}
-	}
-	return ""
+// index is the position of the entry =pkg-version, -1 when there is none.
+func (b *Block) index(pkg, version string) int {
+	return slices.IndexFunc(b.Entries, func(e Entry) bool { return e.Package == pkg && e.Version == version })
 }
-
-// sameLine reports whether two entries of one package may share a release
-// line: they name the same one, or one of them names none (a manual add).
-func sameLine(a, b string) bool { return a == "" || b == "" || a == b }
 
 // Sweep decides every lift and removes the lifted entries from b, which it
 // returns as rest (keeping the load-time hash Save checks). Each entry is
@@ -134,8 +130,9 @@ func sameLine(a, b string) bool { return a == "" || b == "" || a == b }
 //
 //   - stale: exists(pkg, ver) reports the ebuild gone;
 //   - manual: a confirm of =pkg-N lifts the entries <= N of its release line,
-//     and a grouped package's confirm lifts every entry of every member;
-//   - elapsed: now >= Eligible lifts the package — or group — whole.
+//     and a grouped package's confirm lifts N's set and the older one;
+//   - elapsed: now >= EntryEligible lifts the entry; the versions of one set
+//     share that time.
 //
 // A Since after now counts as now. What this host has installed decides
 // nothing: every user of the overlay reads the block, and the host that writes
@@ -176,14 +173,7 @@ func (b *Block) apply(s liftSet) []Lift {
 // is an error naming it, and nothing is lifted.
 func ConfirmLift(b *Block, confirms []Confirm) ([]Lift, error) {
 	for _, c := range confirms {
-		found := false
-		for _, e := range b.Entries {
-			if e.Package == c.Package && e.Version == c.Version {
-				found = true
-				break
-			}
-		}
-		if !found {
+		if b.index(c.Package, c.Version) < 0 {
 			return nil, fmt.Errorf("=%s-%s is not in the cooldown block", c.Package, c.Version)
 		}
 	}
@@ -192,20 +182,25 @@ func ConfirmLift(b *Block, confirms []Confirm) ([]Lift, error) {
 	return b.apply(s), nil
 }
 
-// Release lifts the entry =pkg-version for reason — and, for a grouped
-// package, every entry of every member, since a group's versions are only
-// installable together. Unlike a confirm it leaves the package's other masked
-// versions alone. An entry that is not in the block lifts nothing.
+// Release lifts the entry =pkg-version for reason, ahead of its time, and what
+// leaves with it: the older versions of its release line, or for a grouped package
+// its set and the older one. A version users get a newer one than leaves as
+// ReasonSuperseded. Newer masked versions keep waiting. An entry that is not in
+// the block lifts nothing.
 func (b *Block) Release(pkg, version, reason string) []Lift {
-	if !slices.ContainsFunc(b.Entries, func(e Entry) bool { return e.Package == pkg && e.Version == version }) {
+	if b.index(pkg, version) < 0 {
 		return nil
 	}
-	members := b.members(pkg)
+	leaving := b.leaving(Entry{Package: pkg, Version: version})
 	s := liftSet{}
-	for i, e := range b.Entries {
-		if len(members) > 1 && isMember(members, e.Package) || e.Package == pkg && e.Version == version {
-			s.claim(i, reason)
+	for _, i := range leaving {
+		e, why := b.Entries[i], reason
+		if slices.ContainsFunc(leaving, func(j int) bool {
+			return b.sameLine(b.Entries[j], e) && ebuild.CompareVersions(b.Entries[j].Version, e.Version) > 0
+		}) {
+			why = ReasonSuperseded
 		}
+		s.claim(i, why)
 	}
 	return b.apply(s)
 }

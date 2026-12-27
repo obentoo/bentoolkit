@@ -51,7 +51,7 @@ func TestCooldownReview_AnUngroupedMemberEntryDoesNotSplitTheGroup(t *testing.T)
 		grouped("sys-apps/a", "1.0", mustTime(t, "2026-11-04T00:00:00Z"), "sys-apps/a,sys-apps/b"),
 		entry("sys-apps/b", "1.0", mustTime(t, "2026-11-01T00:00:00Z")),
 	)
-	if a, bb := b.Eligible("sys-apps/a"), b.Eligible("sys-apps/b"); !a.Equal(bb) {
+	if a, bb := eligible(b, "sys-apps/a"), eligible(b, "sys-apps/b"); !a.Equal(bb) {
 		t.Errorf("Eligible(a) = %s, Eligible(b) = %s; one group, one clock", a, bb)
 	}
 	// The group waits for its newest member (a, masked 2026-11-04).
