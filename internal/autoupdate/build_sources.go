@@ -1,6 +1,12 @@
 package autoupdate
 
-import "github.com/obentoo/bentoolkit/internal/autoupdate/llm"
+import (
+	"cmp"
+	"context"
+	"os"
+
+	"github.com/obentoo/bentoolkit/internal/autoupdate/llm"
+)
 
 // failedSources is the unpacked source tree of a failed build, held for as long
 // as the build fixer reads it. The zero value holds nothing.
@@ -33,4 +39,39 @@ func (a *Applier) sourceKeeper(pkg, version string, into *failedSources) func(di
 		into.drop() // of an earlier src_prepare: see buildAttempt.settle
 		*into = failedSources{dir: dir, discard: discard}
 	}
+}
+
+// fetchEnvironmentSources copies the sources a failed build left in the
+// separate build environment to this host, into into, where the build fixer
+// reads them. Without them a fixer cannot rebase a patch and works around it.
+//
+// It does nothing on the host backend or when into already holds a tree. A copy
+// that fails costs the fixer the sources and nothing else: a WARN.
+func (a *Applier) fetchEnvironmentSources(ctx context.Context, pkg, version string, into *failedSources) {
+	env := a.environment()
+	if env == nil || into.dir != "" {
+		return
+	}
+	dir, err := os.MkdirTemp(cmp.Or(fixSandboxRoot(ctx), "/var/tmp"), "bentoo-sources-*")
+	if err != nil {
+		a.logger().Warn("build gates: no directory for the failed build's sources; the build fixer works without them",
+			"package", pkg, "version", version, "err", err)
+		return
+	}
+	discard := func() {
+		if err := os.RemoveAll(dir); err != nil {
+			a.logger().Warn("build gates: the copied sources could not be deleted", "path", dir, "err", err)
+		}
+	}
+	if err := env.Sources(ctx, pkg+"-"+version, dir); err != nil {
+		discard()
+		a.logger().Warn("build gates: the failed build's sources could not be copied; the build fixer works without them",
+			"package", pkg, "version", version, "environment", a.buildBackend.Name(), "err", err)
+		return
+	}
+	if keep := a.sourceKeeper(pkg, version, into); keep != nil {
+		keep(dir, discard)
+		return
+	}
+	discard()
 }

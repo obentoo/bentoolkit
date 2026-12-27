@@ -1036,6 +1036,7 @@ func (a *Applier) repairBuildGatesAndRerun(ctx context.Context, cand candidatePa
 	a.substage(result, pkg, fixer.StageBuildFix)
 	a.reporter.Log("info", fixLine)
 
+	a.fetchEnvironmentSources(ctx, pkg, version, &first.sources)
 	progress, progressDone := a.agentProgress(pkg)
 	fixRes, fixErr := withSlot(ctx, a.slots.llm, func() (fixer.BuildFixResult, error) {
 		return a.buildFixer.FixBuild(ctx, fixer.BuildFixRequest{

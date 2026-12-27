@@ -292,6 +292,11 @@ type stagedReuse struct {
 	// yet, kept inside the tree; the promotion publishes it first. Zero when
 	// the record names none.
 	vendor VendorOutcome
+	// repaired is the summary of the LLM repair the retained proof passed on,
+	// "" when there was none; needsReview is set when that repair is the only
+	// thing that keeps this apply from promoting the tree.
+	repaired    string
+	needsReview bool
 	// reason explains the verdict in BOTH directions and is never empty: the
 	// operator is told per package which of the two happened, and a bump that
 	// revalidated silently is indistinguishable from one nobody thought about.
@@ -451,13 +456,19 @@ func (a *Applier) reusableStagedTree(pkg, newVersion string, inputs stagedInputs
 		return stagedReuse{root: root, reason: vendorWhy}
 	}
 
+	// After every other check, so that naming the package is all that is left to do.
+	if review := a.unreviewedRepair(record.Repaired, pkg); review != "" {
+		return stagedReuse{root: root, reason: review, repaired: record.Repaired, needsReview: true}
+	}
+
 	return stagedReuse{
-		root:    root,
-		cand:    cand,
-		promote: true,
-		reached: record.Depth.String(),
-		vendor:  vendored,
-		reason:  why + ", over inputs that have not changed since, so it is promoted without running a gate again",
+		root:     root,
+		cand:     cand,
+		promote:  true,
+		reached:  record.Depth.String(),
+		vendor:   vendored,
+		repaired: record.Repaired,
+		reason:   why + ", over inputs that have not changed since, so it is promoted without running a gate again",
 	}
 }
 
@@ -535,8 +546,9 @@ func short(digest string) string {
 // they did not: its bytes are digested at this moment into ValidatedDigest.
 // vendor is the vendor tarball the run generated and did not publish (see
 // unpublishedVendor), so the next apply publishes it before it promotes a
-// Manifest that digests it.
-func (a *Applier) recordStagedProof(ctx context.Context, root, pkg, version string, inputs stagedInputs, gates []validate.GateResult, depth validate.Depth, validatedEbuild string, vendor VendorOutcome, publishedWith []string) {
+// Manifest that digests it. repaired is the summary of the LLM repair the gates
+// passed on, "" when no agent edited the candidate.
+func (a *Applier) recordStagedProof(ctx context.Context, root, pkg, version string, inputs stagedInputs, gates []validate.GateResult, depth validate.Depth, validatedEbuild string, vendor VendorOutcome, publishedWith []string, repaired string) {
 	if root == "" {
 		return
 	}
@@ -584,6 +596,7 @@ func (a *Applier) recordStagedProof(ctx context.Context, root, pkg, version stri
 		VendorUnpublished:       vendor.File,
 		VendorURI:               vendor.URI,
 		PublishedWith:           publishedWith,
+		Repaired:                repaired,
 		Backend:                 a.buildBackend.Name(),
 		Environment:             a.recordedEnvironment(),
 		RecordedAt:              time.Now().UTC(),

@@ -69,6 +69,11 @@ const (
 	// and cover every SRC_URI file? A PASS here is the proof an apply reuses
 	// for a prebuilt package; without it a binary bump could never be proved.
 	GateFetch = "fetch"
+	// GateRepairReview is outside the ladder and is no measurement: it is
+	// SKIPPED on a bump whose gates passed only after an LLM edited the
+	// candidate, and leaves the publication to the maintainer who reads that
+	// edit. It is reported and never written to a stage record.
+	GateRepairReview = "repair-review"
 )
 
 // Finding is one thing the gate has to say about an ebuild.

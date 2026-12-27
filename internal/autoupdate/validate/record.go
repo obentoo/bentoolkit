@@ -178,6 +178,12 @@ type StageRecord struct {
 	// the field existed.
 	PublishedWith []string `json:"published_with,omitempty"`
 
+	// Repaired is the summary of the LLM repair the gates passed on, "" when no
+	// agent edited the candidate. The proof stands, but nobody has read the
+	// edit: only an apply that names the package publishes it. A record written
+	// before the field existed reads as "".
+	Repaired string `json:"repaired,omitempty"`
+
 	// Backend names where the gates ran: "host" today; the VM and container
 	// backends will name themselves.
 	Backend string `json:"backend,omitempty"`
@@ -218,6 +224,7 @@ type stageRecordWire struct {
 	VendorUnpublished  string       `json:"vendor_unpublished,omitempty"`
 	VendorURI          string       `json:"vendor_uri,omitempty"`
 	PublishedWith      []string     `json:"published_with,omitempty"`
+	Repaired           string       `json:"repaired,omitempty"`
 	Backend            string       `json:"backend,omitempty"`
 	Environment        string       `json:"environment,omitempty"`
 	RecordedAt         time.Time    `json:"recorded_at,omitzero"`
@@ -270,6 +277,7 @@ func WriteStageRecord(stagedRoot string, rec StageRecord) error {
 		VendorUnpublished:  rec.VendorUnpublished,
 		VendorURI:          rec.VendorURI,
 		PublishedWith:      rec.PublishedWith,
+		Repaired:           rec.Repaired,
 		Backend:            rec.Backend,
 		Environment:        rec.Environment,
 		RecordedAt:         rec.RecordedAt,
@@ -355,6 +363,7 @@ func ReadStageRecord(stagedRoot string) (StageRecord, error) {
 		VendorUnpublished:       wire.VendorUnpublished,
 		VendorURI:               wire.VendorURI,
 		PublishedWith:           wire.PublishedWith,
+		Repaired:                wire.Repaired,
 		Backend:                 wire.Backend,
 		Environment:             wire.Environment,
 		RecordedAt:              wire.RecordedAt,

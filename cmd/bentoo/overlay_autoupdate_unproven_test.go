@@ -49,3 +49,16 @@ func TestApplyAllGroupsUnprovenBumps(t *testing.T) {
 		t.Errorf("the group does not keep the batch order:\n%s", out)
 	}
 }
+
+// A batch whose only unproven bumps are repaired ones needs no new check: the
+// reason names the review, and "--check --llm" would throw the repair away.
+func TestApplyAllDoesNotAskForACheckOfARepairedBump(t *testing.T) {
+	results := []*autoupdate.ApplyResult{{Package: "media-libs/foo", OldVersion: "1", NewVersion: "2", Unproven: true,
+		NeedsReview: true, UnprovenCause: "publish it by name with --apply media-libs/foo"}}
+
+	out := captureStdout(t, func() { testAutoupdateRun(testAutoupdateOptions()).displayApplyAllResults(results, 0) })
+
+	if !strings.Contains(out, "--apply media-libs/foo") || strings.Contains(out, "--check --llm") {
+		t.Errorf("the batch names the wrong next step for a repaired bump:\n%s", out)
+	}
+}

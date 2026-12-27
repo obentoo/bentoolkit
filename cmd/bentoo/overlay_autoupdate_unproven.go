@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate"
 	"github.com/obentoo/bentoolkit/internal/common/i18n"
@@ -12,6 +13,12 @@ import (
 type unprovenGroup struct {
 	cause   string
 	results []*autoupdate.ApplyResult
+}
+
+// needsCheck reports a group a new check may prove. A repaired bump is proven
+// already: its cause names its own next step.
+func (g unprovenGroup) needsCheck() bool {
+	return slices.ContainsFunc(g.results, func(r *autoupdate.ApplyResult) bool { return !r.NeedsReview })
 }
 
 // groupUnproven gathers the unproven results of a batch by cause, groups and
@@ -62,6 +69,9 @@ func displayUnprovenGroups(groups []unprovenGroup) {
 			output.Package.Printf("    %s", r.Package)
 			fmt.Printf("  %s → %s\n", r.OldVersion, r.NewVersion)
 		}
+	}
+	if !slices.ContainsFunc(groups, unprovenGroup.needsCheck) {
+		return
 	}
 	fmt.Println()
 	output.Warning.Println("  " + i18n.T("Next:    bentoo overlay autoupdate --check --llm <package>, then --apply again"))

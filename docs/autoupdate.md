@@ -1324,9 +1324,16 @@ published the same archive first. Anything else is
 reported as **Unproven** and left in the pending list; `--apply` runs no gate,
 fetches nothing and regenerates no Manifest for it. `--apply all` lists the
 unproven bumps in one "Not proven" section, grouped by reason, with the next
-step (`--check --llm <package>`) said once. `--repair` proves the
+step (`--check --llm <package>`) said once. A bump an LLM repaired is listed
+there too, although its proof holds: see
+[Reviewing an LLM repair](#reviewing-an-llm-repair). `--repair` proves the
 tree it adopts the same way and publishes nothing either. `--revive` proves the revived bump first, the way the check does, and then
-publishes it.
+publishes it, unless an LLM repaired it.
+
+An apply publishes the ebuild and its Manifest, never `files/`. So it refuses a
+proven ebuild that uses a file whose staged copy is not the published one, and
+names the `cp` that publishes it. When a published ebuild may use the current
+copy too, it says to publish the change under a new name instead.
 
 A bump that requires another bump of the same batch (`requires`) is proved
 only once that one is published: the first check reports it as WAIT, the
@@ -2163,6 +2170,28 @@ A record that passes the re-check, edited or not, counts as checked in the run
 that repaired it: the report shows its version, `--llm` validates the bump it
 reveals, and it no longer makes the exit code 1 or 2. Its `ERROR` line stays on
 stderr, printed before the question was asked.
+
+#### Reviewing an LLM repair
+
+A passing gate proves that a repaired ebuild builds, not that the repair is
+right: a `sed` that matches nothing passes every gate. So a bump whose gates
+pass only after the build or Manifest fixer edited it is reported HUMAN, by a
+`repair-review` gate that says what the fixer changed and which `diff -ru` shows
+it. Its proof is kept. Once you have read the repair, publish it by name:
+
+```bash
+bentoo overlay autoupdate --apply <cat/pkg>
+```
+
+`--apply all` leaves such a bump out, and `--revive` leaves it pending. To change
+the repair first, use `--repair <cat/pkg>`: a bump that passes after your own
+session needs no second review. Running `--check --llm` again discards the
+repaired tree and starts over.
+
+The fixer reads the sources of the failed build, rejected hunks included. When
+the build ran in a VM or container they are copied to this host for as long as
+the fixer runs: regular files only, up to 4 GiB. A larger tree, or a copy that
+fails, is logged as a WARN, and the fixer works from the build log alone.
 
 #### Repairing a failed bump
 

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/obentoo/bentoolkit/internal/autoupdate/repair"
+	"github.com/obentoo/bentoolkit/internal/autoupdate/validate"
 	"github.com/obentoo/bentoolkit/internal/common/config"
 	"github.com/obentoo/bentoolkit/internal/common/report"
 )
@@ -92,5 +94,25 @@ func TestOfferRepairs_NeverAsksAnUnattendedRun(t *testing.T) {
 				t.Errorf("asked %d times, want never", *asked)
 			}
 		})
+	}
+}
+
+// TestOfferRepairs_ARepairWaitingForReviewIsNotOffered: its gates pass, so
+// what it needs is a reader, not a second session.
+func TestOfferRepairs_ARepairWaitingForReviewIsNotOffered(t *testing.T) {
+	f, ar, asked := offerFixture(t, true)
+	b, err := repair.ReadBundle(f.bundlePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Stage = "gate:" + validate.GateRepairReview
+	if err := repair.WriteBundle(b); err != nil {
+		t.Fatal(err)
+	}
+
+	ar.offerRepairs(context.Background(), f.overlay, f.configDir, config.AutoupdateConfig{}, checkedRun(report.Human))
+
+	if *asked != 0 {
+		t.Errorf("asked %d times, want never", *asked)
 	}
 }
