@@ -166,6 +166,7 @@ func newCooldownConfirmCmd() *cobra.Command {
 				confirms = append(confirms, c)
 			}
 			return withCooldownBlock(cmd, func(log *slog.Logger, overlayPath string, block *cooldown.Block) error {
+				autoupdate.ResolveCooldownLines(log, overlayPath, block, cooldownRecords(log, overlayPath))
 				lifts, err := cooldown.ConfirmLift(block, confirms)
 				if err != nil {
 					return failWith(1, fmt.Errorf("cooldown confirm: %w", err))

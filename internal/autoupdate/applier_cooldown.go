@@ -18,6 +18,7 @@ import (
 	"github.com/obentoo/bentoolkit/internal/autoupdate/ebuilds"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/registry"
 	"github.com/obentoo/bentoolkit/internal/common/ebuild"
+	"github.com/obentoo/bentoolkit/internal/common/logging"
 )
 
 // cooldownState is the run's cooldown block, shared by every package an
@@ -28,6 +29,7 @@ import (
 type cooldownState struct {
 	mu     sync.Mutex
 	loaded bool
+	lined  bool             // the block's entries without a line had theirs told (ResolveCooldownLines)
 	block  *cooldown.Block  // nil = cooldown disabled for this overlay
 	err    error            // the block could not be loaded or saved: fail closed
 	run    []cooldown.Entry // the entries added in this run (see alignGroup)
@@ -83,6 +85,10 @@ func (a *Applier) cooldownLocked() (*cooldown.Block, error) {
 		s.block, s.err = cooldown.Load(a.overlayPath)
 		s.loaded = true
 	}
+	if s.block != nil && !s.lined {
+		ResolveCooldownLines(a.logger(), a.overlayPath, s.block, a.configs)
+		s.lined = true
+	}
 	return s.block, s.err
 }
 
@@ -106,8 +112,9 @@ func CooldownGroup(pkg string, cfg registry.PackageConfig) string {
 // A release line — the registry record key, so app-editors/zed@stable and
 // @preview are separate lines — holds two masked versions: the oldest, which
 // keeps maturing, and the new one. A masked version between them is SUPERSEDED
-// (cooldown.Block.Superseded), and so is every older one once this promotion is
-// not masked at all (supersededByRelease). It is left masked here and listed on
+// (cooldown.Block.Superseded), and so is one below what users can install
+// already (installableBelow), or every older one when this promotion is not
+// masked at all (supersededByRelease). It is left masked here and listed on
 // the result, and completeApply retires it (ebuild removed, then entry dropped)
 // only once the promotion completed. Dropping it now would leave the old ebuild
 // visible and unmasked if the promotion failed.
@@ -157,16 +164,7 @@ func (a *Applier) cooldownMask(ctx context.Context, key, currentVersion, version
 	if err := cooldown.ValidateAtom(pkg, version); err != nil {
 		return fmt.Errorf("cooldown: refusing to promote %s-%s: %w", pkg, version, err)
 	}
-	superseded := entryVersions(block.Superseded(pkg, key, version))
-	// A graduation in this apply gave users a newer version than the one that
-	// was maturing.
-	if g := result.Graduated; g != nil && g.Success {
-		for _, v := range entryVersions(block.OlderInLine(pkg, key, g.NewVersion)) {
-			if !slices.Contains(superseded, v) {
-				superseded = append(superseded, v)
-			}
-		}
-	}
+	superseded := entryVersions(block.Superseded(pkg, key, version, a.installableBelow(block, pkg, key, version)))
 	entry := cooldown.Entry{
 		Package: pkg,
 		Version: version,
@@ -193,6 +191,21 @@ func (a *Applier) cooldownMask(ctx context.Context, key, currentVersion, version
 			"eligible", block.EntryEligible(entry).UTC().Format(time.RFC3339))
 	}
 	return nil
+}
+
+// installableBelow returns the newest version of key's release line users can
+// install before the bump to version (a snapshot that graduated and a bump
+// committed without a mask can stand above one that matures), or "" when none is or the line cannot be
+// read: then nothing masked is taken for one nobody waits for. version itself is
+// left out, since it may be in the tree already and is about to be masked.
+func (a *Applier) installableBelow(block *cooldown.Block, pkg, key, version string) string {
+	line, err := ebuilds.LineVersions(a.logger(), a.overlayPath, key, a.configs[key].Series)
+	if err != nil {
+		a.logger().Warn("cooldown: the release line cannot be read; no masked version is retired as outdated", "package", pkg, "line", key, "err", err)
+		return ""
+	}
+	masked := slices.Concat(maskedInBlock(block)[pkg], []string{version})
+	return newestOf(installableVersions(a.logger(), a.overlayPath, pkg, line, masked))
 }
 
 // supersededByRelease returns the masked versions of the line that promoting
@@ -370,7 +383,7 @@ func (a *Applier) retireSuperseded(ctx context.Context, pkg, newVersion string, 
 
 // cooldownHeldFor returns the versions of atom the run's block holds in the
 // tree: what --clean must keep. cfgs are the registry records, whose release
-// lines each keep their own predecessor. A block that cannot be read is an
+// lines each keep the version users install. A block that cannot be read is an
 // error, so the sweep refuses rather than delete what might be held.
 func (a *Applier) cooldownHeldFor(atom string, cfgs map[string]registry.PackageConfig) ([]string, error) {
 	a.cooldown.mu.Lock()
@@ -383,16 +396,17 @@ func (a *Applier) cooldownHeldFor(atom string, cfgs map[string]registry.PackageC
 }
 
 // heldVersions returns, per package with an entry, the versions that must
-// stay in the tree: Block.Held over the directory — every masked
-// version and the predecessor below the oldest — plus, for each registry
-// record (release line: ":slot" and series) holding a masked version, the
-// highest unmasked version of THAT line below its oldest masked one. A
-// directory with two lines under cooldown at once keeps one installable
-// version per line. nil for a nil block.
+// stay in the tree: Block.Held over the directory — every masked version and
+// what users install below the newest one — plus, for each registry record
+// (release line: ":slot" and series) holding a masked version, the version of
+// THAT line users install today (lineInstallable). A directory with two lines
+// under cooldown at once keeps one installable version per line. nil for a nil
+// block.
 func heldVersions(log *slog.Logger, overlayPath string, block *cooldown.Block, cfgs map[string]registry.PackageConfig) map[string][]string {
 	if block == nil {
 		return nil
 	}
+	masked := maskedInBlock(block)
 	held := block.Held(func(pkg string) []string {
 		category, name, ok := ebuilds.SplitPkgAtom(pkg)
 		if !ok {
@@ -403,12 +417,11 @@ func heldVersions(log *slog.Logger, overlayPath string, block *cooldown.Block, c
 			return nil // no directory: nothing present to hold
 		}
 		_, nonLive := splitEbuildVersions(paths, category, name)
+		if usable := installableVersions(log, overlayPath, pkg, nonLive, masked[pkg]); len(usable) > 0 {
+			return usable
+		}
 		return nonLive
 	})
-	masked := map[string][]string{}
-	for _, e := range block.Entries {
-		masked[e.Package] = append(masked[e.Package], e.Version)
-	}
 	for _, key := range slices.Sorted(maps.Keys(cfgs)) {
 		category, name, ok := ebuilds.SplitPkgAtom(key)
 		if !ok {
@@ -422,38 +435,69 @@ func heldVersions(log *slog.Logger, overlayPath string, block *cooldown.Block, c
 		if err != nil {
 			continue // unreadable directory: planSweep fails on it anyway
 		}
-		if pred := linePredecessor(line, masked[atom]); pred != "" && !slices.Contains(held[atom], pred) {
-			held[atom] = append(held[atom], pred)
+		if !slices.ContainsFunc(line, func(v string) bool { return slices.Contains(masked[atom], v) }) {
+			continue // nothing of this line waits
+		}
+		if v := lineInstallable(log, overlayPath, atom, line, masked[atom]); v != "" && !slices.Contains(held[atom], v) {
+			held[atom] = append(held[atom], v)
 			slices.SortFunc(held[atom], ebuild.CompareVersions)
 		}
 	}
 	return held
 }
 
-// linePredecessor is the highest version of line that is not masked and lies
-// below the oldest masked version OF THE LINE; "" when the line has no masked
-// version or nothing below it.
-func linePredecessor(line, masked []string) string {
-	var inLine []string
-	for _, v := range line {
-		if slices.Contains(masked, v) {
-			inLine = append(inLine, v)
+// maskedInBlock returns the versions block masks, per package.
+func maskedInBlock(block *cooldown.Block) map[string][]string {
+	masked := map[string][]string{}
+	for _, e := range block.Entries {
+		masked[e.Package] = append(masked[e.Package], e.Version)
+	}
+	return masked
+}
+
+// lineInstallable returns the version of line, a release line of atom, users
+// install today: the newest installable one. Without any it is the newest that
+// the cooldown does not mask, the closest thing to it; "" when every version is
+// masked.
+func lineInstallable(log *slog.Logger, overlayPath, atom string, line, masked []string) string {
+	if v := newestOf(installableVersions(log, overlayPath, atom, line, masked)); v != "" {
+		return v
+	}
+	return newestOf(slices.DeleteFunc(slices.Clone(line), func(v string) bool { return slices.Contains(masked, v) }))
+}
+
+// installableVersions returns the versions of atom among candidates that a user
+// can install: not in masked (the cooldown's), not masked by hand in the
+// overlay's profiles/package.mask, and with KEYWORDS. Portage refuses
+// an ebuild without them, so it gives users nothing. nil when the hand masks
+// cannot be read.
+func installableVersions(log *slog.Logger, overlayPath, atom string, candidates, masked []string) []string {
+	category, name, ok := ebuilds.SplitPkgAtom(atom)
+	if !ok {
+		return nil
+	}
+	masks, err := readOverlayMasks(overlayPath, atom)
+	if err != nil {
+		logging.OrDiscard(log).Warn("cooldown: the hand masks cannot be read, so no version is taken for installable", "package", atom, "err", err)
+		return nil
+	}
+	dir := filepath.Join(overlayPath, category, name)
+	byHand := maskedVersions(masks, dir, name, candidates)
+	var out []string
+	for _, v := range candidates {
+		if _, hidden := byHand[v]; !hidden && !slices.Contains(masked, v) && ebuildHasKeywords(filepath.Join(dir, name+"-"+v+".ebuild")) {
+			out = append(out, v)
 		}
 	}
-	if len(inLine) == 0 {
+	return out
+}
+
+// newestOf is the highest of versions, "" when there is none.
+func newestOf(versions []string) string {
+	if len(versions) == 0 {
 		return ""
 	}
-	oldest := slices.MinFunc(inLine, ebuild.CompareVersions)
-	pred := ""
-	for _, v := range line {
-		if slices.Contains(masked, v) || ebuild.CompareVersions(v, oldest) >= 0 {
-			continue
-		}
-		if pred == "" || ebuild.CompareVersions(v, pred) > 0 {
-			pred = v
-		}
-	}
-	return pred
+	return slices.MaxFunc(versions, ebuild.CompareVersions)
 }
 
 // loadHeldVersions loads the overlay's block and returns heldVersions for it.

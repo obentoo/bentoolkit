@@ -17,7 +17,8 @@
 //
 // A release line (line=) holds at most two versions: the oldest, maturing, and
 // the latest, which every newer one replaces (see Superseded). A version is
-// released once its own days are over, and no sooner by time.
+// released once its own days are over, and no sooner by time. A version masked by
+// hand is never replaced by a bump, so a line may hold it beside those two.
 //
 // The presence of the BEGIN line is what enables cooldown for an overlay; an
 // overlay without it is untouched. Enable writes it. The package never logs: it returns errors
@@ -77,8 +78,8 @@ type Entry struct {
 	// nothing restarts it.
 	Since time.Time
 	// Line is the registry record key ("cat/pkg", "cat/pkg@label",
-	// "cat/pkg:slot") whose release line the entry belongs to, or empty for
-	// an entry of no line (a manual add).
+	// "cat/pkg:slot") whose release line the entry belongs to, or empty when
+	// the entry does not say (a manual add; see ResolveLines).
 	Line string
 	// Days overrides the block's days=N for this entry (a record's
 	// cooldown_days); zero means the block's.
@@ -104,6 +105,10 @@ type Block struct {
 	// changed since. hashed is false on a Block built in memory.
 	loadHash [sha256.Size]byte
 	hashed   bool
+
+	// lines is the release line of the entries that name none, by atom
+	// (ResolveLines). It is never written.
+	lines map[string]string
 }
 
 // Category and package-name grammar of PMS 3.1.1 and 3.1.2. A package name

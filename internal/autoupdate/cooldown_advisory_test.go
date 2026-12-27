@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/obentoo/bentoolkit/internal/autoupdate/advisory"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/cooldown"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/registry"
+	"github.com/obentoo/bentoolkit/internal/common/ebuild"
 )
 
 // advisoryTable answers by record URL and records every question.
@@ -116,5 +118,79 @@ func TestRecheckAdvisories_ACancelledRunLiftsNothing(t *testing.T) {
 	}
 	if got := RecheckAdvisories(t.Context(), nil, overlay, block, nil, nil); got != nil {
 		t.Errorf("no finder lifted %v", got)
+	}
+}
+
+// patchedIn is a finder that knows the version each advisory was fixed in: an
+// upgrade fixes the ones patched after current and up to candidate.
+type patchedIn struct {
+	fixes map[string]string // id -> version
+	mu    sync.Mutex
+	asked []string
+}
+
+func (f *patchedIn) Lookup(_ context.Context, _, current, candidate string) (advisory.Answer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked = append(f.asked, current+">"+candidate)
+	var a advisory.Answer
+	for id, v := range f.fixes {
+		if ebuild.CompareVersions(v, current) > 0 && ebuild.CompareVersions(v, candidate) <= 0 {
+			a.Fixes = append(a.Fixes, id)
+		}
+	}
+	return a, nil
+}
+
+// The oldest masked version that carries the fix is released, and a newer one
+// keeps waiting unless it fixes something of its own. A version that waits
+// although a newer one has the fix is released as superseded.
+func TestRecheckAdvisories_ReleasesNoMoreThanTheFixNeeds(t *testing.T) {
+	const why = "security advisory CVE-2026-1"
+	for name, tc := range map[string]struct {
+		fixes map[string]string
+		tree  []string
+		want  map[string]string // version -> reason
+		asked []string
+	}{
+		"the maturing one has it": {map[string]string{"CVE-2026-1": "1.1"}, []string{"1.0", "1.1", "1.2"}, map[string]string{"1.1": why}, []string{"1.0>1.1", "1.1>1.2"}},
+		"only the latest has it":  {map[string]string{"CVE-2026-1": "1.2"}, []string{"1.0", "1.1", "1.2"}, map[string]string{"1.1": "superseded", "1.2": why}, []string{"1.0>1.1", "1.0>1.2"}},
+		"each has its own": {map[string]string{"CVE-2026-1": "1.1", "CVE-2026-2": "1.2"}, []string{"1.0", "1.1", "1.2"},
+			map[string]string{"1.1": why, "1.2": "security advisory CVE-2026-2"}, []string{"1.0>1.1", "1.1>1.2"}},
+		"users are past the maturing one": {map[string]string{"CVE-2026-1": "1.1"}, []string{"1.0", "1.1", "1.1-r1", "1.2"}, map[string]string{}, []string{"1.1-r1>1.2"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			overlay := t.TempDir()
+			const group = "a/lead,a/mate"
+			block := &cooldown.Block{Days: 7}
+			cfgs := map[string]registry.PackageConfig{"a/solo": {URL: "solo"}, "a/lead": {URL: "lead"}, "a/mate": {}}
+			for _, pkg := range []string{"a/solo", "a/lead", "a/mate"} {
+				plantEbuilds(t, overlay, pkg, tc.tree...)
+				for i, v := range []string{"1.1", "1.2"} {
+					e := cooldown.Entry{Package: pkg, Version: v, Line: pkg, Since: cooldownNow.AddDate(0, 0, 4*i-5)}
+					if pkg != "a/solo" {
+						e.Group = group
+					}
+					block.Add(e)
+				}
+			}
+			finder := &patchedIn{fixes: tc.fixes}
+			got := map[string]map[string]string{"a/solo": {}, "a/lead": {}, "a/mate": {}}
+			for _, l := range RecheckAdvisories(t.Context(), nil, overlay, block, cfgs, finder) {
+				got[l.Package][l.Version] = l.Reason
+			}
+			for pkg, lifts := range got {
+				if !reflect.DeepEqual(lifts, tc.want) {
+					t.Errorf("%s: lifted %v, want %v", pkg, lifts, tc.want)
+				}
+			}
+			if left := len(block.Entries); left != 6-3*len(tc.want) {
+				t.Errorf("%d entries left: %+v", left, block.Entries)
+			}
+			slices.Sort(finder.asked)
+			if asked := slices.Compact(finder.asked); !reflect.DeepEqual(asked, tc.asked) {
+				t.Errorf("asked %v, want %v", asked, tc.asked)
+			}
+		})
 	}
 }

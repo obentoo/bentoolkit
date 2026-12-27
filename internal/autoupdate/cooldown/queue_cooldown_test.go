@@ -5,8 +5,8 @@ package cooldown_test
 //
 // Contract: design.md "internal/autoupdate/cooldown" — Add (idempotent on
 // Package+Version, keeping the original Since), EntryEligible, Held
-// (every masked version plus the highest version present below the oldest
-// masked one) — with the refined signature
+// (every masked version plus the highest unmasked version present below the
+// newest masked one) — with the refined signature
 // `Held(tree func(pkg string) []string) map[string][]string`.
 //
 // Uses only Entry, Block, Add, EntryEligible and Held, so it compiles before Sweep
@@ -224,16 +224,16 @@ func tree(listing map[string][]string) func(string) []string {
 	return func(pkg string) []string { return listing[pkg] }
 }
 
-// TestCooldownHeld_NeverHoldsAnUnmaskedVersionAboveTheOldestMasked: R2.1.
-// Hostile half first: 2.1 sits between two masked versions and is NOT masked,
-// so it is not held — and 1.0, below the predecessor, is not held either.
-func TestCooldownHeld_NeverHoldsAnUnmaskedVersionAboveTheOldestMasked(t *testing.T) {
+// TestCooldownHeld_HoldsWhatUsersInstallBetweenTwoMaskedVersions: R2.1.
+// 2.1 is not masked and sits between two masked versions, so it is what users
+// have; removing it would downgrade them to 1.5, which nobody needs any more.
+func TestCooldownHeld_HoldsWhatUsersInstallBetweenTwoMaskedVersions(t *testing.T) {
 	b := &cooldown.Block{Days: 7}
 	b.Add(entry("sys-apps/foo", "2.0", queueT0))
 	b.Add(entry("sys-apps/foo", "2.2", queueT0))
 
 	held := b.Held(tree(map[string][]string{"sys-apps/foo": {"2.2", "1.0", "2.1", "1.5", "2.0"}}))
-	if got, want := held["sys-apps/foo"], []string{"1.5", "2.0", "2.2"}; !sameSet(got, want) {
+	if got, want := held["sys-apps/foo"], []string{"2.0", "2.1", "2.2"}; !sameSet(got, want) {
 		t.Errorf("Held[sys-apps/foo] = %v, want %v", got, want)
 	}
 }

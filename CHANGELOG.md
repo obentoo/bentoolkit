@@ -9,6 +9,45 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Changed
+
+- A release line under the cooldown keeps two masked versions instead of one: the
+  oldest, which matures, and the latest. Every bump used to replace the masked
+  version and restart its days, so an upstream that releases often kept users
+  waiting for up to 21 days, and what they then got could be hours old. A bump now
+  replaces only the latest version. The oldest is released when its own 7 days are
+  over and the latest takes its place with the date it was masked on, so no version
+  is released by time before its own days, and a line's users wait less than twice
+  the days for its next one. The limit of three times the days is gone: nothing
+  can restart a wait any more. A line that was about to reach that limit waits a few
+  days longer, once: its masked version now completes its own days. The versions of a
+  `cooldown_with` group are released
+  as two sets of matching versions, and `cooldown confirm` on one of them leaves
+  the newer set waiting. A member's version whose partner has no match never
+  leaves alone and never displaces a matching pair.
+  The block keeps `format=1`: an existing one is read as it is, its `first=` key no
+  longer releases anything and is left out at the next write. bentoolkit 0.66 and
+  0.67 can read a block with two versions per line, but their `--apply` goes back
+  to one.
+
+### Fixed
+
+- A version promoted without a mask (`--urgent`, a security advisory, the same
+  version in ::gentoo) removes the older masked versions of its release line. They
+  stayed masked, with their ebuilds, until their days were over although users
+  already had the newer one. An advisory that releases a masked version lifts the
+  older ones too. Versions masked with `cooldown add`, which name no line, are
+  matched to theirs through the registry.
+- An advisory found after the fact releases only the oldest masked version that
+  fixes it. A newer masked version of the line is compared with that one and keeps
+  waiting unless it fixes something else.
+- `--clean` keeps the newest version users can install even when it is above a
+  version that is still masked. It kept only the one below the oldest masked
+  version, so a bump committed without a mask, or a snapshot that had graduated,
+  could be deleted.
+- `cooldown add` prints the release date of the version it masked, not that of an
+  older masked version of the package.
+
 ## [0.67.0] - 2026-12-27
 
 ### Added
@@ -30,32 +69,8 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   version from the cooldown. The JSON report gains `unfixed` and
   `no_advisory_source`.
 
-### Changed
-
-- A release line under the cooldown keeps two masked versions instead of one: the
-  oldest, which matures, and the latest. Every bump used to replace the masked
-  version and restart its days, so an upstream that releases often kept users
-  waiting for up to 21 days, and what they then got could be hours old. A bump now
-  replaces only the latest version. The oldest is released when its own 7 days are
-  over and the latest takes its place with the date it was masked on, so no version
-  is released by time before its own days, and a line's users wait less than twice
-  the days for its next one. The limit of three times the days is gone: nothing
-  can restart a wait any more. The versions of a `cooldown_with` group are released
-  as two sets, and `cooldown confirm` on one of them leaves the newer set waiting.
-  The block keeps `format=1`: an existing one is read as it is, its `first=` key no
-  longer releases anything and is left out at the next write. bentoolkit 0.66 and
-  0.67 can read a block with two versions per line, but their `--apply` goes back
-  to one.
-
 ### Fixed
 
-- A version promoted without a mask (`--urgent`, a security advisory, the same
-  version in ::gentoo) removes the older masked versions of its release line. They
-  stayed masked, with their ebuilds, until their days were over although users
-  already had the newer one. An advisory that releases a masked version lifts the
-  older ones too.
-- `cooldown add` prints the release date of the version it masked, not that of an
-  older masked version of the package.
 - `--revivable`, `--revive-list` and `--revive` ignore ::gentoo's live ebuilds. A
   9999 ebuild counted as ::gentoo's newest version, so no upstream was ever newer:
   57 disabled records were never reported, among them net-vpn/openvpn, whose

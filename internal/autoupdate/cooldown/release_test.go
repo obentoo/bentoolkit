@@ -20,7 +20,7 @@ func TestRelease(t *testing.T) {
 		want               []Lift
 		left               int
 	}{
-		{"only the named version, of no line", "a/x", "2.0", []Lift{{"a/x", "2.0", "why"}}, 7},
+		{"an unknown line is the same line", "a/x", "2.0", []Lift{{"a/x", "1.0", "superseded"}, {"a/x", "2.0", "why"}}, 6},
 		{"the whole group", "b/m", "4", []Lift{{"b/l", "3", "why"}, {"b/m", "4", "why"}}, 6},
 		{"not in the block", "b/m", "5", nil, 8},
 		{"the older ones of its line go with it", "c/y", "2.0", []Lift{{"c/y", "1.0", "superseded"}, {"c/y", "2.0", "why"}}, 6},

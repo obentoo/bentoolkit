@@ -589,6 +589,17 @@ someone has built it:
   completed a replaced version stays masked, so a failed one never leaves it
   visible. A line holds at most three versions: the installable one and the two
   masked ones. The summary lists the replaced atoms.
+- **A maturing version users are already past is retired.** When the newest
+  installable version of the line is above a masked one — a graduation passed it,
+  or a newer bump was committed without a mask — nobody waits for the masked one,
+  and the next bump removes it too. An ebuild without `KEYWORDS`, or masked by
+  hand, is not installable.
+- **A version masked by hand belongs to its line too.** `cooldown add` writes no
+  `line=`, so the registry says which record's line holds the version (`:slot`,
+  `series`). It can be the one that matures, and a release of a newer version of
+  that line takes it along. A bump never replaces it, since somebody asked for it,
+  so a line can hold it beside its own two. A version that no record, or more than
+  one, holds belongs to no line and leaves on its own.
 - **A version released ahead of its time takes the older ones with it.** With
   `--urgent`, a security advisory, or the same version in ::gentoo, users get the
   new version at once, so the line's older masked versions have nobody left to
@@ -611,9 +622,15 @@ someone has built it:
   `since` is `days` old). No version leaves by time before its own days. The
   versions of a `cooldown_with` group are released together, when the newest of
   them has aged: the members' maturing versions as one set, their latest ones as
-  the next. Bumps of a group masked in one run carry the same `since`, which is
-  what tells the two sets apart; a member bumped on its own joins the set that is
-  waiting.
+  the next.
+- **What a group's set is.** Members that share version numbers (mesa and
+  mesa_clc) are paired by version, revisions aside; the others (openshot and
+  libopenshot) by the `since` that bumps masked in one run share. A set must hold
+  a version of every member that has one masked, and paired members must be at the
+  same version. So a version masked before its partner had one never leaves
+  alone: it waits for the first complete pair, and the next bump keeps that pair
+  as the maturing one and removes the unmatched version. Members that keep coming
+  out at different versions therefore wait longer than twice `days`.
 - **Older blocks need no migration, and older versions read new blocks.** The
   format is still `format=1`. bentoolkit up to 0.67 kept one version per line and
   wrote `first=`, when the line started waiting, to release the current version
@@ -635,7 +652,8 @@ someone has built it:
   promotion), then masks the new candidate. The installable snapshot then moves
   at every apply and is always at least `days` old; the candidate is the latest
   commit. The maturing version, normally newer than the target, stays; one the
-  graduation passed is removed with the candidate's apply. A failed graduation never fails the candidate, and the summary lists
+  graduation passed is removed by the next candidate's apply, this run's or, if
+  that one fails, a later one's. A failed graduation never fails the candidate, and the summary lists
   `graduated` atoms. `--apply` publishes only what a check proved, so
   `--check --llm` proves the graduation target too: it is planned right after
   its candidate (its plan reason starts `graduation target of the cooldown`,
@@ -704,9 +722,11 @@ someone has built it:
 - **An advisory published later releases the mask.** Upstreams often publish the
   advisory days after the release that fixes it. `--apply` therefore repeats the
   lookup at its start for every version already masked, comparing with the newest
-  unmasked version of the same line, and lifts the ones that fix something
+  installable version of the same line, and lifts the ones that fix something
   (reason `security advisory …`; the versions of a `cooldown_with` group that go
-  with it are lifted too, and newer ones keep waiting). Manual
+  with it are lifted too). The older masked version of a line is asked about
+  first. Once it is lifted the newer one is compared with it, so it keeps waiting
+  unless it fixes something more. Manual
   entries, commit-tracked lines and failed lookups keep their mask.
 - **Updates nobody queues are asked about too.** A held record (`hold = true`,
   or `min_age_days`) and a retired or orphaned one (`--revivable`,
@@ -723,9 +743,10 @@ someone has built it:
   visits that package again. The sweep's own rules decide what may go. A
   one-package `--apply <pkg> --clean` touches only that package.
 - **`--clean` and `sweep` keep what is held**: every masked version, the highest
-  unmasked version below the oldest masked one, and — for each release line
-  (`:slot`, `series`) holding a masked version — that line's own predecessor, so
-  every line keeps something installable while its new version waits. `--check`
+  unmasked version below the newest masked one, and — for each release line
+  (`:slot`, `series`) holding a masked version — the newest installable version of
+  that line, even above a version that still matures. So `--clean` never takes
+  away what users have installed while a new version waits. `--check`
   does not report held versions as unclaimed. A block that cannot be read stops
   the sweep instead of guessing.
 - **Commands** (`bentoo overlay cooldown …`): `status [--json]` lists the entries

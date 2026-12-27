@@ -3,6 +3,7 @@ package autoupdate
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -235,12 +236,12 @@ func TestCooldownApply_AnUrgentReleaseStaysInItsLine(t *testing.T) {
 }
 
 // A graduation moves the installable snapshot below the maturing one, which
-// keeps maturing; one that passes it leaves nothing to wait for, so the
-// maturing version goes with the candidate's apply.
+// keeps maturing; one that passes it leaves nothing to wait for, so that version
+// goes with the candidate's apply and the next one matures in its place.
 func TestCooldownApply_AGraduationAndTheMaturingSnapshot(t *testing.T) {
 	for name, tc := range map[string]struct{ maturing, masked string }{
 		"below the maturing version": {"1.0_p20261103", "1.0_p20261103 1.0_p20261107"},
-		"past the maturing version":  {"1.0_p20261025", "1.0_p20261107"},
+		"past the maturing version":  {"1.0_p20261025", "1.0_p20261106 1.0_p20261107"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, pkg := graduationFixture(t, true)
@@ -271,21 +272,21 @@ func TestCooldownApply_AGraduationAndTheMaturingSnapshot(t *testing.T) {
 }
 
 // Coupled bumps masked in one run carry one time, whatever order they were
-// masked in: that is what says which version of a partner matures with which.
-// Here the partner masked first has no older masked version; without a shared
-// time it would be read as the companion of the lead's maturing one.
+// masked in: that is what pairs partners whose version numbers differ. The
+// lead's older version was masked while its partner had none, so it waits for the
+// first pair instead of leaving alone.
 func TestCooldownApply_CoupledBumpsOfOneRunShareTheirTime(t *testing.T) {
 	const lead, mate = "dev-lang/cd-lead", "dev-lang/cd-mate"
 	const group = lead + "," + mate
 	clock := cooldownNow
 	old := "# cooldown since=" + cooldownNow.AddDate(0, 0, -4).Format(time.RFC3339) + " origin=autoupdate group=" + group + " line=" + lead + "\n=" + lead + "-1.1\n"
-	f := newCooldownFixture(t, []cooldownBump{{lead, "1.1", "1.2"}, {mate, "1.0", "1.2"}},
+	f := newCooldownFixture(t, []cooldownBump{{lead, "1.1", "1.2"}, {mate, "7.0", "7.2"}},
 		map[string][]string{lead: {"1.0"}},
 		map[string]registry.PackageConfig{lead: {CooldownWith: []string{mate}}, mate: {CooldownWith: []string{lead}}},
 		blockWith(old))
-	for _, pkg := range []string{mate, lead} { // the mate is masked first
+	for _, bump := range []cooldownBump{{mate, "7.0", "7.2"}, {lead, "1.1", "1.2"}} { // the mate is masked first
 		var res ApplyResult
-		if err := f.a.cooldownMask(t.Context(), pkg, "1.1", "1.2", "", &res); err != nil {
+		if err := f.a.cooldownMask(t.Context(), bump.pkg, bump.from, bump.to, "", &res); err != nil {
 			t.Fatal(err)
 		}
 		clock = clock.Add(5 * time.Second)
@@ -293,14 +294,228 @@ func TestCooldownApply_CoupledBumpsOfOneRunShareTheirTime(t *testing.T) {
 	}
 	b := f.block(t)
 	l, _ := entryFor(b, lead, "1.2")
-	m, _ := entryFor(b, mate, "1.2")
+	m, _ := entryFor(b, mate, "7.2")
 	if !l.Since.Equal(m.Since) || l.Since.Before(cooldownNow) {
 		t.Fatalf("since: %s for the lead, %s for the mate; want one time, never earlier than the masking", l.Since, m.Since)
 	}
-	lifts, _ := cooldown.Sweep(b, cooldownNow.AddDate(0, 0, 3), nil, f.anyEbuild)
-	if len(lifts) != 1 || lifts[0].Atom() != "="+lead+"-1.1" {
-		t.Errorf("lifted %v at the maturing version's 7 days, want =%s-1.1 alone", lifts, lead)
+	if lifts, _ := cooldown.Sweep(b, cooldownNow.AddDate(0, 0, 3), nil, f.anyEbuild); len(lifts) != 0 {
+		t.Errorf("lifted %v at the lead's 7 days, want nothing before its partner is due", lifts)
+	}
+	if lifts, _ := cooldown.Sweep(b, l.Since.AddDate(0, 0, 7), nil, f.anyEbuild); len(lifts) != 3 {
+		t.Errorf("lifted %v at the pair's 7 days, want all three", lifts)
 	}
 }
 
 func (f *cooldownFixture) anyEbuild(string, string) bool { return true }
+
+// nextBump queues version and applies it as the next run of autoupdate would:
+// the block is read again and the registry pins the last version applied.
+func (f *cooldownFixture) nextBump(t *testing.T, pkg, version string, opts ...ApplierOption) *ApplyResult {
+	t.Helper()
+	f.a.cooldown, f.a.urgent = &cooldownState{}, nil
+	for _, opt := range opts {
+		opt(f.a)
+	}
+	if err := f.pending.Add(PendingUpdate{Package: pkg, NewVersion: version, Status: StatusPending}); err != nil {
+		t.Fatal(err)
+	}
+	r := applyOne(t, f, pkg)
+	if !r.Success {
+		t.Fatalf("the apply of %s-%s failed: %v", pkg, version, r.Error)
+	}
+	cfg := f.a.configs[pkg]
+	cfg.Version = version
+	f.a.configs[pkg] = cfg
+	return r
+}
+
+// --clean never takes away the version users have installed: 1.2 was committed
+// by hand without a mask while 1.1 matured. The maturing version below it waits
+// for nobody and goes. A version masked by hand is not what users have.
+func TestCooldownClean_KeepsTheVersionUsersHaveAboveTheMaturingOne(t *testing.T) {
+	const pkg = twoEntriesPkg
+	for name, tc := range map[string]struct{ handMask, masked, inTree string }{
+		"installable":    {"", "1.3", "1.2 1.3"},
+		"masked by hand": {"=" + pkg + "-1.2\n\n", "1.1 1.3", "1.0 1.1 1.3"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newCooldownFixture(t, []cooldownBump{{pkg, "1.2", "1.3"}}, map[string][]string{pkg: {"1.0", "1.1"}},
+				map[string]registry.PackageConfig{pkg: {Version: "1.1"}},
+				tc.handMask+blockWith(lineEntry(pkg, pkg, "1.1", 3)), WithApplierClean(true))
+			if held := f.held(t, pkg); tc.handMask == "" && !slices.Contains(held, "1.2") {
+				t.Errorf("held %v before the bump, want 1.2 in it", held)
+			}
+			f.nextBump(t, pkg, "1.3")
+			if got := f.masked(t, pkg); got != tc.masked {
+				t.Errorf("masked %q, want %q", got, tc.masked)
+			}
+			if got := f.treeOf(pkg, "1.0", "1.1", "1.2", "1.3"); got != tc.inTree {
+				t.Errorf("the tree holds %q, want %q", got, tc.inTree)
+			}
+		})
+	}
+}
+
+// held is what a standalone --clean keeps of pkg because of the cooldown.
+func (f *cooldownFixture) held(t *testing.T, pkg string) []string {
+	t.Helper()
+	return heldVersions(f.a.logger(), f.overlay, f.block(t), f.a.configs)[pkg]
+}
+
+// An ebuild without KEYWORDS is not what users have either: the maturing
+// version below it goes on waiting and the installable one below both stays.
+func TestCooldownClean_AnUnkeywordedEbuildIsNotWhatUsersHave(t *testing.T) {
+	const pkg = twoEntriesPkg
+	f := newCooldownFixture(t, []cooldownBump{{pkg, "1.2", "1.3"}}, map[string][]string{pkg: {"1.0", "1.1"}},
+		map[string]registry.PackageConfig{pkg: {Version: "1.2"}}, blockWith(lineEntry(pkg, pkg, "1.1", 3)))
+	createTestEbuildFileWithContent(t, f.overlay, pkg, "1.2", "EAPI=8\nDESCRIPTION=\"x\"\nSRC_URI=\"\"\nLICENSE=\"MIT\"\nSLOT=\"0\"\n")
+	var res ApplyResult
+	if err := f.a.cooldownMask(t.Context(), pkg, "1.2", "1.3", "", &res); err != nil {
+		t.Fatal(err)
+	}
+	if len(res.CooldownSuperseded) != 0 {
+		t.Errorf("superseded %v by a version nobody can install", res.CooldownSuperseded)
+	}
+	if held := f.held(t, pkg); strings.Join(held, " ") != "1.0 1.1 1.3" {
+		t.Errorf("held %v, want 1.0, which users install, and both masked versions", held)
+	}
+}
+
+// A graduation passes the maturing snapshot, and the candidate of that run is
+// not published. The graduated snapshot is what users have from then on: a
+// standalone sweep and the next --apply --clean both keep it, and that apply
+// retires the snapshot it passed while the newer one goes on maturing.
+func TestCooldownClean_KeepsAGraduatedSnapshotWhoseCandidateFailed(t *testing.T) {
+	f, pkg := graduationFixture(t, true)
+	dir := filepath.Join(f.overlay, "media-libs", "cooldown-snap")
+	body, err := os.ReadFile(filepath.Join(dir, "cooldown-snap-1.0_p20261020.ebuild"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	createTestEbuildFileWithContent(t, f.overlay, pkg, "1.0_p20261025", string(body))
+	mask := blockWith(lineEntry(pkg, pkg, "1.0_p20261025", 4), lineEntry(pkg, pkg, "1.0_p20261106", 1))
+	if err := os.WriteFile(filepath.Join(f.overlay, "profiles", "package.mask"), []byte(mask), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := f.a.configs[pkg]
+	cfg.Version = "1.0_p20261106"
+	f.a.configs[pkg] = cfg
+	f.a.cooldown = &cooldownState{}
+	checkBoth(t, f, pkg)
+	squatter := filepath.Join(dir, "cooldown-snap-1.0_p20261107.ebuild")
+	if err := os.MkdirAll(filepath.Join(squatter, "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if r := applyOne(t, f, pkg); r.Success || r.Graduated == nil || !r.Graduated.Success {
+		t.Fatalf("success=%v graduated=%+v, want only the graduation published", r.Success, r.Graduated)
+	}
+	if err := os.RemoveAll(squatter); err != nil {
+		t.Fatal(err)
+	}
+	// The squatter kept the failed candidate's entry; the sweep of the next run
+	// drops it as stale.
+	block := f.block(t)
+	cooldown.Sweep(block, cooldownNow, nil, f.ebuildExists)
+	if err := block.Save(f.overlay); err != nil {
+		t.Fatal(err)
+	}
+	batch, err := PlanOverlaySweep(nil, f.overlay, f.a.configs, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(planFor(t, batch, pkg).Remove, " "); got != "1.0_p20261020" {
+		t.Errorf("a standalone sweep would remove %q, want 1.0_p20261020 alone", got)
+	}
+
+	f.a.validateUnproven, f.a.clean = true, true
+	r := f.nextBump(t, pkg, "1.0_p20261107")
+	if got := strings.Join(r.CooldownRetired, " "); got != "1.0_p20261025" {
+		t.Errorf("retired %q, want 1.0_p20261025", got)
+	}
+	if got := f.masked(t, pkg); got != "1.0_p20261106 1.0_p20261107" {
+		t.Errorf("masked %q", got)
+	}
+	if got := f.treeOf(pkg, "1.0_p20261020", "1.0_p20261025", "1.0_p20261031", "1.0_p20261106", "1.0_p20261107"); got != "1.0_p20261031 1.0_p20261106 1.0_p20261107" {
+		t.Errorf("the tree holds %q, want the graduated snapshot and both masked ones", got)
+	}
+}
+
+// One member was masked alone before the pair. The matching pair is what stays
+// in the tree and matures, so no partner's ebuild goes missing.
+func TestCooldownApply_ACoupledPairKeepsTheVersionsThatMatch(t *testing.T) {
+	const mesa, clc = "media-libs/cd-mesa", "dev-util/cd-clc"
+	const group = clc + "," + mesa
+	coupled := func(pkg, version string, days int) string {
+		return strings.Replace(lineEntry(pkg, pkg, version, days), " line=", " group="+group+" line=", 1)
+	}
+	f := newCooldownFixture(t, []cooldownBump{{clc, "1.2", "1.3"}, {mesa, "1.2", "1.3"}},
+		map[string][]string{clc: {"1.0", "1.1"}, mesa: {"1.0"}},
+		map[string]registry.PackageConfig{clc: {Version: "1.2", CooldownWith: []string{mesa}}, mesa: {Version: "1.2", CooldownWith: []string{clc}}},
+		blockWith(coupled(clc, "1.1", 5), coupled(clc, "1.2", 2), coupled(mesa, "1.2", 2)), WithApplierClean(true))
+	results, _ := f.a.ApplyAll(t.Context(), f.pending.List(), 1)
+	if len(results) != 2 {
+		t.Fatalf("%d results, want both members", len(results))
+	}
+	for _, r := range results {
+		if !r.Success {
+			t.Fatalf("%s failed: %v", r.Package, r.Error)
+		}
+	}
+	for _, pkg := range []string{clc, mesa} {
+		if got := f.masked(t, pkg); got != "1.2 1.3" {
+			t.Errorf("%s: masked %q, want 1.2 1.3", pkg, got)
+		}
+		if got := f.treeOf(pkg, "1.0", "1.1", "1.2", "1.3"); got != "1.0 1.2 1.3" {
+			t.Errorf("%s: the tree holds %q, want 1.0 1.2 1.3", pkg, got)
+		}
+	}
+	lifts, _ := cooldown.Sweep(f.block(t), cooldownNow.AddDate(0, 0, 5), nil, f.ebuildExists)
+	if len(lifts) != 2 || lifts[0].Atom() != "="+clc+"-1.2" || lifts[1].Atom() != "="+mesa+"-1.2" {
+		t.Errorf("lifted %v, want both 1.2", lifts)
+	}
+}
+
+// An entry that names no line (a `cooldown add`, or one older than the line=
+// key) is no leftover either: an unmasked release of its line removes it, and
+// the next bump keeps that release for the users. One of another slot stays.
+func TestCooldownApply_AnUnmaskedReleaseRetiresEntriesWithoutALine(t *testing.T) {
+	const pkg = twoEntriesPkg
+	for name, tc := range map[string]struct {
+		origin, slot   string // of 1.1, the entry without a line
+		keys           []string
+		masked, inTree string // after the release of 1.3
+	}{
+		"added by hand":         {"manual", "0", []string{pkg}, "", "1.0 1.3"},
+		"older than line=":      {"autoupdate", "0", []string{pkg}, "", "1.0 1.3"},
+		"of another slot":       {"manual", "9", []string{pkg + ":0", pkg + ":9"}, "1.1", "1.0 1.1 1.3"},
+		"of no record's line":   {"manual", "9", []string{pkg + ":0"}, "1.1", "1.0 1.1 1.3"},
+		"of more than one line": {"manual", "0", []string{pkg + ":0", pkg + "@any"}, "1.1", "1.0 1.1 1.3"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfgs := map[string]registry.PackageConfig{}
+			for _, k := range tc.keys {
+				cfgs[k] = registry.PackageConfig{Version: "1.2"}
+			}
+			noLine := strings.Replace(lineEntry(pkg, pkg, "1.1", 3), "origin=autoupdate line="+pkg, "origin="+tc.origin, 1)
+			f := newCooldownFixture(t, []cooldownBump{{pkg, "1.0", "1.3"}}, map[string][]string{pkg: {"1.1"}}, cfgs, blockWith(noLine))
+			createTestEbuildFileWithContent(t, f.overlay, pkg, "1.1",
+				"EAPI=8\nDESCRIPTION=\"x\"\nSRC_URI=\"\"\nLICENSE=\"MIT\"\nSLOT=\""+tc.slot+"\"\nKEYWORDS=\"~amd64\"\n")
+			key := tc.keys[0]
+			f.nextBump(t, key, "1.3", WithApplierUrgent([]string{key}))
+			if got := f.masked(t, pkg); got != tc.masked {
+				t.Errorf("masked %q, want %q", got, tc.masked)
+			}
+			if got := f.treeOf(pkg, "1.0", "1.1", "1.3"); got != tc.inTree {
+				t.Errorf("the tree holds %q, want %q", got, tc.inTree)
+			}
+			if len(tc.keys) > 1 {
+				return
+			}
+			f.a.clean = true
+			f.nextBump(t, key, "1.4")
+			if !f.ebuildExists(pkg, "1.3") || f.ebuildExists(pkg, "1.0") {
+				t.Errorf("the tree holds %q, want the urgent 1.3 kept and 1.0 pruned", f.treeOf(pkg, "1.0", "1.1", "1.3", "1.4"))
+			}
+		})
+	}
+}

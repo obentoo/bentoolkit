@@ -92,37 +92,34 @@ func (s liftSet) claim(i int, reason string) {
 
 // manualRule lifts, for each confirm =pkg-N, every entry of N's release line
 // at version N or older; for a grouped package, the versions of every member
-// that are released with N, and the older ones.
+// that are released with N, and the older ones of their lines.
 func (b *Block) manualRule(s liftSet, confirms []Confirm) {
 	for _, c := range confirms {
+		named := Entry{Package: c.Package, Version: c.Version}
+		if i := b.index(c.Package, c.Version); i >= 0 {
+			named = b.Entries[i]
+		}
+		leaving := []Entry{named}
 		if len(b.members(c.Package)) > 1 {
+			leaving = nil
 			for _, i := range b.releasedWith(c.Package, c.Version) {
-				s.claim(i, ReasonManual)
+				leaving = append(leaving, b.Entries[i])
 			}
-			continue
 		}
-		line := b.lineOf(c)
-		for i, e := range b.Entries {
-			if e.Package == c.Package && sameLine(e.Line, line) && ebuild.CompareVersions(e.Version, c.Version) <= 0 {
-				s.claim(i, ReasonManual)
+		for _, l := range leaving {
+			for i, e := range b.Entries {
+				if b.sameLine(e, l) && ebuild.CompareVersions(e.Version, l.Version) <= 0 {
+					s.claim(i, ReasonManual)
+				}
 			}
 		}
 	}
 }
 
-// lineOf is the release line of the entry c names, "" when no entry does.
-func (b *Block) lineOf(c Confirm) string {
-	for _, e := range b.Entries {
-		if e.Package == c.Package && e.Version == c.Version {
-			return e.Line
-		}
-	}
-	return ""
+// index is the position of the entry =pkg-version, -1 when there is none.
+func (b *Block) index(pkg, version string) int {
+	return slices.IndexFunc(b.Entries, func(e Entry) bool { return e.Package == pkg && e.Version == version })
 }
-
-// sameLine reports whether two entries of one package may share a release
-// line: they name the same one, or one of them names none (a manual add).
-func sameLine(a, b string) bool { return a == "" || b == "" || a == b }
 
 // Sweep decides every lift and removes the lifted entries from b, which it
 // returns as rest (keeping the load-time hash Save checks). Each entry is
@@ -173,14 +170,7 @@ func (b *Block) apply(s liftSet) []Lift {
 // is an error naming it, and nothing is lifted.
 func ConfirmLift(b *Block, confirms []Confirm) ([]Lift, error) {
 	for _, c := range confirms {
-		found := false
-		for _, e := range b.Entries {
-			if e.Package == c.Package && e.Version == c.Version {
-				found = true
-				break
-			}
-		}
-		if !found {
+		if b.index(c.Package, c.Version) < 0 {
 			return nil, fmt.Errorf("=%s-%s is not in the cooldown block", c.Package, c.Version)
 		}
 	}
@@ -196,19 +186,18 @@ func ConfirmLift(b *Block, confirms []Confirm) ([]Lift, error) {
 // only installable together. Newer masked versions keep waiting. An entry that
 // is not in the block lifts nothing.
 func (b *Block) Release(pkg, version, reason string) []Lift {
-	i := slices.IndexFunc(b.Entries, func(e Entry) bool { return e.Package == pkg && e.Version == version })
-	if i < 0 {
+	named := b.index(pkg, version)
+	if named < 0 {
 		return nil
 	}
-	leaving := []int{i}
+	leaving := []int{named}
 	if len(b.members(pkg)) > 1 {
 		leaving = b.releasedWith(pkg, version)
 	}
-	s := liftSet{}
+	s := liftSet{named: reason}
 	for _, i := range leaving {
 		for j, e := range b.Entries {
-			if newer := b.Entries[i]; e.Line != "" && e.Package == newer.Package && e.Line == newer.Line &&
-				ebuild.CompareVersions(e.Version, newer.Version) < 0 {
+			if b.sameLine(e, b.Entries[i]) && ebuild.CompareVersions(e.Version, b.Entries[i].Version) < 0 {
 				s.claim(j, ReasonSuperseded)
 			}
 		}

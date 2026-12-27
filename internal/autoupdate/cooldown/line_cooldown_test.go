@@ -18,7 +18,7 @@ func lined(pkg, version, line string, since time.Time) cooldown.Entry {
 // bump masks version as the newest of its line, as an apply does: the entry is
 // added, then what it replaces is dropped.
 func bump(b *cooldown.Block, e cooldown.Entry) []string {
-	superseded := b.Superseded(e.Package, e.Line, e.Version)
+	superseded := b.Superseded(e.Package, e.Line, e.Version, "")
 	b.Add(e)
 	var gone []string
 	for _, s := range superseded {
@@ -120,7 +120,7 @@ func TestCooldownLine_OtherLinesAndManualEntriesStay(t *testing.T) {
 	if got := versionsOf(b, pkg); got != "22.1.0 24.1.0 24.2.0 26.1.0 26.3.0" {
 		t.Errorf("masked %q", got)
 	}
-	if got := b.Superseded(pkg, "", "27"); got != nil {
+	if got := b.Superseded(pkg, "", "27", ""); got != nil {
 		t.Errorf("a version of no line replaces %v, want nothing", got)
 	}
 }
@@ -200,21 +200,211 @@ func TestCooldownGroup_ConfirmStopsAtTheVersionNamed(t *testing.T) {
 	}
 }
 
-// A partner bumped on its own joins the set that waits, and a partner with one
-// version masked beside the latest goes with the latest, not with the maturing
-// one.
-func TestCooldownGroup_AMemberWithOneVersionGoesWithTheRightSet(t *testing.T) {
+// A version masked before its partner had one never leaves alone: it waits for
+// the first set that holds every member.
+func TestCooldownGroup_AVersionMaskedAloneWaitsForItsPartner(t *testing.T) {
 	late := blockOf(7, pairLined("media-libs/a", "1", queueT0), pairLined("media-libs/b", "1", queueT0.Add(day(2))))
 	if due := eligible(late, "media-libs/a"); !due.Equal(queueT0.Add(day(9))) {
 		t.Errorf("a-1 eligible %s, want day 9: b-1 joined it", due)
 	}
 	beside := blockOf(7, pairLined("media-libs/a", "1", queueT0), pairLined("media-libs/a", "2", queueT0.Add(day(3))),
 		pairLined("media-libs/b", "2", queueT0.Add(day(3))))
-	if due := eligible(beside, "media-libs/a"); !due.Equal(queueT0.Add(day(7))) {
-		t.Errorf("a-1 eligible %s, want day 7: b-2 belongs with a-2", due)
+	if due := eligible(beside, "media-libs/a"); !due.Equal(queueT0.Add(day(10))) {
+		t.Errorf("a-1 eligible %s, want day 10: there is no b-1 to go with it", due)
 	}
 	if due := eligible(beside, "media-libs/b"); !due.Equal(queueT0.Add(day(10))) {
 		t.Errorf("b-2 eligible %s, want day 10", due)
+	}
+}
+
+// A partner masked alone leaves the group with an unmatched version: the pair
+// both members have is what matures, never the version without a partner, whose
+// ebuild the other one may pin (~dev-util/mesa_clc-${PV}).
+func TestCooldownGroup_TheMatchingPairMaturesNotTheOneMaskedAlone(t *testing.T) {
+	b := blockOf(7, pairLined("media-libs/a", "1.1", queueT0),
+		pairLined("media-libs/a", "1.2", queueT0.Add(day(3))), pairLined("media-libs/b", "1.2", queueT0.Add(day(3))))
+	if gone := bump(b, pairLined("media-libs/a", "1.3", queueT0.Add(day(5)))); strings.Join(gone, " ") != "1.1" {
+		t.Errorf("a: replaced %v, want 1.1, which b never had", gone)
+	}
+	if gone := bump(b, pairLined("media-libs/b", "1.3", queueT0.Add(day(5)))); len(gone) != 0 {
+		t.Errorf("b: replaced %v, want nothing", gone)
+	}
+	lifts, rest := cooldown.Sweep(b, queueT0.Add(day(10)), nil, everyEbuildExists)
+	expectSweep(t, lifts, rest,
+		map[liftKey]string{{"media-libs/a", "1.2"}: "elapsed", {"media-libs/b", "1.2"}: "elapsed"},
+		[]liftKey{{"media-libs/a", "1.3"}, {"media-libs/b", "1.3"}})
+}
+
+// A version added by hand names no line, yet it is the next version of its
+// package: the maturing pair keeps its date and is released without it.
+func TestCooldownGroup_AManualVersionFormsTheNextSet(t *testing.T) {
+	block := func() *cooldown.Block {
+		manual := grouped("media-libs/a", "2", queueT0.Add(day(5)), pairAB)
+		manual.Origin = cooldown.OriginManual
+		return blockOf(7, pairLined("media-libs/a", "1", queueT0), pairLined("media-libs/b", "1", queueT0), manual)
+	}
+	first := map[liftKey]string{{"media-libs/a", "1"}: "elapsed", {"media-libs/b", "1"}: "elapsed"}
+	left := []liftKey{{"media-libs/a", "2"}}
+	lifts, rest := cooldown.Sweep(block(), queueT0.Add(day(7)), nil, everyEbuildExists)
+	expectSweep(t, lifts, rest, first, left)
+
+	b := block()
+	lifts, err := cooldown.ConfirmLift(b, []cooldown.Confirm{confirmOf("media-libs/a", "1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectSweep(t, lifts, b, map[liftKey]string{{"media-libs/a", "1"}: "manual", {"media-libs/b", "1"}: "manual"}, left)
+
+	b = block()
+	expectSweep(t, b.Release("media-libs/b", "1", "why"), b, map[liftKey]string{{"media-libs/a", "1"}: "why", {"media-libs/b", "1"}: "why"}, left)
+}
+
+// A pair whose members do not always come out together, over 120 days: users
+// never get two versions that do not match, nothing leaves early, and the wait
+// for the next pair stays bounded. The cases are the ways a partner trails.
+func TestCooldownGroup_APairThatTrailsNeitherSplitsNorStarves(t *testing.T) {
+	for name, tc := range map[string]struct {
+		trails func(d int) bool // b is one version behind a that day
+		longer int              // the longest wait allowed between releases
+	}{
+		"together":           {func(int) bool { return false }, 14},
+		"always one behind":  {func(int) bool { return true }, 15},
+		"every other day":    {func(d int) bool { return d%2 == 0 }, 15},
+		"one week in two":    {func(d int) bool { return d/7%2 == 0 }, 15},
+		"misses a day in 10": {func(d int) bool { return d%10 == 3 }, 15},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := &cooldown.Block{Days: 7}
+			since := map[string]time.Time{}
+			users := map[string]int{}
+			last, released := 0, 0
+			for d := range 120 {
+				now := queueT0.Add(day(d))
+				lifts, _ := cooldown.Sweep(b, now, nil, everyEbuildExists)
+				for _, l := range lifts {
+					if age := now.Sub(since[l.Atom()]); age < day(7) {
+						t.Errorf("day %d: %s released after %s", d, l.Atom(), age)
+					}
+					v, err := strconv.Atoi(l.Version)
+					if err != nil {
+						t.Fatal(err)
+					}
+					users[l.Package] = max(users[l.Package], v)
+				}
+				if users["media-libs/a"] != users["media-libs/b"] {
+					t.Fatalf("day %d: users got a-%d with b-%d", d, users["media-libs/a"], users["media-libs/b"])
+				}
+				if len(lifts) > 0 {
+					last, released = d, released+1
+				}
+				if d-last > tc.longer {
+					t.Fatalf("day %d: nothing released since day %d", d, last)
+				}
+				for _, pkg := range []string{"media-libs/a", "media-libs/b"} {
+					v := d + 1
+					if pkg == "media-libs/b" && tc.trails(d) {
+						v--
+					}
+					if v == 0 {
+						continue
+					}
+					e := pairLined(pkg, strconv.Itoa(v), now)
+					if _, have := since[e.Atom()]; have {
+						continue
+					}
+					since[e.Atom()] = now
+					bump(b, e)
+					if n := len(strings.Fields(versionsOf(b, pkg))); n > 2 {
+						t.Fatalf("day %d: %s holds %d masked versions", d, pkg, n)
+					}
+				}
+			}
+			if released < 8 {
+				t.Errorf("%d releases in 120 days", released)
+			}
+		})
+	}
+}
+
+// Partners with version numbers of their own cannot be matched by them; one run
+// masks them at one time, and a member masked alone still waits.
+func TestCooldownGroup_PartnersNumberedApartPairByTime(t *testing.T) {
+	b := blockOf(7, pairLined("media-libs/a", "0.6", queueT0), pairLined("media-libs/b", "3.4", queueT0),
+		pairLined("media-libs/a", "0.7", queueT0.Add(day(4))), pairLined("media-libs/b", "3.5", queueT0.Add(day(4))))
+	lifts, rest := cooldown.Sweep(b, queueT0.Add(day(7)), nil, everyEbuildExists)
+	expectSweep(t, lifts, rest,
+		map[liftKey]string{{"media-libs/a", "0.6"}: "elapsed", {"media-libs/b", "3.4"}: "elapsed"},
+		[]liftKey{{"media-libs/a", "0.7"}, {"media-libs/b", "3.5"}})
+
+	b = blockOf(7, pairLined("media-libs/a", "0.6", queueT0), pairLined("media-libs/a", "0.7", queueT0.Add(day(2))),
+		pairLined("media-libs/b", "3.5", queueT0.Add(day(3))))
+	if lifts, _ := cooldown.Sweep(b, queueT0.Add(day(9)), nil, everyEbuildExists); len(lifts) != 0 {
+		t.Errorf("lifted %v before the partner's 7 days", lifts)
+	}
+}
+
+// Two release lines of one coupled pair: confirming a version of one line leaves
+// the other line's pair waiting, although that one was masked first.
+func TestCooldownGroup_ConfirmStaysInItsLines(t *testing.T) {
+	at := func(pkg, version, label string, d int) cooldown.Entry {
+		e := pairLined(pkg, version, queueT0.Add(day(d)))
+		e.Line = pkg + label
+		return e
+	}
+	b := blockOf(7, at("media-libs/a", "1.28.1", "@stable", 0), at("media-libs/b", "1.28.1", "@stable", 0),
+		at("media-libs/a", "1.29.3", "@dev", 2), at("media-libs/b", "1.29.3", "@dev", 2))
+	lifts, err := cooldown.ConfirmLift(b, []cooldown.Confirm{confirmOf("media-libs/a", "1.29.3")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectSweep(t, lifts, b,
+		map[liftKey]string{{"media-libs/a", "1.29.3"}: "manual", {"media-libs/b", "1.29.3"}: "manual"},
+		[]liftKey{{"media-libs/a", "1.28.1"}, {"media-libs/b", "1.28.1"}})
+}
+
+// An entry that names no line is of the one ResolveLines finds: it matures, and
+// a release or a confirm of its line takes it along, but a bump never replaces a
+// version masked by hand. An entry found to be of another line stays.
+func TestCooldownLine_AnEntryWithoutALineFollowsTheOneFoundForIt(t *testing.T) {
+	const pkg, line = "net-libs/nodejs", "net-libs/nodejs:26"
+	hand := func(version string, d int) cooldown.Entry {
+		e := entry(pkg, version, queueT0.Add(day(d)))
+		e.Origin = cooldown.OriginManual
+		return e
+	}
+	block := func(es ...cooldown.Entry) *cooldown.Block {
+		b := blockOf(7, append(es, hand("24.1", 0))...)
+		b.ResolveLines(func(e cooldown.Entry) (string, bool) { return pkg + ":" + e.Version[:2], true })
+		return b
+	}
+	b := block(hand("26.1", 0), lined(pkg, "26.2", line, queueT0.Add(day(1))))
+	if gone := bump(b, lined(pkg, "26.3", line, queueT0.Add(day(2)))); strings.Join(gone, " ") != "26.2" {
+		t.Errorf("replaced %v, want 26.2: the version masked by hand matures", gone)
+	}
+	b = block(lined(pkg, "26.1", line, queueT0), hand("26.2", 1))
+	if gone := bump(b, lined(pkg, "26.3", line, queueT0.Add(day(2)))); len(gone) != 0 {
+		t.Errorf("replaced %v, want the version masked by hand kept", gone)
+	}
+	want := map[liftKey]string{{pkg, "26.1"}: "superseded", {pkg, "26.2"}: "why"}
+	b = block(hand("26.1", 0), lined(pkg, "26.2", line, queueT0.Add(day(1))))
+	expectSweep(t, b.Release(pkg, "26.2", "why"), b, want, []liftKey{{pkg, "24.1"}})
+
+	b = block(hand("26.1", 0), lined(pkg, "26.2", line, queueT0.Add(day(1))))
+	lifts, err := cooldown.ConfirmLift(b, []cooldown.Confirm{confirmOf(pkg, "26.2")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectSweep(t, lifts, b, map[liftKey]string{{pkg, "26.1"}: "manual", {pkg, "26.2"}: "manual"}, []liftKey{{pkg, "24.1"}})
+}
+
+// A masked version below the one users can install matures for nobody: the next
+// bump takes it out, and the newest one that still matters keeps its clock.
+func TestCooldownLine_AVersionBelowTheInstallableOneIsReplaced(t *testing.T) {
+	const pkg = "dev-libs/foo"
+	b := blockOf(7, lined(pkg, "1.1", pkg, queueT0), lined(pkg, "1.3", pkg, queueT0.Add(day(2))))
+	got := b.Superseded(pkg, pkg, "1.4", "1.2")
+	if len(got) != 1 || got[0].Version != "1.1" {
+		t.Errorf("replaced %v, want 1.1 alone", got)
 	}
 }
 
