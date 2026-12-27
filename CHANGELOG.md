@@ -9,6 +9,8 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+## [0.67.0] - 2026-12-27
+
 ### Added
 
 - `--check` warns when ::gentoo's package.mask hides an ebuild of the overlay. A
@@ -3930,7 +3932,8 @@ below for why that is a measurement rather than a hope.
   existing fixer messages are byte for byte what they were, because a review
   told "claude fixer aborted" would be told about an operation it never ran.
 
-[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.66.0...HEAD
+[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.67.0...HEAD
+[0.67.0]: https://github.com/obentoo/bentoolkit/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/obentoo/bentoolkit/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/obentoo/bentoolkit/compare/v0.64.1...v0.65.0
 [0.64.1]: https://github.com/obentoo/bentoolkit/compare/v0.64.0...v0.64.1
