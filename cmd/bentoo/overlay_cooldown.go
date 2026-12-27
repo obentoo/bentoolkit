@@ -155,7 +155,7 @@ func printCooldownTable(rows []cooldownStatusRow) error {
 func newCooldownConfirmCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "confirm =cat/pkg-N...",
-		Short: i18n.N("Release a version and every older one of its release line (for a grouped package, in every member of the group)"),
+		Short: i18n.N("Release a version and every older one of its release line (for a grouped package, the set it waits in and the older set)"),
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			confirms := make([]cooldown.Confirm, 0, len(args))

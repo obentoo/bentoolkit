@@ -601,7 +601,8 @@ someone has built it:
   `series`). It can be the one that matures, and a release of a newer version of
   that line takes it along. A masked bump never replaces it, since somebody asked for it,
   so a line can hold it beside its own two. A version that no record, or more than
-  one, holds belongs to no line and leaves on its own.
+  one, holds belongs to no line and leaves on its own; in a `cooldown_with` group it
+  counts as one more member (below), so it can delay the set that matures.
 - **A version released ahead of its time takes the older ones with it.** With
   `--urgent`, a security advisory, or the same version in ::gentoo, users get the
   new version at once, so the line's older masked versions have nobody left to
@@ -641,7 +642,8 @@ someone has built it:
     so a group bumped in separate runs can wait longer than twice `days`: up to `days`
     more for each member that was missing;
   - otherwise into the latest set, where they replace the versions of the same members.
-    The maturing set keeps its versions and its date.
+    The maturing set keeps its versions and its date, unless a run with a wrong
+    clock dated it more than a day ahead: then the next bump replaces it.
 
   A member is a release line, so a group of two packages followed on two lines each
   has four.
@@ -773,8 +775,9 @@ someone has built it:
   the package and in each partner, and in all of them, so members pinned to each
   other's version stay installable after one was released without the other. A group
   whose members have version numbers of their own (openshot 4.4, libopenshot 1.4) has
-  no such version to find: after an `--urgent` on one member, its older versions can
-  be removed while a partner still waits. `--check`
+  no such version to find: after an `--urgent` on one member, or when its members are
+  always bumped in separate runs, the last versions that fit together can be removed
+  while newer ones still wait. Bump such a group with `--apply all`. `--check`
   does not report held versions as unclaimed. A block that cannot be read stops
   the sweep instead of guessing.
 - **Commands** (`bentoo overlay cooldown …`): `status [--json]` lists the entries

@@ -284,6 +284,9 @@ func (b *Block) setOf(pkg, version string) (set, older []int) {
 //     extends has a limit.
 //   - Otherwise the maturing set is left as it is, and they go to the latest one,
 //     where they replace the versions of the same lines (Superseded).
+//   - A maturing set dated more than a day ahead, by a run with a wrong clock, is
+//     not left as it is: it would hold the whole group until that date. All become
+//     one set, as when a line was missing.
 func (b *Block) Place(run []Entry) {
 	var placed []int
 	for _, e := range run {
@@ -296,6 +299,19 @@ func (b *Block) Place(run []Entry) {
 	}
 	now := b.Entries[slices.MinFunc(placed, func(i, j int) int { return b.Entries[i].Since.Compare(b.Entries[j].Since) })].Since
 	maturing, latest := b.sets(b.Entries[placed[0]].Package, placed)
+	if slices.ContainsFunc(maturing, func(i int) bool { return b.Entries[i].Since.After(now.AddDate(0, 0, 1)) }) {
+		all := slices.Concat(maturing, latest, placed)
+		open := now
+		for _, i := range all {
+			if since := b.Entries[i].Since; since.Before(open) {
+				open = since
+			}
+		}
+		for _, i := range all {
+			b.Entries[i].First = open
+		}
+		return
+	}
 	// The time a set was opened at tells it from an older one, so one recorded at
 	// or after now (the same second, or a clock set back) moves before it.
 	b.openedBy(latest, now)

@@ -421,3 +421,22 @@ func TestCooldownLoad_AnOlderGroupIsOneSet(t *testing.T) {
 		t.Errorf("days 9 and 10: lifted %q, want all three on day 10", got)
 	}
 }
+
+// A run with the clock ahead dates the set in the future. The next bump replaces it,
+// as it does for a package in no group; otherwise nothing of the group would leave
+// before that date.
+func TestCooldownGroup_ASetDatedInTheFutureIsNotFrozen(t *testing.T) {
+	b := &cooldown.Block{Days: 7}
+	bumpRun(b, pairAt(pkgA, "1", 365), pairAt(pkgB, "1", 365))
+	bumpRun(b, pairAt(pkgA, "2", 8), pairAt(pkgB, "2", 8))
+	bumpRun(b, pairAt(pkgA, "3", 10), pairAt(pkgB, "3", 10))
+	if a, m := versionsOf(b, pkgA), versionsOf(b, pkgB); a != "2 3" || m != "2 3" {
+		t.Errorf("masked a %q, b %q; want 2 3 of both", a, m)
+	}
+	if got := sweptOn(b, 14); got != "" {
+		t.Errorf("lifted %q before its 7 days", got)
+	}
+	if got := sweptOn(b, 15); got != "a-2 b-2" {
+		t.Errorf("lifted %q on day 15, want a-2 b-2", got)
+	}
+}
