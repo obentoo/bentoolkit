@@ -269,6 +269,11 @@ func unpublishedOutcome(pkg string, proof validate.EbuildResult, applyResult *Ap
 	if applyResult != nil && applyResult.Obsolete {
 		return &ReviveOutcome{Package: pkg, Status: ReviveSkipped, Detail: applyResult.ObsoleteReason}
 	}
+	if applyResult != nil && applyResult.NeedsReview {
+		// Proven, so nothing is undone: the revived record stays enabled and
+		// its bump waits for the maintainer.
+		return &ReviveOutcome{Package: pkg, Status: ReviveWaiting, Detail: applyResult.UnprovenReason}
+	}
 	if applyResult != nil && applyResult.Unproven {
 		return &ReviveOutcome{Package: pkg, Status: ReviveFailed,
 			Detail: fmt.Sprintf("not published, the revived bump was not proven: %s (%s)",

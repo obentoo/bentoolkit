@@ -146,10 +146,7 @@ func (a *Applier) Validate(ctx context.Context, pkg string, ceiling validate.Dep
 		// row names the state. The bundle defer below runs first, so a HUMAN
 		// bump's row can name --repair, as a failed apply's row did.
 		state := proofState(gates, depth.Depth)
-		hint := ""
-		if local.RepairBundle != "" && a.outcomeHint != nil {
-			hint = a.outcomeHint(local)
-		}
+		hint := a.checkHint(gates, local)
 		summary := state
 		if local.DepthReached != "" {
 			summary += ", reached " + local.DepthReached
@@ -191,8 +188,9 @@ func (a *Applier) Validate(ctx context.Context, pkg string, ceiling validate.Dep
 		if gatesPassed {
 			validatedEbuild = cand.ebuildPath
 		}
-		a.recordStagedProof(ctx, stagedRoot, pkg, newVersion, inputs, gates, depth.Depth, validatedEbuild,
-			unpublishedVendor(local.Vendor, false), local.PublishedWith)
+		proved, repaired := splitRepairReview(gates, local)
+		a.recordStagedProof(ctx, stagedRoot, pkg, newVersion, inputs, proved, depth.Depth, validatedEbuild,
+			unpublishedVendor(local.Vendor, false), local.PublishedWith, repaired)
 	}()
 	// The bundle --repair works from, for a bump this check leaves to the
 	// maintainer. Registered after the record, so it runs first.
@@ -243,6 +241,7 @@ func (a *Applier) Validate(ctx context.Context, pkg string, ceiling validate.Dep
 	if fetchOnly {
 		gates = a.withSameRunDependency(ctx, cand, pkg, newVersion, depth.Depth, a.fetchGates(ctx, cand, pkg, newVersion))
 		gatesPassed, _ = validate.PromotionDecision(gates, nil)
+		gates = a.withRepairReview(gates, cand, pkg, newVersion, depth.Depth, local)
 		return checkResult(pkg, newVersion, local, depth, gates)
 	}
 
@@ -262,6 +261,7 @@ func (a *Applier) Validate(ctx context.Context, pkg string, ceiling validate.Dep
 
 	a.recordDepthReached(local, gates, depth.Depth)
 	gatesPassed, _ = validate.PromotionDecision(gates, nil)
+	gates = a.withRepairReview(gates, cand, pkg, newVersion, depth.Depth, local)
 	return checkResult(pkg, newVersion, local, depth, gates)
 }
 

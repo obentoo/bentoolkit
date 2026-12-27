@@ -166,6 +166,10 @@ func (a *Applier) promote(ctx context.Context, cand candidatePaths, pkg, version
 		return nil, err
 	}
 
+	if err := refuseUnpublishedFiles(cand.pkgDir, dst.pkgDir, body, pkg, version); err != nil {
+		return nil, err
+	}
+
 	promoted := &promotion{
 		log:          a.logger(),
 		pkg:          pkg,

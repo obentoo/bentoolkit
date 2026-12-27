@@ -521,6 +521,10 @@ func buildFixInstruction(req BuildFixRequest) string {
 		sb.WriteString("a rejected patch leaves its hunks in *.rej beside the file, a failed configure explains itself in ")
 		sb.WriteString("config.log or meson-logs/meson-log.txt. Never point the ebuild at that path.\n")
 	}
+	sb.WriteString("- When a patch in files/ no longer applies, rebase it onto the new sources and keep every change upstream has not ")
+	sb.WriteString("merged. Do not drop it, and do not replace it with a sed, unless the sources show it is no longer needed.\n")
+	sb.WriteString("- A sed must match the new sources: one that matches nothing succeeds and does nothing. Read the file it edits first.\n")
+	sb.WriteString("- A maintainer reads your edit before it is published.\n")
 	sb.WriteString("- Do NOT change PN or the version (PV) in the ebuild filename.\n")
 	sb.WriteString("- Make the smallest edit that addresses the failure, and preserve the ebuild's existing style.\n")
 	sb.WriteString("- If the failure is NOT something an ebuild edit can fix (a broken toolchain, an upstream bug, a missing system ")

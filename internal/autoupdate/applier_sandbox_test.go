@@ -26,6 +26,7 @@ func (separateMachine) LastPassFresh() bool                              { retur
 func (separateMachine) Isolated(context.Context) (bool, string)          { return true, "" }
 func (separateMachine) Alive(context.Context) bool                       { return true }
 func (separateMachine) Identity() string                                 { return "test" }
+func (separateMachine) Sources(context.Context, string, string) error    { return nil }
 
 func TestSandboxHostBuild(t *testing.T) {
 	cases := []struct {

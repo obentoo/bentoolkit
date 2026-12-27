@@ -26,6 +26,7 @@ type buildEnvironment interface {
 	Isolated(ctx context.Context) (bool, string)
 	Alive(ctx context.Context) bool
 	Identity() string
+	Sources(ctx context.Context, build, into string) error
 }
 
 // Asserted, because environment asks by type: a session that stopped matching

@@ -392,7 +392,10 @@ func humanBumpsWithBundle(stagingRoot string, payload report.AutoupdateCheck) []
 		if row.State != report.Human {
 			continue
 		}
-		if _, _, err := repair.FindBundle(stagingRoot, row.Package); err == nil {
+		b, _, err := repair.FindBundle(stagingRoot, row.Package)
+		// A repaired bump waits for a person to read the repair, not for
+		// another session.
+		if err == nil && b.Stage != "gate:"+validate.GateRepairReview {
 			offered = append(offered, row.Package)
 		}
 	}

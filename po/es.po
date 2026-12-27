@@ -1085,6 +1085,10 @@ msgid "Unproven: %d (no valid proof; run --check --llm, kept in pending)"
 msgstr "Sin probar: %d (no hay ninguna prueba válida; ejecuta --check --llm, se mantiene en «pendiente»)"
 
 #: cmd/bentoo/overlay_autoupdate.go
+msgid "Repaired by the LLM: %d (review the repair, then run --apply <package>; kept in pending)"
+msgstr "Reparados por el LLM: %d (revise la reparación y ejecute --apply <paquete>; siguen en pendientes)"
+
+#: cmd/bentoo/overlay_autoupdate.go
 msgid "Upload pending: %d (upload the tarball, then run --apply again)"
 msgstr "Carga pendiente: %d (suba el tarball y vuelva a ejecutar --apply)"
 
@@ -4440,6 +4444,10 @@ msgstr "%s nombrado para %s, y el ebuild genera las rutas de ${FILESDIR} a parti
 #: internal/autoupdate/graduate.go
 msgid "%s (graduation to %s)"
 msgstr "%s (graduación a %s)"
+
+#: internal/autoupdate/repair_review.go
+msgid "(review the LLM repair, then: bentoo overlay autoupdate --apply %s)"
+msgstr "(revise la reparación del LLM y luego: bentoo overlay autoupdate --apply %s)"
 
 #: internal/autoupdate/sweep.go
 msgid "quarantined an unverifiable distfile before manifesting %s: %s (in %s)"

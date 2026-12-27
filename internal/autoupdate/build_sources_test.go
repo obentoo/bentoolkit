@@ -143,3 +143,57 @@ func TestBuildFixer_NoSourcesAreKeptWithoutARepair(t *testing.T) {
 		t.Error("the fixer was invoked for a machine fault")
 	}
 }
+
+// machineWithSources is a separate machine whose failed build left one rejected
+// hunk, or whose copy fails.
+type machineWithSources struct {
+	separateMachine
+	fail error
+}
+
+func (m machineWithSources) Sources(_ context.Context, build, into string) error {
+	if m.fail != nil {
+		return m.fail
+	}
+	return os.WriteFile(filepath.Join(into, "main.c.rej"), []byte(build), 0o600)
+}
+
+// A build in a VM or container leaves its sources there: on 2026-12-27 the
+// agent repairing aflplusplus 5.05c in the VM never saw them and replaced the
+// patch with a sed.
+func TestBuildFixer_IsGivenTheSourcesOfASeparateMachine(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		fail error
+		want string
+	}{
+		{"copied", nil, "media-plugins/gst-plugins-qt6-1.29.2"},
+		{"the copy fails", errors.New("no space"), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var hunk []byte
+			spy := &lookingBuildFixSpy{
+				buildFixSpy: buildFixSpy{result: fixer.BuildFixResult{Summary: "rebased the patch"}},
+				look: func(req fixer.BuildFixRequest) {
+					if req.SourceDir != "" {
+						hunk, _ = os.ReadFile(filepath.Join(req.SourceDir, "main.c.rej"))
+					}
+				},
+			}
+			h, root := sandboxedFixFixture(t, spy, nil,
+				buildRun{output: preparedThenConfigureFails, err: errors.New("exit status 1")},
+				buildRun{output: cleanCompile},
+			)
+			WithApplierBuildBackend(machineWithSources{fail: tc.fail})(h.applier)
+
+			h.applier.Validate(t.Context(), h.pkg, validate.DepthCompile)
+
+			if len(spy.calls) != 1 || string(hunk) != tc.want {
+				t.Errorf("fixer calls=%d, sources=%q, want one call that reads %q", len(spy.calls), hunk, tc.want)
+			}
+			if left, _ := filepath.Glob(filepath.Join(root, "bentoo-sources-*")); len(left) != 0 {
+				t.Errorf("the copied sources were left behind: %v", left)
+			}
+		})
+	}
+}

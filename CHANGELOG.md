@@ -9,6 +9,28 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Changed
+
+- A bump whose gates pass only after an LLM repaired the ebuild is no longer READY.
+  The check reports it HUMAN, says what the repair changed and which `diff` shows it,
+  and keeps the proof. `--apply <package>` publishes it without another build;
+  `--apply all` leaves it out and counts it on its own line, and `--revive` leaves it
+  pending. A passing gate does not show that a repair is right: a repair of fontconfig
+  2.19.0 added a `sed` that matched nothing, passed every gate and was published.
+- The build fixer is told to rebase a patch that no longer applies instead of
+  dropping it or replacing it with a `sed`, and to check that a `sed` matches the
+  sources.
+
+### Fixed
+
+- `--apply` refuses a proven ebuild that uses a file under `files/` whose staged copy
+  is not the published one. Only the ebuild and its Manifest are published, so a patch
+  the fixer had rebased stayed behind and users got an ebuild whose patch does not
+  apply, as with aflplusplus 5.05c. The refusal names the `cp` that publishes the
+  file, or asks for a new name when a published ebuild may use the current copy.
+- The build fixer reads the sources of a build that failed in a VM or container.
+  They stayed inside it, so the fixer saw only the log and could not rebase a patch.
+
 ## [0.68.0] - 2026-12-27
 
 ### Changed

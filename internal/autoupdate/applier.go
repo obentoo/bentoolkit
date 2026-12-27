@@ -245,6 +245,10 @@ type ApplyResult struct {
 	Unproven       bool
 	UnprovenReason string
 	UnprovenCause  string
+	// NeedsReview reports an Unproven bump whose proof does hold: an LLM
+	// repaired the ebuild, and only an apply that names the package publishes
+	// it (see WithApplierRepairsReviewed).
+	NeedsReview bool
 	// PublishedWith lists the coupled candidates of the same run the build
 	// gates ran without (category/package-version). The proof is recorded as
 	// holding only for a publication that carries them too.
@@ -572,6 +576,9 @@ type Applier struct {
 	// testsValidateUnproven), to drive the pipeline --repair still runs.
 	validateUnproven bool
 	requireProof     bool
+	// repairsReviewed lets this apply publish a bump an LLM repaired; set by
+	// WithApplierRepairsReviewed.
+	repairsReviewed bool
 	// reviewer, when non-nil, reads the two versions' build-declaration
 	// difference and may ask for MORE validation than policy chose. Its proposal is advisory and one-way: validate.Escalate combines it
 	// with the policy floor and can only raise. Set via WithApplierBumpReviewer;
@@ -1005,6 +1012,16 @@ func WithApplierDepth(depth validate.Depth) ApplierOption {
 func WithApplierRequireProof(require bool) ApplierOption {
 	return func(a *Applier) {
 		a.requireProof = require
+	}
+}
+
+// WithApplierRepairsReviewed lets an apply publish a bump whose gates passed
+// only after an LLM repaired the ebuild. It is for an apply that names its
+// package, where the operator answers for that repair; without it such a bump
+// stays pending.
+func WithApplierRepairsReviewed() ApplierOption {
+	return func(a *Applier) {
+		a.repairsReviewed = true
 	}
 }
 
@@ -1562,7 +1579,7 @@ func (r *applyRun) execute(ctx context.Context) (*ApplyResult, error) {
 				validatedEbuild = r.cand.ebuildPath
 			}
 			r.a.recordStagedProof(ctx, stagedRoot, r.pkg, r.newVersion, r.inputs, r.gates, r.depth.Depth, validatedEbuild,
-				unpublishedVendor(r.result.Vendor, r.vendorPublished), r.result.PublishedWith)
+				unpublishedVendor(r.result.Vendor, r.vendorPublished), r.result.PublishedWith, r.result.FixSummary)
 		}()
 	}
 
@@ -1624,6 +1641,13 @@ func (r *applyRun) refuseUnproven() *ApplyResult {
 		// a stale candidate re-proposed for ever.
 		r.result.UnprovenReason = r.reuseWhy
 		r.a.logger().Debug("cooldown: graduation target not proven; the installable snapshot stays",
+			"package", r.pkg, "version", r.newVersion, "reason", r.reuseWhy)
+		return r.result
+	}
+	if r.result.NeedsReview {
+		// The proof holds, so the next step is reading the repair, not a check.
+		r.result.UnprovenReason = r.reuseWhy + "; not published and kept in pending"
+		r.a.logger().Info("apply: not published, an LLM repair waits for review; kept in pending",
 			"package", r.pkg, "version", r.newVersion, "reason", r.reuseWhy)
 		return r.result
 	}
@@ -1713,6 +1737,7 @@ func (r *applyRun) reuseRetainedTree(ctx context.Context) (*ApplyResult, error) 
 
 	reuse := r.a.reusableStagedTree(r.pkg, r.newVersion, r.inputs, r.depth)
 	r.reuseWhy = reuse.reason
+	r.result.NeedsReview = reuse.needsReview
 	if !reuse.promote && reuse.err == nil && r.a.validateUnproven {
 		// The consequence is this run's to state, not the reuse decision's:
 		// only an applier that validates unproven bumps runs the gates now.
@@ -1768,6 +1793,7 @@ func (r *applyRun) promoteRetained(ctx context.Context, reuse stagedReuse) (*App
 	r.result.StagedPath = reuse.root
 	r.result.StagedEbuild = reuse.cand.ebuildPath
 	r.result.DepthReached = reuse.reached
+	r.result.Fixed, r.result.FixSummary = reuse.repaired != "", reuse.repaired
 
 	r.stage("promote")
 	if held, err := r.holdForCoupled(ctx); err != nil || held {

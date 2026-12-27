@@ -2014,6 +2014,9 @@ func (ar *autoupdateRun) runApply(ctx context.Context, overlayPath, configDir, p
 	defer finish()
 	extra = append(extra, cd.option)
 	extra = append(extra, ar.publishOnlyProvenOptions()...)
+	// Naming the package is how the operator says the repair was read; the
+	// batch leaves such a bump out.
+	extra = append(extra, autoupdate.WithApplierRepairsReviewed())
 
 	applier, err := ar.newSingleApplier(overlayPath, configDir, llmCfg, extra...)
 	if err != nil {
@@ -2222,12 +2225,16 @@ func (ar *autoupdateRun) displayApplyAllResults(results []*autoupdate.ApplyResul
 	}
 	displayUnprovenGroups(groupUnproven(results))
 
-	applied, obsolete, held, waiting, unproven, uploads, repairs := 0, 0, 0, 0, 0, 0, 0
+	applied, obsolete, held, waiting, unproven, reviews, uploads, repairs := 0, 0, 0, 0, 0, 0, 0, 0
 	for _, r := range results {
 		switch {
 		case r == nil:
 		case r.Unproven:
-			unproven++
+			if r.NeedsReview {
+				reviews++
+			} else {
+				unproven++
+			}
 		case r.Obsolete:
 			obsolete++
 		case len(r.Waiting) > 0:
@@ -2263,6 +2270,9 @@ func (ar *autoupdateRun) displayApplyAllResults(results []*autoupdate.ApplyResul
 	}
 	if unproven > 0 {
 		output.Warning.Printf("  "+i18n.T("Unproven: %d (no valid proof; run --check --llm, kept in pending)")+"\n", unproven)
+	}
+	if reviews > 0 {
+		output.Warning.Printf("  "+i18n.T("Repaired by the LLM: %d (review the repair, then run --apply <package>; kept in pending)")+"\n", reviews)
 	}
 	if uploads > 0 {
 		output.Warning.Printf("  "+i18n.T("Upload pending: %d (upload the tarball, then run --apply again)")+"\n", uploads)
