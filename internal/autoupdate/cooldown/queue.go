@@ -34,41 +34,66 @@ func (b *Block) Add(e Entry) (added bool) {
 	return true
 }
 
+// Installable returns the newest version of pkg's release line users can install,
+// or "" when there is none or nothing says.
+type Installable func(pkg, line string) string
+
 // Superseded returns the masked versions of pkg's release line that masking
-// version replaces. installable is the newest version of the line users can
-// install, or "": a masked version below it is one nobody waits for. Of the
-// others only the maturing one stays, until its own days are over, so an
+// version replaces: those nobody waits for any more (outdated), and of the others
+// all but the maturing one. That one stays until its own days are over, so an
 // upstream that releases every day still reaches users with a version that
 // waited, instead of restarting the wait at every release. A version masked by
 // hand is never replaced by a newer one: the maintainer asked for it.
 //
 // It changes nothing: the caller drops the entries once the new version is
 // published.
-func (b *Block) Superseded(pkg, line, version, installable string) []Entry {
+func (b *Block) Superseded(pkg, line, version string, installable Installable) []Entry {
 	if line == "" {
 		return nil
 	}
+	have := installable(pkg, line)
 	var gone, waiting []Entry
 	for _, e := range b.Entries {
-		l, _ := b.lineOf(e)
-		switch {
-		case e.Package != pkg || l != line || e.Version == version:
-		case installable != "" && ebuild.CompareVersions(e.Version, installable) < 0:
+		if l, _ := b.lineOf(e); e.Package != pkg || l != line || e.Version == version {
+			continue
+		}
+		if b.outdated(e, have, installable) {
 			gone = append(gone, e)
-		default:
+		} else {
 			waiting = append(waiting, e)
 		}
 	}
-	if len(waiting) < 2 {
-		return gone
+	if len(waiting) > 1 {
+		keep := b.maturing(pkg, waiting)
+		gone = append(gone, slices.DeleteFunc(waiting, func(e Entry) bool { return e.Version == keep })...)
 	}
-	keep := b.maturing(pkg, waiting)
-	for _, e := range waiting {
-		if e.Version != keep && e.Origin != OriginManual {
-			gone = append(gone, e)
+	return slices.DeleteFunc(gone, func(e Entry) bool { return e.Origin == OriginManual })
+}
+
+// outdated reports whether nobody waits for e: users can install have, a newer
+// version of its line, and a newer one than each partner's version paired with
+// e. While one partner's users still wait, e is what they get it with.
+func (b *Block) outdated(e Entry, have string, installable Installable) bool {
+	older := func(version, than string) bool { return than != "" && ebuild.CompareVersions(version, than) < 0 }
+	if !older(e.Version, have) {
+		return false
+	}
+	pairs, _ := b.pairs(e.Package)
+	for _, pair := range pairs {
+		if !slices.Contains(pair, b.index(e.Package, e.Version)) {
+			continue
+		}
+		for _, i := range pair {
+			partner := b.Entries[i]
+			if partner.Package == e.Package {
+				continue
+			}
+			if line, known := b.lineOf(partner); !known || !older(partner.Version, installable(partner.Package, line)) {
+				return false
+			}
 		}
 	}
-	return gone
+	return true
 }
 
 // maturing picks, from the masked versions of one release line of pkg, the one
@@ -99,13 +124,13 @@ func (b *Block) maturing(pkg string, waiting []Entry) string {
 	}).Version
 }
 
-// OlderInLine returns the masked versions of pkg's release line below version,
-// which users can install: nobody needs to wait for them any more. An entry
-// whose line is not known counts, as it does for a confirm.
-func (b *Block) OlderInLine(pkg, line, version string) []Entry {
+// OlderInLine returns the masked versions of pkg's release line that version,
+// about to be installable, leaves outdated. An entry whose line is not known
+// counts, as it does for a confirm.
+func (b *Block) OlderInLine(pkg, line, version string, installable Installable) []Entry {
 	var out []Entry
 	for _, e := range b.Entries {
-		if l, known := b.lineOf(e); e.Package == pkg && (!known || l == line) && ebuild.CompareVersions(e.Version, version) < 0 {
+		if l, known := b.lineOf(e); e.Package == pkg && (!known || l == line) && b.outdated(e, version, installable) {
 			out = append(out, e)
 		}
 	}
@@ -211,20 +236,10 @@ func groupHas(group, pkg string) bool {
 // instead of leaving without them. A package in no group is not asked about: its
 // versions each leave on their own.
 func (b *Block) generations(pkg string) [][]int {
-	members := b.members(pkg)
-	var order []int
-	for i, e := range b.Entries {
-		if slices.Contains(members, e.Package) {
-			order = append(order, i)
-		}
-	}
-	slices.SortStableFunc(order, func(i, j int) int { return b.Entries[i].Since.Compare(b.Entries[j].Since) })
-	numbered := b.numberedAlike(order)
-
 	var gens [][]int
 	var set []int
 	newest := map[string]string{} // per package, the newest version released so far
-	rest := b.pairs(order, numbered)
+	rest, numbered := b.pairs(pkg)
 	for len(rest) > 0 {
 		for _, i := range rest[0] {
 			e := b.Entries[i]
@@ -245,26 +260,49 @@ func (b *Block) generations(pkg string) [][]int {
 // packagePair is two packages of a group, in either order.
 type packagePair [2]string
 
-// numberedAlike returns the pairs of packages that share a version among the
-// entries, revisions aside: mesa and mesa_clc do, openshot and libopenshot do
-// not. Only the former can be told to match by their versions.
+// numberedAlike returns the pairs of packages whose versions match by number,
+// revisions aside: mesa and mesa_clc do, openshot and libopenshot do not. A run
+// that masked both is what tells: it gave them a common version, or it did not and
+// one found elsewhere is an accident (libopenshot-audio 1.4 has the number
+// libopenshot had a bump before). Without such a run any common version counts.
 func (b *Block) numberedAlike(entries []int) map[packagePair]bool {
-	alike := map[packagePair]bool{}
+	alike, common := map[packagePair]bool{}, map[packagePair]bool{}
+	sharedRun := map[packagePair]bool{}
 	for _, i := range entries {
 		for _, j := range entries {
 			x, y := b.Entries[i], b.Entries[j]
-			if x.Package != y.Package && upstreamVersion(x.Version) == upstreamVersion(y.Version) {
-				alike[packagePair{x.Package, y.Package}] = true
+			if x.Package == y.Package {
+				continue
+			}
+			p := packagePair{x.Package, y.Package}
+			sameRun := x.Since.Equal(y.Since)
+			sharedRun[p] = sharedRun[p] || sameRun
+			if upstreamVersion(x.Version) == upstreamVersion(y.Version) {
+				common[p] = true
+				alike[p] = alike[p] || sameRun
 			}
 		}
+	}
+	for p := range common {
+		alike[p] = alike[p] || !sharedRun[p]
 	}
 	return alike
 }
 
-// pairs splits order into the versions that belong together: those of partners
-// numbered alike by their version, the others by the time they were masked at,
-// which one run shares (Align). The order of the first of each is kept.
-func (b *Block) pairs(order []int, numbered map[packagePair]bool) [][]int {
+// pairs splits the entries of pkg's group into the versions that belong
+// together: those of partners numbered alike by their version, the others by the
+// time they were masked at, which one run shares (Align). They come in the order
+// the first of each was masked in, with the packages numbered alike.
+func (b *Block) pairs(pkg string) (out [][]int, numbered map[packagePair]bool) {
+	members := b.members(pkg)
+	var order []int
+	for i, e := range b.Entries {
+		if slices.Contains(members, e.Package) {
+			order = append(order, i)
+		}
+	}
+	slices.SortStableFunc(order, func(i, j int) int { return b.Entries[i].Since.Compare(b.Entries[j].Since) })
+	numbered = b.numberedAlike(order)
 	belong := func(x, y Entry) bool {
 		switch {
 		case x.Package == y.Package:
@@ -274,7 +312,6 @@ func (b *Block) pairs(order []int, numbered map[packagePair]bool) [][]int {
 		}
 		return x.Since.Equal(y.Since)
 	}
-	var out [][]int
 	taken := map[int]bool{}
 	for _, first := range order {
 		if taken[first] {
@@ -292,12 +329,14 @@ func (b *Block) pairs(order []int, numbered map[packagePair]bool) [][]int {
 		}
 		out = append(out, set)
 	}
-	return out
+	return out, numbered
 }
 
 // closes reports whether the group works for users once they have the versions
 // in newest: every member that still waits in rest has one, and partners
-// numbered alike are at the same version.
+// numbered alike are at the same version. When nothing waits after them there is
+// no better set to come, so they leave as they are: a member is often bumped on
+// its own, and holding it for a match could be for ever.
 func (b *Block) closes(newest map[string]string, rest [][]int, numbered map[packagePair]bool) bool {
 	if len(rest) == 0 {
 		return true
@@ -307,10 +346,10 @@ func (b *Block) closes(newest map[string]string, rest [][]int, numbered map[pack
 			return false
 		}
 	}
-	for p := range numbered {
+	for p, alike := range numbered {
 		x, okX := newest[p[0]]
 		y, okY := newest[p[1]]
-		if okX && okY && upstreamVersion(x) != upstreamVersion(y) {
+		if alike && okX && okY && upstreamVersion(x) != upstreamVersion(y) {
 			return false
 		}
 	}

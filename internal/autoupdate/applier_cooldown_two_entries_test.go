@@ -519,3 +519,113 @@ func TestCooldownApply_AnUnmaskedReleaseRetiresEntriesWithoutALine(t *testing.T)
 		})
 	}
 }
+
+// A version masked by hand stays although users can install a newer one: a bump
+// removes only what bumps masked. It does not take the maturing place either.
+func TestCooldownApply_ABumpNeverRemovesAVersionMaskedByHand(t *testing.T) {
+	const pkg = twoEntriesPkg
+	byHand := strings.Replace(lineEntry(pkg, pkg, "1.1", 5), "origin=autoupdate line="+pkg, "origin=manual", 1)
+	f := newCooldownFixture(t, []cooldownBump{{pkg, "1.2", "1.3"}}, map[string][]string{pkg: {"1.0", "1.1"}},
+		map[string]registry.PackageConfig{pkg: {Version: "1.2"}}, blockWith(byHand))
+	for _, step := range []struct{ bump, masked, inTree string }{
+		{"1.3", "1.1 1.3", "1.0 1.1 1.2 1.3"},
+		{"1.4", "1.1 1.3 1.4", "1.0 1.1 1.2 1.3 1.4"},
+		{"1.5", "1.1 1.3 1.5", "1.0 1.1 1.2 1.3 1.5"},
+	} {
+		f.nextBump(t, pkg, step.bump)
+		if got := f.masked(t, pkg); got != step.masked {
+			t.Errorf("after %s: masked %q, want %q", step.bump, got, step.masked)
+		}
+		if got := f.treeOf(pkg, "1.0", "1.1", "1.2", "1.3", "1.4", "1.5"); got != step.inTree {
+			t.Errorf("after %s: the tree holds %q, want %q", step.bump, got, step.inTree)
+		}
+	}
+}
+
+// One member of a coupled pair is released at once and its partner is not. The
+// partner's users still wait for the maturing pair, so it stays whole and leaves
+// whole. What the released member had masked goes with a later bump, once no
+// partner waits with it.
+func TestCooldownApply_AnUnmaskedReleaseOfOneMemberKeepsTheMaturingPair(t *testing.T) {
+	const mesa, clc = "media-libs/cd-mesa", "dev-util/cd-clc"
+	const group = clc + "," + mesa
+	coupled := func(pkg, version string, days int) string {
+		return strings.Replace(lineEntry(pkg, pkg, version, days), " line=", " group="+group+" line=", 1)
+	}
+	advised := &advisoryTable{ids: map[string][]string{"https://example.invalid/mesa": {"CVE-2026-1"}}}
+	all := []string{"1.0", "1.2", "1.4", "1.5", "1.6"}
+	for name, opt := range map[string]ApplierOption{
+		"urgent":            WithApplierUrgent([]string{mesa}),
+		"security advisory": WithApplierAdvisories(advised),
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newCooldownFixture(t, []cooldownBump{{clc, "1.4", "1.5"}, {mesa, "1.4", "1.5"}},
+				map[string][]string{clc: {"1.0", "1.2"}, mesa: {"1.0", "1.2"}},
+				map[string]registry.PackageConfig{
+					clc:  {Version: "1.4", CooldownWith: []string{mesa}},
+					mesa: {Version: "1.4", CooldownWith: []string{clc}, URL: "https://example.invalid/mesa"},
+				},
+				blockWith(coupled(clc, "1.2", 5), coupled(clc, "1.4", 2), coupled(mesa, "1.2", 5), coupled(mesa, "1.4", 2)), opt)
+			results, _ := f.a.ApplyAll(t.Context(), f.pending.List(), 1)
+			for _, r := range results {
+				if !r.Success {
+					t.Fatalf("%s failed: %v", r.Package, r.Error)
+				}
+			}
+			if got := f.masked(t, clc); got != "1.2 1.5" {
+				t.Errorf("%s: masked %q, want 1.2 1.5", clc, got)
+			}
+			if got := f.masked(t, mesa); !strings.HasPrefix(got, "1.2") || strings.Contains(got, "1.5") || !f.ebuildExists(mesa, "1.2") {
+				t.Errorf("%s: masked %q, tree %q; want 1.2 still maturing and 1.5 installable", mesa, got, f.treeOf(mesa, all...))
+			}
+			lifts, _ := cooldown.Sweep(f.block(t), cooldownNow.AddDate(0, 0, 2), nil, f.ebuildExists)
+			if len(lifts) != 2 || lifts[0].Atom() != "="+clc+"-1.2" || lifts[1].Atom() != "="+mesa+"-1.2" {
+				t.Errorf("lifted %v, want both 1.2", lifts)
+			}
+
+			f.nextBump(t, mesa, "1.6", WithApplierAdvisories(nil))
+			if got := f.masked(t, mesa); got != "1.2 1.6" {
+				t.Errorf("%s after 1.6: masked %q, want 1.2 1.6", mesa, got)
+			}
+			if got := f.treeOf(mesa, all...); got != "1.0 1.2 1.5 1.6" {
+				t.Errorf("%s after 1.6: the tree holds %q, want 1.0 1.2 1.5 1.6", mesa, got)
+			}
+		})
+	}
+}
+
+// Both members released at once: the pair they leave behind waits for nobody.
+// Neither may see the other's release while the run is under way, so the pair can
+// outlive it; the next bump removes it, and it takes no maturing place from it.
+func TestCooldownApply_TheBumpAfterAReleaseOfThePairRemovesTheOldOne(t *testing.T) {
+	const mesa, clc = "media-libs/cd-mesa", "dev-util/cd-clc"
+	const group = clc + "," + mesa
+	coupled := func(pkg string) string {
+		return strings.Replace(lineEntry(pkg, pkg, "1.2", 5), " line=", " group="+group+" line=", 1)
+	}
+	f := newCooldownFixture(t, []cooldownBump{{clc, "1.2", "1.5"}, {mesa, "1.2", "1.5"}},
+		map[string][]string{clc: {"1.0"}, mesa: {"1.0"}},
+		map[string]registry.PackageConfig{clc: {Version: "1.2", CooldownWith: []string{mesa}}, mesa: {Version: "1.2", CooldownWith: []string{clc}}},
+		blockWith(coupled(clc), coupled(mesa)), WithApplierUrgent([]string{clc, mesa}))
+	results, _ := f.a.ApplyAll(t.Context(), f.pending.List(), 1)
+	for _, r := range results {
+		if !r.Success {
+			t.Fatalf("%s failed: %v", r.Package, r.Error)
+		}
+	}
+	for _, pkg := range []string{clc, mesa} {
+		if got := f.masked(t, pkg); strings.Contains(got, "1.5") || !f.ebuildExists(pkg, "1.5") {
+			t.Errorf("%s: masked %q, want 1.5 installable", pkg, got)
+		}
+	}
+	f.nextBump(t, clc, "1.6")
+	f.nextBump(t, mesa, "1.6")
+	for _, pkg := range []string{clc, mesa} {
+		if got := f.masked(t, pkg); got != "1.6" {
+			t.Errorf("%s: masked %q, want 1.6", pkg, got)
+		}
+		if got := f.treeOf(pkg, "1.0", "1.2", "1.5", "1.6"); got != "1.0 1.5 1.6" {
+			t.Errorf("%s: the tree holds %q, want 1.0 1.5 1.6", pkg, got)
+		}
+	}
+}

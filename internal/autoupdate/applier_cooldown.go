@@ -113,7 +113,7 @@ func CooldownGroup(pkg string, cfg registry.PackageConfig) string {
 // @preview are separate lines — holds two masked versions: the oldest, which
 // keeps maturing, and the new one. A masked version between them is SUPERSEDED
 // (cooldown.Block.Superseded), and so is one below what users can install
-// already (installableBelow), or every older one when this promotion is not
+// already (installable), or every older one when this promotion is not
 // masked at all (supersededByRelease). It is left masked here and listed on
 // the result, and completeApply retires it (ebuild removed, then entry dropped)
 // only once the promotion completed. Dropping it now would leave the old ebuild
@@ -164,7 +164,7 @@ func (a *Applier) cooldownMask(ctx context.Context, key, currentVersion, version
 	if err := cooldown.ValidateAtom(pkg, version); err != nil {
 		return fmt.Errorf("cooldown: refusing to promote %s-%s: %w", pkg, version, err)
 	}
-	superseded := entryVersions(block.Superseded(pkg, key, version, a.installableBelow(block, pkg, key, version)))
+	superseded := entryVersions(block.Superseded(pkg, key, version, a.installable(block, pkg, version)))
 	entry := cooldown.Entry{
 		Package: pkg,
 		Version: version,
@@ -193,25 +193,30 @@ func (a *Applier) cooldownMask(ctx context.Context, key, currentVersion, version
 	return nil
 }
 
-// installableBelow returns the newest version of key's release line users can
-// install before the bump to version (a snapshot that graduated and a bump
-// committed without a mask can stand above one that matures), or "" when none is or the line cannot be
-// read: then nothing masked is taken for one nobody waits for. version itself is
-// left out, since it may be in the tree already and is about to be masked.
-func (a *Applier) installableBelow(block *cooldown.Block, pkg, key, version string) string {
-	line, err := ebuilds.LineVersions(a.logger(), a.overlayPath, key, a.configs[key].Series)
-	if err != nil {
-		a.logger().Warn("cooldown: the release line cannot be read; no masked version is retired as outdated", "package", pkg, "line", key, "err", err)
-		return ""
+// installable returns the lookup of the newest version of a release line users
+// can install before promoted-version is published (a snapshot that graduated and
+// a bump committed without a mask can stand above one that matures). It answers
+// "" when there is none or the line cannot be read: then nothing masked is taken
+// for one nobody waits for. promoted-version is left out, since it may be in the
+// tree already and is about to be masked.
+func (a *Applier) installable(block *cooldown.Block, promoted, version string) cooldown.Installable {
+	masked := maskedInBlock(block)
+	masked[promoted] = append(masked[promoted], version)
+	return func(pkg, key string) string {
+		line, err := ebuilds.LineVersions(a.logger(), a.overlayPath, key, a.configs[key].Series)
+		if err != nil {
+			a.logger().Warn("cooldown: the release line cannot be read; no masked version is retired as outdated", "package", pkg, "line", key, "err", err)
+			return ""
+		}
+		return newestOf(installableVersions(a.logger(), a.overlayPath, pkg, line, masked[pkg]))
 	}
-	masked := slices.Concat(maskedInBlock(block)[pkg], []string{version})
-	return newestOf(installableVersions(a.logger(), a.overlayPath, pkg, line, masked))
 }
 
 // supersededByRelease returns the masked versions of the line that promoting
 // version unmasked leaves behind: the older ones, which users no longer wait
-// for. A block that cannot be read names none, since a promotion that needs no
-// entry does not depend on it.
+// for. One that a cooldown_with partner's users still wait for stays: the partner
+// cannot be installed without it. A block that cannot be read names none, since a
+// promotion that needs no entry does not depend on it.
 func (a *Applier) supersededByRelease(pkg, key, version string) []string {
 	a.cooldown.mu.Lock()
 	defer a.cooldown.mu.Unlock()
@@ -219,7 +224,7 @@ func (a *Applier) supersededByRelease(pkg, key, version string) []string {
 	if err != nil || block == nil {
 		return nil
 	}
-	return entryVersions(block.OlderInLine(pkg, key, version))
+	return entryVersions(block.OlderInLine(pkg, key, version, a.installable(block, pkg, version)))
 }
 
 // entryVersions returns the version of each entry.

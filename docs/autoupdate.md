@@ -593,11 +593,13 @@ someone has built it:
   installable version of the line is above a masked one — a graduation passed it,
   or a newer bump was committed without a mask — nobody waits for the masked one,
   and the next bump removes it too. An ebuild without `KEYWORDS`, or masked by
-  hand, is not installable.
+  hand, is not installable. Two kinds stay: a version added with `cooldown add`,
+  and one of a `cooldown_with` group while the users of a partner still wait for
+  the partner's version that goes with it.
 - **A version masked by hand belongs to its line too.** `cooldown add` writes no
   `line=`, so the registry says which record's line holds the version (`:slot`,
   `series`). It can be the one that matures, and a release of a newer version of
-  that line takes it along. A bump never replaces it, since somebody asked for it,
+  that line takes it along. A masked bump never replaces it, since somebody asked for it,
   so a line can hold it beside its own two. A version that no record, or more than
   one, holds belongs to no line and leaves on its own.
 - **A version released ahead of its time takes the older ones with it.** With
@@ -606,7 +608,11 @@ someone has built it:
   wait for: a promotion removes their ebuilds and entries, and an advisory found
   later lifts their entries (reason **superseded**), which leaves the ebuilds to
   `--clean`. An ebuild without `KEYWORDS` gives users nothing, so it replaces
-  nothing.
+  nothing. In a `cooldown_with` group the exemption reaches only the package it
+  names: a partner's bump is still masked, and the older versions the partner
+  waits for stay on both sides, so that set still leaves whole. Name every member
+  in `--urgent` when the new version needs its partner's; their
+  older masked versions can then stay until the next bump or their own days.
 - **The registry is read again before the release rules.** An entry keeps the
   `cooldown_days` of the day it was masked unless the registry changes it: at
   the start of every `--apply` and in `bentoo overlay cooldown sweep`, an entry
@@ -623,14 +629,22 @@ someone has built it:
   versions of a `cooldown_with` group are released together, when the newest of
   them has aged: the members' maturing versions as one set, their latest ones as
   the next.
-- **What a group's set is.** Members that share version numbers (mesa and
-  mesa_clc) are paired by version, revisions aside; the others (openshot and
-  libopenshot) by the `since` that bumps masked in one run share. A set must hold
-  a version of every member that has one masked, and paired members must be at the
-  same version. So a version masked before its partner had one never leaves
-  alone: it waits for the first complete pair, and the next bump keeps that pair
-  as the maturing one and removes the unmatched version. Members that keep coming
-  out at different versions therefore wait longer than twice `days`.
+- **What a group's set is.** Versions masked in one run belong together: they
+  share their `since`, and their numbers may differ (openshot 4.4, libopenshot
+  1.4 and libopenshot-audio 1.3). Members that share version numbers (mesa and
+  mesa_clc) are paired by version instead, revisions aside, so a partner bumped in
+  a later run still finds its match. A run that masked both members tells which
+  kind they are: it gave them a common version or it did not. When no run did, any
+  version common to both in the block counts, so libopenshot-audio 1.4 can be
+  taken for the partner of an older libopenshot 1.4.
+- **When a set is released.** It must hold a version of every member that has one
+  masked, and members paired by version must match. So a version masked without
+  its partners does not leave alone while a matching set is masked after it: it
+  waits for that set, and the next bump keeps the set as the maturing one and
+  removes the unmatched version. When no matching set is left in the block, the
+  remaining versions leave together, **matched or not**, once the newest is `days`
+  old: a member is often bumped on its own, and holding it could be for ever.
+  Members bumped in separate runs can therefore wait longer than twice `days`.
 - **Older blocks need no migration, and older versions read new blocks.** The
   format is still `format=1`. bentoolkit up to 0.67 kept one version per line and
   wrote `first=`, when the line started waiting, to release the current version

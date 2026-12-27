@@ -1,6 +1,8 @@
 package cooldown_test
 
 import (
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,10 +17,15 @@ func lined(pkg, version, line string, since time.Time) cooldown.Entry {
 	return e
 }
 
+// installs answers version for every line.
+func installs(version string) cooldown.Installable {
+	return func(string, string) string { return version }
+}
+
 // bump masks version as the newest of its line, as an apply does: the entry is
 // added, then what it replaces is dropped.
 func bump(b *cooldown.Block, e cooldown.Entry) []string {
-	superseded := b.Superseded(e.Package, e.Line, e.Version, "")
+	superseded := b.Superseded(e.Package, e.Line, e.Version, installs(""))
 	b.Add(e)
 	var gone []string
 	for _, s := range superseded {
@@ -120,7 +127,7 @@ func TestCooldownLine_OtherLinesAndManualEntriesStay(t *testing.T) {
 	if got := versionsOf(b, pkg); got != "22.1.0 24.1.0 24.2.0 26.1.0 26.3.0" {
 		t.Errorf("masked %q", got)
 	}
-	if got := b.Superseded(pkg, "", "27", ""); got != nil {
+	if got := b.Superseded(pkg, "", "27", installs("")); got != nil {
 		t.Errorf("a version of no line replaces %v, want nothing", got)
 	}
 }
@@ -301,18 +308,18 @@ func TestCooldownGroup_APairThatTrailsNeitherSplitsNorStarves(t *testing.T) {
 					t.Fatalf("day %d: nothing released since day %d", d, last)
 				}
 				for _, pkg := range []string{"media-libs/a", "media-libs/b"} {
-					v := d + 1
+					v, at := d+1, now
 					if pkg == "media-libs/b" && tc.trails(d) {
-						v--
+						v, at = d, now.Add(time.Hour) // the older version, in a run of its own
 					}
 					if v == 0 {
 						continue
 					}
-					e := pairLined(pkg, strconv.Itoa(v), now)
+					e := pairLined(pkg, strconv.Itoa(v), at)
 					if _, have := since[e.Atom()]; have {
 						continue
 					}
-					since[e.Atom()] = now
+					since[e.Atom()] = at
 					bump(b, e)
 					if n := len(strings.Fields(versionsOf(b, pkg))); n > 2 {
 						t.Fatalf("day %d: %s holds %d masked versions", d, pkg, n)
@@ -402,7 +409,7 @@ func TestCooldownLine_AnEntryWithoutALineFollowsTheOneFoundForIt(t *testing.T) {
 func TestCooldownLine_AVersionBelowTheInstallableOneIsReplaced(t *testing.T) {
 	const pkg = "dev-libs/foo"
 	b := blockOf(7, lined(pkg, "1.1", pkg, queueT0), lined(pkg, "1.3", pkg, queueT0.Add(day(2))))
-	got := b.Superseded(pkg, pkg, "1.4", "1.2")
+	got := b.Superseded(pkg, pkg, "1.4", installs("1.2"))
 	if len(got) != 1 || got[0].Version != "1.1" {
 		t.Errorf("replaced %v, want 1.1 alone", got)
 	}
@@ -515,4 +522,89 @@ func TestCooldownLoad_RejectsBadLineFields(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Partners with numbers of their own, whose version of one is the one the other
+// had a bump before: libopenshot-audio 1.3, libopenshot 1.4 and openshot 4.4 in
+// one run, then 1.4, 1.5 and 4.5. The shared numbers pair nothing, since what a
+// run masked together is what belongs together: every set users get comes from
+// one run, and a fast upstream delays none.
+func TestCooldownGroup_AnAccidentalSharedNumberPairsNothing(t *testing.T) {
+	audio, lib, app := "media-libs/libopenshot-audio", "media-libs/libopenshot", "media-video/openshot"
+	for name, tc := range map[string]struct {
+		members map[string]int // the first minor version of each
+		every   int            // days between runs
+	}{
+		"three members, every 5 days": {map[string]int{audio: 3, lib: 4, app: 40}, 5},
+		"three members, every day":    {map[string]int{audio: 3, lib: 4, app: 40}, 1},
+		"two members, every 3 days":   {map[string]int{audio: 3, lib: 4}, 3},
+		"two versions apart":          {map[string]int{audio: 3, lib: 5}, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pkgs := slices.Sorted(maps.Keys(tc.members))
+			b := &cooldown.Block{Days: 7}
+			run := map[string]int{} // the run that masked each atom
+			last := 0
+			for d := range 90 {
+				lifts, _ := cooldown.Sweep(b, queueT0.Add(day(d)), nil, everyEbuildExists)
+				if len(lifts) > 0 {
+					last = d
+					if len(lifts) != len(pkgs) {
+						t.Fatalf("day %d: lifted %v, want one version of each member", d, lifts)
+					}
+				}
+				for _, l := range lifts {
+					if run[l.Atom()] != run[lifts[0].Atom()] {
+						t.Fatalf("day %d: lifted %v, which no run masked together", d, lifts)
+					}
+				}
+				if d-last > 14 {
+					t.Fatalf("day %d: nothing released since day %d, masked %v", d, last, b.Entries)
+				}
+				if d%tc.every != 0 {
+					continue
+				}
+				for _, pkg := range pkgs {
+					e := lined(pkg, "1."+strconv.Itoa(tc.members[pkg]+d/tc.every), pkg, queueT0.Add(day(d)))
+					e.Group = strings.Join(pkgs, ",")
+					run[e.Atom()] = d
+					bump(b, e)
+				}
+			}
+		})
+	}
+}
+
+// One run bumps both release lines of a pair that shares its numbers. The run
+// masked both lines at one time, and still each line's pair leaves on its own.
+func TestCooldownGroup_OneRunOfTwoLinesStaysTwoPairs(t *testing.T) {
+	at := func(pkg, version, label string) cooldown.Entry {
+		e := pairLined(pkg, version, queueT0)
+		e.Line = pkg + label
+		return e
+	}
+	b := blockOf(7, at("media-libs/a", "1.28.1", "@stable"), at("media-libs/b", "1.28.1", "@stable"),
+		at("media-libs/a", "1.29.3", "@dev"), at("media-libs/b", "1.29.3", "@dev"))
+	lifts, err := cooldown.ConfirmLift(b, []cooldown.Confirm{confirmOf("media-libs/a", "1.28.1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectSweep(t, lifts, b,
+		map[liftKey]string{{"media-libs/a", "1.28.1"}: "manual", {"media-libs/b", "1.28.1"}: "manual"},
+		[]liftKey{{"media-libs/a", "1.29.3"}, {"media-libs/b", "1.29.3"}})
+}
+
+// Once the matching pair left, nothing says the versions still masked have a
+// match to wait for, so they leave together when the newest is due: holding
+// them could be for ever. A member bumped on its own is the usual case.
+func TestCooldownGroup_TheLastVersionsLeaveEvenUnmatched(t *testing.T) {
+	b := blockOf(7, pairLined("media-libs/a", "1.1", queueT0), pairLined("media-libs/b", "1.1", queueT0),
+		pairLined("media-libs/b", "1.2", queueT0.Add(day(2))), pairLined("media-libs/a", "1.3", queueT0.Add(day(4))))
+	lifts, rest := cooldown.Sweep(b, queueT0.Add(day(10)), nil, everyEbuildExists)
+	expectSweep(t, lifts, rest,
+		map[liftKey]string{{"media-libs/a", "1.1"}: "elapsed", {"media-libs/b", "1.1"}: "elapsed"},
+		[]liftKey{{"media-libs/a", "1.3"}, {"media-libs/b", "1.2"}})
+	lifts, rest = cooldown.Sweep(rest, queueT0.Add(day(11)), nil, everyEbuildExists)
+	expectSweep(t, lifts, rest,
+		map[liftKey]string{{"media-libs/a", "1.3"}: "elapsed", {"media-libs/b", "1.2"}: "elapsed"}, nil)
 }
