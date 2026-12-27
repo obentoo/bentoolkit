@@ -379,7 +379,7 @@ func TestApplyAllBoundsLLMAgentsBySlots(t *testing.T) {
 				fetched = arg[i+1]
 			}
 		}
-		script := `n=$(basename "$PWD") && printf 'DIST %s-1.28.6.tar.gz 1 BLAKE2B a SHA512 b\n' "$n" > Manifest && cp "$2" "$1/$n-1.28.6.tar.gz"`
+		script := `n=$(basename "$PWD") && printf 'DIST %s-1.28.6.tar.gz 1 BLAKE2B c SHA512 d\n' "$n" > Manifest && cp "$2" "$1/$n-1.28.6.tar.gz"`
 		return exec.CommandContext(ctx, "sh", "-c", script, "sh", fetched, candidate)
 	}
 	b := newS060Batch(t, s060BatchSetup{

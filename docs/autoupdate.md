@@ -1099,6 +1099,27 @@ does not list is not compared, which is the common case for a package the
 overlay carries ahead of ::gentoo. The tree is the one `BENTOO_GENTOO_REPO`
 names, else `/var/db/repos/gentoo`.
 
+#### When a bump fetches the previous version again
+
+An ebuild that takes its archive from a pinned commit, tag or build number and
+names it after `${P}` downloads the old source under the new version's name. The
+file digests, builds and installs, so no later gate notices. After the manifest
+step bentoo compares the candidate's Manifest with the published one, and stops
+when every file named for the new version has the bytes of a file already
+published under another name:
+
+```text
+the bump fetches the previous version's distfile under a new name: pods-3.0.0.gh.tar.gz = pods-2.4.0.gh.tar.gz; either SRC_URI takes its content from something the bump does not move …
+```
+
+Give the record an `aux_var` for the pin, or write the archive's URI with
+`${PV}`. The bump goes ahead when any other file is new, such as a main archive
+beside a test archive that did not change; a new `.crate` and the vendor tarball
+the run generated do not count, because they follow the ebuild's own lists. Not
+compared: a revision of the same version, and a record with `track = "commit"` or
+`aux_var`, whose check resolved the source, so equal bytes there mean upstream
+tagged the snapshot the overlay already had.
+
 #### How deep a bump is validated
 
 `--check --llm` runs the build phases of each bump in order and stops at a

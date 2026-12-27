@@ -16,6 +16,14 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   57 disabled records were never reported, among them net-vpn/openvpn, whose
   2.7.10 fixes three CVEs (2026-12-26). `--revive` now copies the newest release
   instead of the live ebuild.
+- A bump that fetches nothing new is refused. app-containers/pods took its archive
+  from a commit no record tracked and named it after the version, so six bumps in
+  a row passed every gate and shipped the 2.4.0 source as 3.0.0 to 3.3.0
+  (2026-12-26). When every distfile named for the new version has the bytes of one
+  already published under another name, `--check --llm`, `--apply` and `--revive`
+  stop and name both files. A bump whose main archive changes while an auxiliary
+  one repeats, a revision, and a record with `track = "commit"` or `aux_var` are
+  not affected.
 
 ## [0.66.0] - 2026-12-26
 
