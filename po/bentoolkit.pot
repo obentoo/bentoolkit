@@ -1508,6 +1508,16 @@ msgid_plural "Stamp %d entry(ies) with disabled_by = \"auto\"? (%d excluded, the
 msgstr[0] ""
 msgstr[1] ""
 
+#: cmd/bentoo/overlay_autoupdate_mastermask.go
+msgid "%d mask(s) of ::gentoo hide ebuilds of this overlay, because its package.mask applies here too: nobody can install these versions. To keep shipping one, add its atom to profiles/package.unmask; to follow ::gentoo, mask or drop it"
+msgid_plural "%d mask(s) of ::gentoo hide ebuilds of this overlay, because its package.mask applies here too: nobody can install these versions. To keep shipping one, add its atom to profiles/package.unmask; to follow ::gentoo, mask or drop it"
+msgstr[0] ""
+msgstr[1] ""
+
+#: cmd/bentoo/overlay_autoupdate_mastermask.go
+msgid "%s %s — masked by %s (%s)"
+msgstr ""
+
 #: cmd/bentoo/overlay_autoupdate_mirror.go
 msgid "Mirror:  guard line moved to our version — %s"
 msgstr ""

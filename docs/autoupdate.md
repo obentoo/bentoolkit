@@ -1079,6 +1079,26 @@ that cannot be saved) is logged and reported; the apply stays a success.
 `bentoo overlay autoupdate --lint --fix` makes the same move for a line left
 behind (see [`--lint`](overlay.md)).
 
+#### When ::gentoo masks an ebuild of ours
+
+Portage applies the `package.mask` of a master repository to the ebuilds of the
+overlays below it, so an entry ::gentoo adds for its own copy takes ours away
+too. `--check` compares ::gentoo's `profiles/package.mask`
+(`BENTOO_GENTOO_REPO`) with every ebuild of the overlay and lists the hidden ones
+after its report; `--check <package>` looks at that package only:
+
+```text
+1 mask(s) of ::gentoo hide ebuilds of this overlay, because its package.mask applies here too: …
+  dev-python/seaborn 0.13.2 — masked by dev-python/seaborn (/var/db/repos/gentoo/profiles/package.mask)
+```
+
+Add the atom to the overlay's `profiles/package.unmask` to keep shipping the
+version, or mask or drop it to follow ::gentoo. Either answer ends the warning,
+and so does a `-atom` line in our `package.mask`. A mask of the cooldown is not an
+answer, because ::gentoo's stays after it ends. Live ebuilds are left out. The
+exit code does not change. Only the masks of the repository are read, not those of
+a profile, and a package whose *dependency* is masked is not listed.
+
 #### When ::gentoo already digested the same archive
 
 The Manifest the manifest step writes describes whatever the upstream URL

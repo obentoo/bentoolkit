@@ -9,6 +9,16 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Added
+
+- `--check` warns when ::gentoo's package.mask hides an ebuild of the overlay. A
+  master's masks apply to our ebuilds too, and nothing said so: ::gentoo's last
+  rites of dev-python/seaborn made sys-apps/amd-debug-tools uninstallable, and its
+  mask of virtual/dist-kernel 6.18.70 did the same to our kernel of that version
+  (2026-12-26). The report names the versions and the mask line. A version the
+  overlay unmasks, or masks by hand itself, is not reported. It is a warning: the
+  exit code does not change.
+
 ### Fixed
 
 - `--revivable`, `--revive-list` and `--revive` ignore ::gentoo's live ebuilds. A

@@ -1739,6 +1739,17 @@ msgstr[0] "Пометить %d запись флагом disabled_by = \"auto\"?
 msgstr[1] "Пометить %d записи как disabled_by = \"auto\"? (%d исключено, приведенный выше план представляет собой все изменение)"
 msgstr[2] "Пометить %d записей как disabled_by = \"auto\"? (%d исключено, приведённый выше план представляет собой все изменения)"
 
+#: cmd/bentoo/overlay_autoupdate_mastermask.go
+msgid "%d mask(s) of ::gentoo hide ebuilds of this overlay, because its package.mask applies here too: nobody can install these versions. To keep shipping one, add its atom to profiles/package.unmask; to follow ::gentoo, mask or drop it"
+msgid_plural "%d mask(s) of ::gentoo hide ebuilds of this overlay, because its package.mask applies here too: nobody can install these versions. To keep shipping one, add its atom to profiles/package.unmask; to follow ::gentoo, mask or drop it"
+msgstr[0] "%d маска ::gentoo скрывает ebuild'ы этого оверлея, потому что его package.mask действует и здесь: эти версии никто не может установить. Чтобы продолжать поставлять версию, добавьте её атом в profiles/package.unmask; чтобы следовать ::gentoo, замаскируйте или удалите её"
+msgstr[1] "%d маски ::gentoo скрывают ebuild'ы этого оверлея, потому что его package.mask действует и здесь: эти версии никто не может установить. Чтобы продолжать поставлять версию, добавьте её атом в profiles/package.unmask; чтобы следовать ::gentoo, замаскируйте или удалите её"
+msgstr[2] "%d масок ::gentoo скрывают ebuild'ы этого оверлея, потому что его package.mask действует и здесь: эти версии никто не может установить. Чтобы продолжать поставлять версию, добавьте её атом в profiles/package.unmask; чтобы следовать ::gentoo, замаскируйте или удалите её"
+
+#: cmd/bentoo/overlay_autoupdate_mastermask.go
+msgid "%s %s — masked by %s (%s)"
+msgstr "%s %s — замаскировано строкой %s (%s)"
+
 #: cmd/bentoo/overlay_autoupdate_mirror.go
 msgid "Mirror:  guard line moved to our version — %s"
 msgstr "Зеркало:  строка защиты перенесена на нашу версию — %s"

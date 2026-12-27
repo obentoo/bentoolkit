@@ -1093,6 +1093,7 @@ func (ar *autoupdateRun) runCheck(ctx context.Context, overlayPath, configDir st
 		single := checkReport(ar.log(), checked, validated)
 		ar.presentCheckReport(single, planPrinted)
 		ar.reportMirrors(overlayPath, checked, pkg)
+		ar.reportMasterMasks(overlayPath, pkg)
 		ar.offerRepairs(ctx, overlayPath, configDir, cfg.Autoupdate, validated)
 		return nil
 	}
@@ -1172,6 +1173,7 @@ func (ar *autoupdateRun) runCheck(ctx context.Context, overlayPath, configDir st
 	joined := checkReport(ar.log(), scannedWithFailures(result), validated)
 	ar.presentCheckReport(joined, planPrinted)
 	ar.reportMirrors(overlayPath, result.Items, "")
+	ar.reportMasterMasks(overlayPath, "")
 
 	// The bumps left to the maintainer, offered a repair session each, after
 	// the report they appear in and before the reconciliation below, whose

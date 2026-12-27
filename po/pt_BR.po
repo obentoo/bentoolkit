@@ -1693,6 +1693,16 @@ msgid_plural "Stamp %d entry(ies) with disabled_by = \"auto\"? (%d excluded, the
 msgstr[0] "Marcar %d entrada com disabled_by = \"auto\"? (%d excluídas, o plano acima é a alteração completa)"
 msgstr[1] "Marcar %d entradas com disabled_by = \"auto\"? (%d excluídas, o plano acima é a alteração completa)"
 
+#: cmd/bentoo/overlay_autoupdate_mastermask.go
+msgid "%d mask(s) of ::gentoo hide ebuilds of this overlay, because its package.mask applies here too: nobody can install these versions. To keep shipping one, add its atom to profiles/package.unmask; to follow ::gentoo, mask or drop it"
+msgid_plural "%d mask(s) of ::gentoo hide ebuilds of this overlay, because its package.mask applies here too: nobody can install these versions. To keep shipping one, add its atom to profiles/package.unmask; to follow ::gentoo, mask or drop it"
+msgstr[0] "%d máscara do ::gentoo esconde ebuilds deste overlay, porque o package.mask dele também vale aqui: ninguém consegue instalar estas versões. Para continuar oferecendo uma, acrescente o átomo dela a profiles/package.unmask; para seguir o ::gentoo, mascare-a ou remova-a"
+msgstr[1] "%d máscaras do ::gentoo escondem ebuilds deste overlay, porque o package.mask dele também vale aqui: ninguém consegue instalar estas versões. Para continuar oferecendo uma, acrescente o átomo dela a profiles/package.unmask; para seguir o ::gentoo, mascare-a ou remova-a"
+
+#: cmd/bentoo/overlay_autoupdate_mastermask.go
+msgid "%s %s — masked by %s (%s)"
+msgstr "%s %s — mascarado por %s (%s)"
+
 #: cmd/bentoo/overlay_autoupdate_mirror.go
 msgid "Mirror:  guard line moved to our version — %s"
 msgstr "Espelho:  linha da guarda movida para a nossa versão — %s"
