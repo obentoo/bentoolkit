@@ -658,14 +658,27 @@ someone has built it:
   pages: php.net's ChangeLog, Wireshark's release notes, the Chrome Releases
   blog for the chromium tarballs and for Brave (through the Chromium version its
   notes name), Mozilla's Firefox advisories for LibreWolf,
-  and GStreamer's security advisories. Any other upstream, and a commit-tracked line,
-  gets no lookup. The lookup runs only when an entry would be written (the
+  and GStreamer's security advisories. A commit-tracked line gets no lookup, and
+  any other upstream has no advisories to read: the version is masked and the log
+  says `cooldown: no advisory source`, since "nobody could be asked" is not
+  "nothing was found". The lookup runs only when an entry would be written (the
   block exists and nothing above exempted the version), takes at most 30 s, and
   a failure masks the version as usual with a WARN (`cooldown: security
   advisory lookup incomplete`): an unreachable upstream must not decide that a
   release skips the users' protection. `BENTOO_ADVISORY_LOOKUP=off` turns it
   off for a run without network. `--urgent` remains the manual path for a fix
   no upstream document names.
+- **An advisory without a fixed version is not a fix.** GitHub lets a repository
+  publish an advisory and leave its patched version empty (or "None", "TBD").
+  When its vulnerable range covers the current version, that version is listed as
+  affected and no fix is known, even where the candidate is outside the range:
+  upstream has not said that the candidate is fixed. The version stays masked and
+  the log warns `cooldown: an advisory lists the current version as affected and
+  names no fixed one`; read the advisory, and pass `--urgent` when the new version
+  is the fix. Some upstreams never fill the fixed version in after fixing it
+  (redis has eleven such advisories), so the line asks for a look, it does not
+  prove that users are exposed. The range must be readable: comparisons (`>= 1.0, <= 1.4`), one version, or
+  `all`. An advisory whose range is prose or a commit is not reported.
 - **An advisory published later releases the mask.** Upstreams often publish the
   advisory days after the release that fixes it. `--apply` therefore repeats the
   lookup at its start for every version already masked, comparing with the newest
@@ -676,9 +689,12 @@ someone has built it:
   or `min_age_days`) and a retired or orphaned one (`--revivable`,
   `--revive-list`, `--revive all`) wait for the maintainer, so the report adds
   `security: fixes CVE-…` under each whose upstream version fixes an advisory.
-  A retired package is compared with the version ::gentoo ships. The line only
-  informs: nothing is queued or revived because of it. The JSON report carries
-  the ids of a checked package as `fixes`.
+  It also says `security: 1.2 is listed as affected, no fix known: CVE-…` for an advisory
+  without a fixed version, and `security: no advisory source` when the record's
+  `url` leads to none, so check that upstream by hand. A retired package is
+  compared with the version ::gentoo ships. The lines only inform: nothing is
+  queued or revived because of them. The JSON report carries them for a checked
+  package as `fixes`, `unfixed` and `no_advisory_source`.
 - **`--apply all --clean` also sweeps what the cooldown released.** The version a
   mask was holding back has no claimant once the mask is lifted, and no bump
   visits that package again. The sweep's own rules decide what may go. A
@@ -1079,6 +1095,26 @@ that cannot be saved) is logged and reported; the apply stays a success.
 `bentoo overlay autoupdate --lint --fix` makes the same move for a line left
 behind (see [`--lint`](overlay.md)).
 
+#### When ::gentoo masks an ebuild of ours
+
+Portage applies the `package.mask` of a master repository to the ebuilds of the
+overlays below it, so an entry ::gentoo adds for its own copy takes ours away
+too. `--check` compares ::gentoo's `profiles/package.mask`
+(`BENTOO_GENTOO_REPO`) with every ebuild of the overlay and lists the hidden ones
+after its report; `--check <package>` looks at that package only:
+
+```text
+1 mask(s) of ::gentoo hide ebuilds of this overlay, because its package.mask applies here too: …
+  dev-python/seaborn 0.13.2 — masked by dev-python/seaborn (/var/db/repos/gentoo/profiles/package.mask)
+```
+
+Add the atom to the overlay's `profiles/package.unmask` to keep shipping the
+version, or mask or drop it to follow ::gentoo. Either answer ends the warning,
+and so does a `-atom` line in our `package.mask`. A mask of the cooldown is not an
+answer, because ::gentoo's stays after it ends. Live ebuilds are left out. The
+exit code does not change. Only the masks of the repository are read, not those of
+a profile, and a package whose *dependency* is masked is not listed.
+
 #### When ::gentoo already digested the same archive
 
 The Manifest the manifest step writes describes whatever the upstream URL
@@ -1098,6 +1134,27 @@ since no ebuild edit can make a mismatched archive genuine. A file ::gentoo
 does not list is not compared, which is the common case for a package the
 overlay carries ahead of ::gentoo. The tree is the one `BENTOO_GENTOO_REPO`
 names, else `/var/db/repos/gentoo`.
+
+#### When a bump fetches the previous version again
+
+An ebuild that takes its archive from a pinned commit, tag or build number and
+names it after `${P}` downloads the old source under the new version's name. The
+file digests, builds and installs, so no later gate notices. After the manifest
+step bentoo compares the candidate's Manifest with the published one, and stops
+when every file named for the new version has the bytes of a file already
+published under another name:
+
+```text
+the bump fetches the previous version's distfile under a new name: pods-3.0.0.gh.tar.gz = pods-2.4.0.gh.tar.gz; either SRC_URI takes its content from something the bump does not move …
+```
+
+Give the record an `aux_var` for the pin, or write the archive's URI with
+`${PV}`. The bump goes ahead when any other file is new, such as a main archive
+beside a test archive that did not change; a new `.crate` and the vendor tarball
+the run generated do not count, because they follow the ebuild's own lists. Not
+compared: a revision of the same version, and a record with `track = "commit"` or
+`aux_var`, whose check resolved the source, so equal bytes there mean upstream
+tagged the snapshot the overlay already had.
 
 #### How deep a bump is validated
 

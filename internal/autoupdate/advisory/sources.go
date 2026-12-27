@@ -2,12 +2,14 @@ package advisory
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/obentoo/bentoolkit/internal/common/ebuild"
@@ -32,44 +34,94 @@ func githubRepo(u *url.URL) (string, string, bool) {
 	return parts[0], parts[1], true
 }
 
-// githubAdvisories reads the repository's published security advisories and
-// keeps those with a patched version in (current, candidate]: the upgrade
-// crosses the fix even when it skips the exact patched release.
-func (f *Finder) githubAdvisories(ctx context.Context, u *url.URL, current, candidate string) ([]string, error) {
+// githubAdvisories reads the repository's published security advisories. An
+// advisory with a patched version in (current, candidate] is fixed: the upgrade
+// crosses the fix even when it skips the exact patched release. One that names
+// no patched version and whose range covers current is unfixed.
+func (f *Finder) githubAdvisories(ctx context.Context, u *url.URL, current, candidate string) ([]string, []string, error) {
 	owner, repo, ok := githubRepo(u)
 	if !ok {
-		return nil, nil
+		return nil, nil, nil
 	}
 	endpoint := fmt.Sprintf("%s/repos/%s/%s/security-advisories?state=published&per_page=100", f.githubAPI, owner, repo)
 	data, err := f.getJSON(ctx, http.MethodGet, endpoint, nil, githubAccept)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var advisories []struct {
-		GHSA            string `json:"ghsa_id"`
-		CVE             string `json:"cve_id"`
-		Vulnerabilities []struct {
-			Patched string `json:"patched_versions"`
-		} `json:"vulnerabilities"`
+		GHSA            string                `json:"ghsa_id"`
+		CVE             string                `json:"cve_id"`
+		Vulnerabilities []githubVulnerability `json:"vulnerabilities"`
 	}
 	if err := json.Unmarshal(data, &advisories); err != nil {
-		return nil, fmt.Errorf("advisory: decoding %s: %w", endpoint, err)
+		return nil, nil, fmt.Errorf("advisory: decoding %s: %w", endpoint, err)
 	}
-	var ids []string
+	var ids, unfixed []string
 	for _, adv := range advisories {
-		for _, v := range adv.Vulnerabilities {
-			if !patchedWithin(v.Patched, current, candidate) {
-				continue
-			}
-			if adv.CVE != "" {
-				ids = append(ids, adv.CVE)
-			} else if adv.GHSA != "" {
-				ids = append(ids, adv.GHSA)
-			}
-			break
+		id := cmp.Or(adv.CVE, adv.GHSA)
+		if id == "" {
+			continue
+		}
+		switch {
+		case slices.ContainsFunc(adv.Vulnerabilities, func(v githubVulnerability) bool {
+			return patchedWithin(v.Patched, current, candidate)
+		}):
+			ids = append(ids, id)
+		case slices.ContainsFunc(adv.Vulnerabilities, func(v githubVulnerability) bool {
+			return !strings.ContainsAny(v.Patched, "0123456789") && rangeCovers(v.Range, current)
+		}):
+			unfixed = append(unfixed, id)
 		}
 	}
-	return ids, nil
+	return ids, unfixed, nil
+}
+
+// githubVulnerability is one affected package of an advisory. Both fields are
+// free text a maintainer types; "no fix" is written "", "None", "TBD" or
+// "Not patched currently".
+type githubVulnerability struct {
+	Range   string `json:"vulnerable_version_range"`
+	Patched string `json:"patched_versions"`
+}
+
+// rangeCovers reports whether a vulnerable range covers version. It reads the
+// comparisons GitHub documents (">= 1.0, <= 1.4", all of which must hold), one
+// bare version, and "all". Any other text (prose, a commit, "8.5.0- 10.0.1")
+// covers nothing: a claim that users are affected needs a range that says so.
+func rangeCovers(vulnerable, version string) bool {
+	if !ebuild.IsValidVersion(version) {
+		return false
+	}
+	if strings.EqualFold(strings.TrimSpace(vulnerable), "all") {
+		return true
+	}
+	for _, part := range strings.Split(vulnerable, ",") {
+		part = strings.TrimSpace(part)
+		bound := strings.TrimLeft(part, "<>= ")
+		op := strings.TrimSpace(part[:len(part)-len(bound)])
+		bound = strings.TrimPrefix(bound, "v")
+		if !ebuild.IsValidVersion(bound) {
+			return false
+		}
+		order := ebuild.CompareVersions(version, bound)
+		var holds bool
+		switch op {
+		case "<":
+			holds = order < 0
+		case "<=":
+			holds = order <= 0
+		case ">":
+			holds = order > 0
+		case ">=":
+			holds = order >= 0
+		case "", "=", "==":
+			holds = order == 0
+		}
+		if !holds {
+			return false
+		}
+	}
+	return true
 }
 
 // patchedWithin reports whether one of the comma-separated patched versions
@@ -156,16 +208,17 @@ func (f *Finder) githubReleaseOf(ctx context.Context, u *url.URL, version string
 	return nil, nil
 }
 
+// gitlabProject returns the escaped project a GitLab API url names, or "".
+func gitlabProject(u *url.URL) string {
+	_, rest, _ := strings.Cut(u.EscapedPath(), "/api/v4/projects/")
+	project, _, _ := strings.Cut(rest, "/")
+	return project
+}
+
 // gitlabReleaseNotes scans the description of the release tagged with
 // candidate, on the GitLab instance and project the record's API url names.
 func (f *Finder) gitlabReleaseNotes(ctx context.Context, u *url.URL, _, candidate string) ([]string, error) {
-	path := u.EscapedPath()
-	i := strings.Index(path, "/api/v4/projects/")
-	project, _, _ := strings.Cut(path[i+len("/api/v4/projects/"):], "/")
-	if project == "" {
-		return nil, nil
-	}
-	root := fmt.Sprintf("%s://%s/api/v4/projects/%s", u.Scheme, u.Host, project)
+	root := fmt.Sprintf("%s://%s/api/v4/projects/%s", u.Scheme, u.Host, gitlabProject(u))
 	endpoint := root + "/releases?per_page=30"
 	data, err := f.getJSON(ctx, http.MethodGet, endpoint, nil, nil)
 	var status *statusError
@@ -215,16 +268,22 @@ func (f *Finder) gitlabTagMessage(ctx context.Context, root, candidate string) (
 	return nil, nil
 }
 
+// gnomeModule returns the module a download.gnome.org/sources/<module>/ url
+// names, or "".
+func gnomeModule(u *url.URL) string {
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	if len(parts) < 2 || parts[0] != "sources" {
+		return ""
+	}
+	return parts[1]
+}
+
 // gnomeNews scans <name>-<candidate>.news, which download.gnome.org publishes
 // beside each tarball with that release's NEWS section only (checked on
 // glib-2.90.3.news, 2026-12-18). A missing file is no evidence, not an error:
 // not every module ships one.
 func (f *Finder) gnomeNews(ctx context.Context, u *url.URL, _, candidate string) ([]string, error) {
-	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
-	if len(parts) < 2 || parts[0] != "sources" {
-		return nil, nil
-	}
-	name := parts[1]
+	name := gnomeModule(u)
 	fields := strings.SplitN(candidate, ".", 3)
 	if len(fields) < 2 {
 		return nil, nil

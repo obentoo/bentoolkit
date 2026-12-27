@@ -9,6 +9,41 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Added
+
+- `--check` warns when ::gentoo's package.mask hides an ebuild of the overlay. A
+  master's masks apply to our ebuilds too, and nothing said so: ::gentoo's last
+  rites of dev-python/seaborn made sys-apps/amd-debug-tools uninstallable, and its
+  mask of virtual/dist-kernel 6.18.70 did the same to our kernel of that version
+  (2026-12-26). The report names the versions and the mask line. A version the
+  overlay unmasks, or masks by hand itself, is not reported. It is a warning: the
+  exit code does not change.
+- The security advisory lookup says when it has no answer. A record whose `url`
+  leads to no advisories showed the same empty result as an upstream that has
+  none, and 107 of the overlay's 583 active release records are such (2026-12-27).
+  Held, retired and orphaned packages now show `security: no advisory source`, and
+  the cooldown logs it. A GitHub advisory that names no fixed version was dropped:
+  when its range covers the current version, the report now says `listed as
+  affected, no fix known` with its id, and the cooldown warns. Neither releases a
+  version from the cooldown. The JSON report gains `unfixed` and
+  `no_advisory_source`.
+
+### Fixed
+
+- `--revivable`, `--revive-list` and `--revive` ignore ::gentoo's live ebuilds. A
+  9999 ebuild counted as ::gentoo's newest version, so no upstream was ever newer:
+  57 disabled records were never reported, among them net-vpn/openvpn, whose
+  2.7.10 fixes three CVEs (2026-12-26). `--revive` now copies the newest release
+  instead of the live ebuild.
+- A bump that fetches nothing new is refused. app-containers/pods took its archive
+  from a commit no record tracked and named it after the version, so six bumps in
+  a row passed every gate and shipped the 2.4.0 source as 3.0.0 to 3.3.0
+  (2026-12-26). When every distfile named for the new version has the bytes of one
+  already published under another name, `--check --llm`, `--apply` and `--revive`
+  stop and name both files. A bump whose main archive changes while an auxiliary
+  one repeats, a revision, and a record with `track = "commit"` or `aux_var` are
+  not affected.
+
 ## [0.66.0] - 2026-12-26
 
 ### Added

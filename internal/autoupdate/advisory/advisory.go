@@ -22,7 +22,8 @@
 //   - LibreWolf: Mozilla's advisories for the Firefox release it is built from;
 //   - the GStreamer monorepo: GStreamer's security advisories.
 //
-// Any other upstream yields no evidence, and the cooldown applies as usual.
+// Any other upstream has no source: the answer says so (Answer.NoSource), since
+// "nobody looked" is not "nothing found", and the cooldown applies as usual.
 package advisory
 
 import (
@@ -100,56 +101,104 @@ func New(client Doer, opts ...Option) *Finder {
 	return f
 }
 
-// Fixed returns the sorted advisory ids (CVE preferred over GHSA when an
-// advisory has both) that upgrading from current to candidate fixes, read from
-// the upstream recordURL points at. An empty result with a nil error means no
-// evidence. An error means a source could not be read; ids found by another
-// source are still returned with it, so one unreachable document does not hide
-// what another one proved.
-func (f *Finder) Fixed(ctx context.Context, recordURL, current, candidate string) ([]string, error) {
+// Answer is what an upstream says about upgrading from one version to another.
+// Every list holds sorted, unique ids, the CVE preferred over the GHSA when an
+// advisory has both.
+type Answer struct {
+	// Fixes are the advisories the upgrade fixes.
+	Fixes []string
+	// Unfixed are the advisories that affect the current version and name no
+	// fixed version. They are not evidence that the candidate fixes anything:
+	// upstream has not said that any version does.
+	Unfixed []string
+	// NoSource is true when nothing readable was found behind the record's url,
+	// so no upstream was asked and the empty lists mean nothing.
+	NoSource bool
+}
+
+// source reads one upstream document. ids are the fixed advisories, unfixed the
+// ones Answer.Unfixed describes.
+type source func(ctx context.Context, u *url.URL, current, candidate string) (ids, unfixed []string, err error)
+
+// fixesOnly adapts a source whose document names only what a release fixes.
+func fixesOnly(read func(context.Context, *url.URL, string, string) ([]string, error)) source {
+	return func(ctx context.Context, u *url.URL, current, candidate string) ([]string, []string, error) {
+		ids, err := read(ctx, u, current, candidate)
+		return ids, nil, err
+	}
+}
+
+// Lookup asks the upstream recordURL points at which advisories upgrading from
+// current to candidate fixes, and which ones it leaves without a known fix. An
+// error means a source could not be read; what another source found is still
+// returned with it, so one unreachable document does not hide what another one
+// proved.
+func (f *Finder) Lookup(ctx context.Context, recordURL, current, candidate string) (Answer, error) {
 	u, err := url.Parse(recordURL)
 	if err != nil {
-		return nil, fmt.Errorf("advisory: parsing the record url: %w", err)
+		return Answer{}, fmt.Errorf("advisory: parsing the record url: %w", err)
 	}
-	if u.Host == "" {
-		return nil, nil
+	sources := f.sourcesOf(u)
+	if len(sources) == 0 {
+		return Answer{NoSource: true}, nil
 	}
-	var sources []func(context.Context, *url.URL, string, string) ([]string, error)
-	switch {
-	case isChromiumTarballs(u):
-		sources = append(sources, f.chromeReleases)
-	case isBrave(u):
-		sources = append(sources, f.githubAdvisories, f.braveChromium)
-	case isLibreWolf(u):
-		sources = append(sources, f.firefoxAdvisories)
-	case isGStreamer(u):
-		sources = append(sources, f.gstreamerAdvisories)
-	case u.Host == "www.php.net" || u.Host == "php.net":
-		sources = append(sources, f.phpChangelog)
-	case u.Host == "www.wireshark.org":
-		sources = append(sources, f.wiresharkNotes)
-	case u.Host == "api.github.com" || u.Host == "github.com":
-		sources = append(sources, f.githubAdvisories, f.githubReleaseNotes)
-	case strings.Contains(u.Path, "/api/v4/projects/"):
-		sources = append(sources, f.gitlabReleaseNotes)
-	case u.Host == "download.gnome.org":
-		sources = append(sources, f.gnomeNews)
-	case u.Host == "pypi.org" || u.Host == "registry.npmjs.org" || u.Host == "crates.io":
-		sources = append(sources, f.osvFixed)
-	default:
-		return nil, nil
-	}
-	var ids []string
+	var answer Answer
 	var errs []error
-	for _, src := range sources {
-		found, err := src(ctx, u, current, candidate)
-		ids = append(ids, found...)
+	for _, read := range sources {
+		ids, unfixed, err := read(ctx, u, current, candidate)
+		answer.Fixes = append(answer.Fixes, ids...)
+		answer.Unfixed = append(answer.Unfixed, unfixed...)
 		if err != nil {
 			errs = append(errs, err)
 		}
 	}
+	answer.Fixes = sortedUnique(answer.Fixes)
+	// The release notes may name a fix its advisory does not.
+	answer.Unfixed = slices.DeleteFunc(sortedUnique(answer.Unfixed), func(id string) bool {
+		return slices.Contains(answer.Fixes, id)
+	})
+	return answer, errors.Join(errs...)
+}
+
+// sourcesOf returns the documents to read for a record's url, none when the url
+// names no upstream that publishes any.
+func (f *Finder) sourcesOf(u *url.URL) []source {
+	switch {
+	case u.Host == "":
+		return nil
+	case isChromiumTarballs(u):
+		return []source{fixesOnly(f.chromeReleases)}
+	case isBrave(u):
+		return []source{f.githubAdvisories, fixesOnly(f.braveChromium)}
+	case isLibreWolf(u):
+		return []source{fixesOnly(f.firefoxAdvisories)}
+	case isGStreamer(u):
+		return []source{fixesOnly(f.gstreamerAdvisories)}
+	case u.Host == "www.php.net" || u.Host == "php.net":
+		return []source{fixesOnly(f.phpChangelog)}
+	case u.Host == "www.wireshark.org":
+		return []source{fixesOnly(f.wiresharkNotes)}
+	case u.Host == "api.github.com" || u.Host == "github.com":
+		if _, _, ok := githubRepo(u); ok {
+			return []source{f.githubAdvisories, fixesOnly(f.githubReleaseNotes)}
+		}
+	case gitlabProject(u) != "":
+		return []source{fixesOnly(f.gitlabReleaseNotes)}
+	case u.Host == "download.gnome.org":
+		if gnomeModule(u) != "" {
+			return []source{fixesOnly(f.gnomeNews)}
+		}
+	default:
+		if _, _, ok := osvPackage(u); ok {
+			return []source{fixesOnly(f.osvFixed)}
+		}
+	}
+	return nil
+}
+
+func sortedUnique(ids []string) []string {
 	slices.Sort(ids)
-	return slices.Compact(ids), errors.Join(errs...)
+	return slices.Compact(ids)
 }
 
 // cveRe and ghsaRe match the two identifier forms the policy accepts. GHSA ids
@@ -163,8 +212,7 @@ var (
 // ScanIDs returns the CVE and GHSA ids text mentions, sorted and unique.
 func ScanIDs(text string) []string {
 	ids := append(cveRe.FindAllString(text, -1), ghsaRe.FindAllString(text, -1)...)
-	slices.Sort(ids)
-	return slices.Compact(ids)
+	return sortedUnique(ids)
 }
 
 // getJSON GETs u (or POSTs body when non-nil) and returns the bounded body of

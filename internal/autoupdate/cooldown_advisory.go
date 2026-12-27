@@ -38,15 +38,17 @@ func RecheckAdvisories(ctx context.Context, log *slog.Logger, overlayPath string
 	for i, m := range masked {
 		questions[i] = m.ask
 	}
-	found := fixedAdvisories(ctx, finder, func(q advisoryQuestion, found string, err error) {
+	found := lookupAdvisories(ctx, finder, func(q advisoryQuestion, found string, err error) {
 		log.Warn("cooldown: security advisory lookup incomplete", "package", q.pkg, "version", q.candidate, "found", found, "err", err)
 	}, questions)
 
 	var lifts []cooldown.Lift
 	for i, q := range masked {
-		if len(found[i]) > 0 {
-			lifts = append(lifts, block.Release(q.entry.Package, q.entry.Version, advisoryReason(found[i]))...)
+		if len(found[i].Fixes) > 0 {
+			lifts = append(lifts, block.Release(q.entry.Package, q.entry.Version, advisoryReason(found[i].Fixes))...)
+			continue
 		}
+		warnUnfixed(log, q.ask.pkg, q.ask.current, q.ask.candidate, found[i].Unfixed)
 	}
 	return lifts
 }

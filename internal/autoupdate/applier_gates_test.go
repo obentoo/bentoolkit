@@ -898,7 +898,7 @@ func TestStaticGates_AStagedManifestFromTheManifestStepIsReadDirectly(t *testing
 
 	applier, overlayDir, pkg := seamGoldenBumpFixture(t, func(stagedPkgDir, sharedDistdir string) {
 		if err := os.WriteFile(filepath.Join(stagedPkgDir, "Manifest"),
-			[]byte("DIST seam-proof-1.29.2.tar.gz 100 BLAKE2B ab SHA512 cd\n"), 0o600); err != nil {
+			[]byte("DIST seam-proof-1.29.2.tar.gz 100 BLAKE2B 23 SHA512 45\n"), 0o600); err != nil {
 			t.Errorf("writing the staged Manifest the manifest child would have written: %v", err)
 			return
 		}
@@ -994,7 +994,7 @@ func TestStaticGates_TheStagedManifestDecidesWhichArchiveIsRead(t *testing.T) {
 		if name == "pkgdev" {
 			if dir := seamFindStagedPkgDir(staging, "gst-plugins-qt6-1.29.2.ebuild"); dir != "" {
 				_ = os.WriteFile(filepath.Join(dir, "Manifest"),
-					[]byte("DIST seam-proof-1.29.2.tar.gz 100 BLAKE2B ab SHA512 cd\n"), 0o600)
+					[]byte("DIST seam-proof-1.29.2.tar.gz 100 BLAKE2B 23 SHA512 45\n"), 0o600)
 				seamFetchStagedArchives(dir, distdir, arg)
 			}
 		}

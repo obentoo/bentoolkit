@@ -2901,6 +2901,9 @@ func (a *Applier) runManifestWithFix(ctx context.Context, cand candidatePaths, p
 		// ::gentoo is not a broken ebuild for an agent to edit around.
 		err = a.crossCheckGentooDigests(cand.pkgDir, pkg)
 	}
+	if err == nil {
+		err = a.refuseReusedDistfiles(cand, pkg, version, result)
+	}
 	return distdir, err
 }
 

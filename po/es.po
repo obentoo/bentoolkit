@@ -1287,6 +1287,14 @@ msgstr[1] "%d paquetes retirados tienen un upstream por delante de ::gentoo y no
 msgid "security: fixes %s"
 msgstr "seguridad: corrige %s"
 
+#: cmd/bentoo/overlay_autoupdate.go internal/common/report/autoupdate_check.go
+msgid "security: %s is listed as affected, no fix known: %s"
+msgstr "seguridad: %s figura como afectada, sin corrección conocida: %s"
+
+#: cmd/bentoo/overlay_autoupdate.go internal/common/report/autoupdate_check.go
+msgid "security: no advisory source"
+msgstr "seguridad: sin fuente de avisos"
+
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Nothing to revive — no orphaned package has an upstream newer than ::gentoo"
 msgstr "Nada que reactivar: ningún paquete huérfano tiene un upstream más reciente que ::gentoo"
@@ -1692,6 +1700,16 @@ msgid "Stamp %d entry(ies) with disabled_by = \"auto\"? (%d excluded, the plan a
 msgid_plural "Stamp %d entry(ies) with disabled_by = \"auto\"? (%d excluded, the plan above is the whole change)"
 msgstr[0] "¿Marcar %d entrada con disabled_by = \"auto\"? (%d excluidas, el plan anterior es el cambio completo)"
 msgstr[1] "¿Sellar %d entradas con disabled_by = \"auto\"? (%d excluidas, el plan anterior es el cambio completo)"
+
+#: cmd/bentoo/overlay_autoupdate_mastermask.go
+msgid "%d mask(s) of ::gentoo hide ebuilds of this overlay, because its package.mask applies here too: nobody can install these versions. To keep shipping one, add its atom to profiles/package.unmask; to follow ::gentoo, mask or drop it"
+msgid_plural "%d mask(s) of ::gentoo hide ebuilds of this overlay, because its package.mask applies here too: nobody can install these versions. To keep shipping one, add its atom to profiles/package.unmask; to follow ::gentoo, mask or drop it"
+msgstr[0] "%d máscara de ::gentoo oculta ebuilds de este overlay, porque su package.mask también se aplica aquí: nadie puede instalar estas versiones. Para seguir ofreciendo una, añada su átomo a profiles/package.unmask; para seguir a ::gentoo, enmascárela o elimínela"
+msgstr[1] "%d máscaras de ::gentoo ocultan ebuilds de este overlay, porque su package.mask también se aplica aquí: nadie puede instalar estas versiones. Para seguir ofreciendo una, añada su átomo a profiles/package.unmask; para seguir a ::gentoo, enmascárela o elimínela"
+
+#: cmd/bentoo/overlay_autoupdate_mastermask.go
+msgid "%s %s — masked by %s (%s)"
+msgstr "%s %s — enmascarado por %s (%s)"
 
 #: cmd/bentoo/overlay_autoupdate_mirror.go
 msgid "Mirror:  guard line moved to our version — %s"

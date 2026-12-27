@@ -37,7 +37,7 @@ func TestGitHubReleaseIsReadByTag(t *testing.T) {
 		"/repos/o/r/security-advisories": `[]`,
 		"/repos/o/r/releases/tags/v1.1":  `{"tag_name":"v1.1","body":"CVE-2026-11111"}`,
 	})
-	ids, err := f.Fixed(context.Background(), "https://api.github.com/repos/o/r/releases/latest", "1.0", "1.1")
+	ids, err := fixedIDs(context.Background(), f, "https://api.github.com/repos/o/r/releases/latest", "1.0", "1.1")
 	checkIDs(t, "by tag", ids, err, "CVE-2026-11111")
 	for _, path := range *seen {
 		if path == "/repos/o/r/releases" {
@@ -52,7 +52,7 @@ func TestOversizedAnswerIsNamed(t *testing.T) {
 		"/repos/o/r/security-advisories": `[]`,
 		"/repos/o/r/releases/tags/v1.1":  strings.Repeat(" ", maxBody+1),
 	})
-	_, err := f.Fixed(context.Background(), "https://api.github.com/repos/o/r/releases/latest", "1.0", "1.1")
+	_, err := fixedIDs(context.Background(), f, "https://api.github.com/repos/o/r/releases/latest", "1.0", "1.1")
 	if err == nil || !strings.Contains(err.Error(), "over the 32 MiB limit") {
 		t.Errorf("err = %v, want the limit named", err)
 	}
@@ -72,14 +72,14 @@ func TestBraveChromium(t *testing.T) {
 	})
 	const record = "https://api.github.com/repos/brave/brave-browser/releases/latest"
 	ctx := context.Background()
-	ids, err := f.Fixed(ctx, record, "1.101.66", "1.101.67")
+	ids, err := fixedIDs(ctx, f, record, "1.101.66", "1.101.67")
 	checkIDs(t, "Chromium .107 -> .113", ids, err, "CVE-2026-70112")
-	ids, err = f.Fixed(ctx, record, "1.101.67", "1.101.68")
+	ids, err = fixedIDs(ctx, f, record, "1.101.67", "1.101.68")
 	checkIDs(t, "same Chromium", ids, err)
-	if _, err = f.Fixed(ctx, record, "1.101.68", "1.101.69"); err == nil {
+	if _, err = fixedIDs(ctx, f, record, "1.101.68", "1.101.69"); err == nil {
 		t.Error("notes without a Chromium version must be an error, not silence")
 	}
-	if _, err = f.Fixed(ctx, record, "1.101.69", "1.101.70"); err == nil {
+	if _, err = fixedIDs(ctx, f, record, "1.101.69", "1.101.70"); err == nil {
 		t.Error("a missing release must be an error, not silence")
 	}
 }
@@ -93,13 +93,13 @@ func TestGitLabTagMessageWhenReleasesAreOff(t *testing.T) {
 	}
 	f, root, _ := releaseServer(t, pages)
 	ctx := context.Background()
-	ids, err := f.Fixed(ctx, root+project+"/repository/tags?per_page=30", "12.0-rc2", "12.0-rc3")
+	ids, err := fixedIDs(ctx, f, root+project+"/repository/tags?per_page=30", "12.0-rc2", "12.0-rc3")
 	checkIDs(t, "rc3", ids, err)
-	ids, err = f.Fixed(ctx, root+project+"/repository/tags?per_page=30", "12.0-rc3", "12.0-rc4")
+	ids, err = fixedIDs(ctx, f, root+project+"/repository/tags?per_page=30", "12.0-rc3", "12.0-rc4")
 	checkIDs(t, "rc4", ids, err, "CVE-2026-44444")
 
 	pages[project+"/repository/tags"] = "403"
-	if _, err = f.Fixed(ctx, root+project+"/repository/tags?per_page=30", "12.0-rc3", "12.0-rc4"); err == nil {
+	if _, err = fixedIDs(ctx, f, root+project+"/repository/tags?per_page=30", "12.0-rc3", "12.0-rc4"); err == nil {
 		t.Error("a project that refuses its tags too must stay an error")
 	}
 }

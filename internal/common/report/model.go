@@ -251,6 +251,12 @@ type PackageResult struct {
 	// update nobody queued (Hold or Held). Never null: empty means none was
 	// found, or the package was not asked about.
 	Fixes []string `json:"fixes"`
+	// Unfixed are the advisory ids that affect the current version and name no
+	// fixed version. Looked up with Fixes, and never null either.
+	Unfixed []string `json:"unfixed"`
+	// NoAdvisorySource is true when the lookup found nothing to ask behind the
+	// record's url: an empty Fixes then proves nothing.
+	NoAdvisorySource bool `json:"no_advisory_source"`
 }
 
 // Requirement is one package a bump requires and whether its version is

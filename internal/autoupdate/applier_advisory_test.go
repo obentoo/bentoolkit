@@ -4,27 +4,32 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 
+	"github.com/obentoo/bentoolkit/internal/autoupdate/advisory"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/registry"
 )
 
 // StubAdvisoryFinder stands in for advisory.Finder: it answers every lookup
-// with ids/err and records what it was asked.
+// with answer (ids filling its Fixes) and err, and records what it was asked.
 type StubAdvisoryFinder struct {
-	ids []string
-	err error
+	ids    []string
+	answer advisory.Answer
+	err    error
 
 	mu    sync.Mutex
 	calls []string // "url current candidate"
 }
 
-func (s *StubAdvisoryFinder) Fixed(_ context.Context, recordURL, current, candidate string) ([]string, error) {
+func (s *StubAdvisoryFinder) Lookup(_ context.Context, recordURL, current, candidate string) (advisory.Answer, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.calls = append(s.calls, recordURL+" "+current+" "+candidate)
-	return s.ids, s.err
+	answer := s.answer
+	answer.Fixes = append(answer.Fixes, s.ids...)
+	return answer, s.err
 }
 
 // A version that fixes an advisory is promoted unmasked with the ids as the
@@ -41,6 +46,7 @@ func TestCooldownApply_SecurityAdvisoryExemption(t *testing.T) {
 		wantEntry bool
 		wantCalls int
 		wantWarn  bool
+		wantLog   string // the start of a message the log must hold
 	}{
 		"advisory fixed": {
 			finder:  &StubAdvisoryFinder{ids: []string{"CVE-2026-1111", "GHSA-2345-6789-cfgh"}},
@@ -59,6 +65,14 @@ func TestCooldownApply_SecurityAdvisoryExemption(t *testing.T) {
 		"lookup failed: masked, warned": {
 			finder: &StubAdvisoryFinder{err: errors.New("dial tcp: timeout")},
 			mask:   cooldownEmptyBlock, wantEntry: true, wantCalls: 1, wantWarn: true,
+		},
+		"affected without a known fix: masked, warned": {
+			finder: &StubAdvisoryFinder{answer: advisory.Answer{Unfixed: []string{"CVE-2026-1111"}}},
+			mask:   cooldownEmptyBlock, wantEntry: true, wantCalls: 1, wantLog: "cooldown: an advisory lists the current version as affected",
+		},
+		"nobody to ask: masked, said": {
+			finder: &StubAdvisoryFinder{answer: advisory.Answer{NoSource: true}},
+			mask:   cooldownEmptyBlock, wantEntry: true, wantCalls: 1, wantLog: "cooldown: no advisory source",
 		},
 		"commit-tracked line is not looked up": {
 			finder: &StubAdvisoryFinder{ids: []string{"CVE-2026-1111"}},
@@ -94,6 +108,11 @@ func TestCooldownApply_SecurityAdvisoryExemption(t *testing.T) {
 			if got := advisoryWarned(f.logs); got != tc.wantWarn {
 				t.Errorf("warned = %v, want %v", got, tc.wantWarn)
 			}
+			for _, msg := range []string{"cooldown: an advisory lists the current version as affected", "cooldown: no advisory source"} {
+				if got := loggedPrefix(f.logs, msg); got != (msg == tc.wantLog) {
+					t.Errorf("logged %q = %v, want %v", msg, got, msg == tc.wantLog)
+				}
+			}
 		})
 	}
 }
@@ -109,6 +128,18 @@ func TestCooldownApply_UrgentSkipsTheAdvisoryLookup(t *testing.T) {
 	if !r.Success || r.CooldownSkipped != "urgent" || len(finder.calls) != 0 {
 		t.Errorf("Success=%v CooldownSkipped=%q lookups=%v; want urgent with no lookup", r.Success, r.CooldownSkipped, finder.calls)
 	}
+}
+
+// loggedPrefix reports whether the sink holds a message starting with prefix.
+func loggedPrefix(s *cooldownLogSink, prefix string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.records {
+		if strings.HasPrefix(r.msg, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // advisoryWarned reports whether the sink holds the lookup's WARN.

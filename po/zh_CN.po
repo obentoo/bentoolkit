@@ -1268,6 +1268,14 @@ msgstr[0] "%d 个已退役软件包的上游领先于 ::gentoo，未被恢复：
 msgid "security: fixes %s"
 msgstr "安全：修复 %s"
 
+#: cmd/bentoo/overlay_autoupdate.go internal/common/report/autoupdate_check.go
+msgid "security: %s is listed as affected, no fix known: %s"
+msgstr "安全：%s 被列为受影响，尚无已知修复：%s"
+
+#: cmd/bentoo/overlay_autoupdate.go internal/common/report/autoupdate_check.go
+msgid "security: no advisory source"
+msgstr "安全：没有安全公告来源"
+
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Nothing to revive — no orphaned package has an upstream newer than ::gentoo"
 msgstr "无需恢复 — 没有上游版本比 ::gentoo 更新的孤立软件包"
@@ -1646,6 +1654,15 @@ msgstr[0] "使用 --yes 选项重新运行，即可在无人干预的情况下�
 msgid "Stamp %d entry(ies) with disabled_by = \"auto\"? (%d excluded, the plan above is the whole change)"
 msgid_plural "Stamp %d entry(ies) with disabled_by = \"auto\"? (%d excluded, the plan above is the whole change)"
 msgstr[0] "是否为 %d 个条目加上 disabled_by = \"auto\" 标记？（%d 个已排除，上述计划是全部变更）"
+
+#: cmd/bentoo/overlay_autoupdate_mastermask.go
+msgid "%d mask(s) of ::gentoo hide ebuilds of this overlay, because its package.mask applies here too: nobody can install these versions. To keep shipping one, add its atom to profiles/package.unmask; to follow ::gentoo, mask or drop it"
+msgid_plural "%d mask(s) of ::gentoo hide ebuilds of this overlay, because its package.mask applies here too: nobody can install these versions. To keep shipping one, add its atom to profiles/package.unmask; to follow ::gentoo, mask or drop it"
+msgstr[0] "::gentoo 的 %d 条 mask 隐藏了本 overlay 的 ebuild，因为它的 package.mask 在此同样生效：没有人能安装这些版本。若要继续提供某个版本，请将其 atom 加入 profiles/package.unmask；若要跟随 ::gentoo，请将其 mask 或删除"
+
+#: cmd/bentoo/overlay_autoupdate_mastermask.go
+msgid "%s %s — masked by %s (%s)"
+msgstr "%s %s — 被 %s 屏蔽（%s）"
 
 #: cmd/bentoo/overlay_autoupdate_mirror.go
 msgid "Mirror:  guard line moved to our version — %s"

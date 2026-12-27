@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate"
+	"github.com/obentoo/bentoolkit/internal/autoupdate/advisory"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/cooldown"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/registry"
 )
@@ -19,11 +20,11 @@ import (
 // advisesURL answers that every version of one upstream fixes an advisory.
 type advisesURL string
 
-func (f advisesURL) Fixed(_ context.Context, url, _, _ string) ([]string, error) {
+func (f advisesURL) Lookup(_ context.Context, url, _, _ string) (advisory.Answer, error) {
 	if url == string(f) {
-		return []string{"CVE-2026-1234"}, nil
+		return advisory.Answer{Fixes: []string{"CVE-2026-1234"}}, nil
 	}
-	return nil, nil
+	return advisory.Answer{}, nil
 }
 
 // releaseCLI plants rel-fix-1.1 and rel-wait-1.1, masked an hour ago over their
