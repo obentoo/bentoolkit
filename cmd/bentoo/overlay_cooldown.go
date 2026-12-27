@@ -154,7 +154,7 @@ func printCooldownTable(rows []cooldownStatusRow) error {
 func newCooldownConfirmCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "confirm =cat/pkg-N...",
-		Short: i18n.N("Release a version and every older one of its release line (a whole group for a grouped package)"),
+		Short: i18n.N("Release a version and every older one of its release line (for a grouped package, in every member of the group)"),
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			confirms := make([]cooldown.Confirm, 0, len(args))
@@ -207,7 +207,7 @@ func newCooldownAddCmd() *cobra.Command {
 				if err := block.Save(overlayPath); err != nil {
 					return failWith(1, fmt.Errorf("cooldown add: %w", err))
 				}
-				eligible := block.Eligible(pkg).UTC().Format(time.RFC3339)
+				eligible := block.EntryEligible(e).UTC().Format(time.RFC3339)
 				log.Info("cooldown: entry added", "package", pkg, "version", version, "origin", e.Origin, "eligible", eligible)
 				fmt.Printf(i18n.T("masked  %s (eligible %s)\n"), e.Atom(), eligible)
 				return nil

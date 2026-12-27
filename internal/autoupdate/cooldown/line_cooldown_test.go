@@ -1,0 +1,328 @@
+package cooldown_test
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/obentoo/bentoolkit/internal/autoupdate/cooldown"
+)
+
+func lined(pkg, version, line string, since time.Time) cooldown.Entry {
+	e := entry(pkg, version, since)
+	e.Line = line
+	return e
+}
+
+// bump masks version as the newest of its line, as an apply does: the entry is
+// added, then what it replaces is dropped.
+func bump(b *cooldown.Block, e cooldown.Entry) []string {
+	superseded := b.Superseded(e.Package, e.Line, e.Version)
+	b.Add(e)
+	var gone []string
+	for _, s := range superseded {
+		b.Remove(s.Package, s.Version)
+		gone = append(gone, s.Version)
+	}
+	return gone
+}
+
+func versionsOf(b *cooldown.Block, pkg string) string {
+	var vers []string
+	for _, e := range b.Entries {
+		if e.Package == pkg {
+			vers = append(vers, e.Version)
+		}
+	}
+	return strings.Join(vers, " ")
+}
+
+// A release line holds two versions: the oldest keeps its clock whatever is
+// bumped after it, and each new version replaces only the latest.
+func TestCooldownLine_TheOldestMaturesWhileTheLatestIsReplaced(t *testing.T) {
+	const pkg, line = "app-editors/zed", "app-editors/zed@preview"
+	b := &cooldown.Block{Days: 7}
+	for _, step := range []struct {
+		version  string
+		day      int
+		gone     string
+		remained string
+	}{
+		{"1.28.0_pre", 0, "", "1.28.0_pre"},
+		{"1.28.1_pre", 2, "", "1.28.0_pre 1.28.1_pre"},
+		{"1.28.2_pre", 4, "1.28.1_pre", "1.28.0_pre 1.28.2_pre"},
+		{"1.28.3_pre", 5, "1.28.2_pre", "1.28.0_pre 1.28.3_pre"},
+	} {
+		gone := bump(b, lined(pkg, step.version, line, queueT0.Add(day(step.day))))
+		if strings.Join(gone, " ") != step.gone || versionsOf(b, pkg) != step.remained {
+			t.Fatalf("day %d: replaced %v, masked %q; want %q and %q", step.day, gone, versionsOf(b, pkg), step.gone, step.remained)
+		}
+	}
+	lifts, rest := cooldown.Sweep(b, queueT0.Add(day(7)), nil, everyEbuildExists)
+	if len(lifts) != 1 || lifts[0].Version != "1.28.0_pre" || lifts[0].Reason != "elapsed" {
+		t.Fatalf("lifts at day 7 = %v, want 1.28.0_pre alone, elapsed", lifts)
+	}
+	// The latest took its place with the time it was masked at.
+	last, _ := findEntry(rest, pkg, "1.28.3_pre")
+	if due := rest.EntryEligible(last); !due.Equal(queueT0.Add(day(12))) {
+		t.Errorf("1.28.3_pre eligible %s, want its own 7 days after day 5", due)
+	}
+}
+
+// An upstream that releases every day, for sixty days: no version leaves before
+// its own days, the line never holds more than two, and users never wait twice
+// the days for the next version.
+func TestCooldownLine_ADailyUpstreamNeitherStarvesNorReleasesEarly(t *testing.T) {
+	const pkg = "media-video/foo"
+	b := &cooldown.Block{Days: 7}
+	since := map[string]time.Time{}
+	lastRelease, released := queueT0, 0
+	for d := range 60 {
+		now := queueT0.Add(day(d))
+		lifts, _ := cooldown.Sweep(b, now, nil, everyEbuildExists)
+		for _, l := range lifts {
+			if age := now.Sub(since[l.Version]); age < day(7) {
+				t.Errorf("day %d: %s released after %s", d, l.Version, age)
+			}
+			if wait := now.Sub(lastRelease); wait > day(14) {
+				t.Errorf("day %d: %s since the last release", d, wait)
+			}
+			lastRelease = now
+			released++
+		}
+		v := "1." + strconv.Itoa(d)
+		since[v] = now
+		bump(b, lined(pkg, v, pkg, now))
+		if n := len(b.Entries); n > 2 {
+			t.Fatalf("day %d: %d masked versions, want at most 2", d, n)
+		}
+	}
+	// Day 7 releases day 0's; the one masked on day 6 takes over: every 6 days.
+	if released != 9 {
+		t.Errorf("%d versions released in 60 days, want 9", released)
+	}
+}
+
+// Lines are independent, and an entry with no line (a manual add) replaces
+// nothing and is never replaced.
+func TestCooldownLine_OtherLinesAndManualEntriesStay(t *testing.T) {
+	const pkg = "net-libs/nodejs"
+	b := &cooldown.Block{Days: 7}
+	b.Add(entry(pkg, "22.1.0", queueT0))
+	bump(b, lined(pkg, "24.1.0", pkg+":24", queueT0))
+	bump(b, lined(pkg, "24.2.0", pkg+":24", queueT0.Add(day(1))))
+	bump(b, lined(pkg, "26.1.0", pkg+":26", queueT0))
+	bump(b, lined(pkg, "26.2.0", pkg+":26", queueT0.Add(day(1))))
+	if gone := bump(b, lined(pkg, "26.3.0", pkg+":26", queueT0.Add(day(2)))); strings.Join(gone, " ") != "26.2.0" {
+		t.Errorf("replaced %v, want 26.2.0 alone", gone)
+	}
+	if got := versionsOf(b, pkg); got != "22.1.0 24.1.0 24.2.0 26.1.0 26.3.0" {
+		t.Errorf("masked %q", got)
+	}
+	if got := b.Superseded(pkg, "", "27"); got != nil {
+		t.Errorf("a version of no line replaces %v, want nothing", got)
+	}
+}
+
+// Applying again a version that is already masked replaces nothing, whichever
+// of the two it is.
+func TestCooldownLine_MaskingAMaskedVersionAgainReplacesNothing(t *testing.T) {
+	const pkg = "dev-libs/foo"
+	for _, again := range []string{"1.0", "1.1"} {
+		b := blockOf(7, lined(pkg, "1.0", pkg, queueT0), lined(pkg, "1.1", pkg, queueT0.Add(day(1))))
+		if gone := bump(b, lined(pkg, again, pkg, queueT0.Add(day(3)))); len(gone) != 0 {
+			t.Errorf("masking %s again replaced %v", again, gone)
+		}
+		if e, _ := findEntry(b, pkg, "1.0"); !e.Since.Equal(queueT0) {
+			t.Errorf("masking %s again moved 1.0 to %s", again, e.Since)
+		}
+	}
+}
+
+// A replaced version whose ebuild could not be removed stays masked, and the
+// next bump takes it out with the one it replaces.
+func TestCooldownLine_ALeftoverGoesWithTheNextBump(t *testing.T) {
+	const pkg = "dev-libs/foo"
+	b := blockOf(7, lined(pkg, "1.0", pkg, queueT0), lined(pkg, "1.1", pkg, queueT0.Add(day(1))), lined(pkg, "1.2", pkg, queueT0.Add(day(2))))
+	if gone := bump(b, lined(pkg, "1.3", pkg, queueT0.Add(day(3)))); strings.Join(gone, " ") != "1.1 1.2" {
+		t.Errorf("replaced %v, want 1.1 and 1.2", gone)
+	}
+}
+
+const pairAB = "media-libs/a,media-libs/b"
+
+func pairLined(pkg, version string, since time.Time) cooldown.Entry {
+	e := lined(pkg, version, pkg, since)
+	e.Group = pairAB
+	return e
+}
+
+// twoGenerations is a coupled pair bumped twice, on day 0 and on day 3.
+func twoGenerations() *cooldown.Block {
+	return blockOf(7,
+		pairLined("media-libs/a", "1", queueT0), pairLined("media-libs/a", "2", queueT0.Add(day(3))),
+		pairLined("media-libs/b", "1", queueT0.Add(time.Minute)), pairLined("media-libs/b", "2", queueT0.Add(day(3))),
+	)
+}
+
+// The two versions of a coupled pair leave as two sets: the maturing pair does
+// not wait for the latest one, and neither pair is split.
+func TestCooldownGroup_TheMaturingVersionsLeaveTogether(t *testing.T) {
+	b := twoGenerations()
+	if lifts, _ := cooldown.Sweep(b, queueT0.Add(day(7)), nil, everyEbuildExists); len(lifts) != 0 {
+		t.Errorf("lifts %v while b-1 has a minute to go, want none", lifts)
+	}
+	lifts, rest := cooldown.Sweep(b, queueT0.Add(day(7)+time.Minute), nil, everyEbuildExists)
+	expectSweep(t, lifts, rest,
+		map[liftKey]string{{"media-libs/a", "1"}: "elapsed", {"media-libs/b", "1"}: "elapsed"},
+		[]liftKey{{"media-libs/a", "2"}, {"media-libs/b", "2"}})
+	lifts, rest = cooldown.Sweep(rest, queueT0.Add(day(10)), nil, everyEbuildExists)
+	expectSweep(t, lifts, rest,
+		map[liftKey]string{{"media-libs/a", "2"}: "elapsed", {"media-libs/b", "2"}: "elapsed"}, nil)
+}
+
+// confirm releases a version, the partners' versions that go with it and what is
+// older, and leaves the newer pair waiting.
+func TestCooldownGroup_ConfirmStopsAtTheVersionNamed(t *testing.T) {
+	b := twoGenerations()
+	lifts, err := cooldown.ConfirmLift(b, []cooldown.Confirm{confirmOf("media-libs/b", "1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectSweep(t, lifts, b,
+		map[liftKey]string{{"media-libs/a", "1"}: "manual", {"media-libs/b", "1"}: "manual"},
+		[]liftKey{{"media-libs/a", "2"}, {"media-libs/b", "2"}})
+
+	b = twoGenerations()
+	if lifts, err = cooldown.ConfirmLift(b, []cooldown.Confirm{confirmOf("media-libs/a", "2")}); err != nil || len(lifts) != 4 {
+		t.Errorf("confirming the latest = %v, %v; want all four", lifts, err)
+	}
+}
+
+// A partner bumped on its own joins the set that waits, and a partner with one
+// version masked beside the latest goes with the latest, not with the maturing
+// one.
+func TestCooldownGroup_AMemberWithOneVersionGoesWithTheRightSet(t *testing.T) {
+	late := blockOf(7, pairLined("media-libs/a", "1", queueT0), pairLined("media-libs/b", "1", queueT0.Add(day(2))))
+	if due := eligible(late, "media-libs/a"); !due.Equal(queueT0.Add(day(9))) {
+		t.Errorf("a-1 eligible %s, want day 9: b-1 joined it", due)
+	}
+	beside := blockOf(7, pairLined("media-libs/a", "1", queueT0), pairLined("media-libs/a", "2", queueT0.Add(day(3))),
+		pairLined("media-libs/b", "2", queueT0.Add(day(3))))
+	if due := eligible(beside, "media-libs/a"); !due.Equal(queueT0.Add(day(7))) {
+		t.Errorf("a-1 eligible %s, want day 7: b-2 belongs with a-2", due)
+	}
+	if due := eligible(beside, "media-libs/b"); !due.Equal(queueT0.Add(day(10))) {
+		t.Errorf("b-2 eligible %s, want day 10", due)
+	}
+}
+
+// Align gives coupled versions masked seconds apart one time, never an earlier
+// one, and leaves everything else alone.
+func TestCooldownGroup_AlignOnlyMovesTheRunForward(t *testing.T) {
+	b := twoGenerations()
+	run := []cooldown.Entry{{Package: "media-libs/a", Version: "2"}, {Package: "media-libs/b", Version: "2"}, {Package: "media-libs/a", Version: "9"}}
+	b.Align(run, queueT0.Add(day(3)+5*time.Second))
+	b.Align(run, queueT0)
+	for _, e := range b.Entries {
+		want := queueT0
+		switch {
+		case e.Version == "2":
+			want = queueT0.Add(day(3) + 5*time.Second)
+		case e.Package == "media-libs/b":
+			want = queueT0.Add(time.Minute)
+		}
+		if !e.Since.Equal(want) {
+			t.Errorf("%s since %s, want %s", e.Atom(), e.Since, want)
+		}
+	}
+}
+
+// Both versions of a line follow the registry: a changed cooldown_days reaches
+// each, and 0 lets both out.
+func TestCooldownLine_ReconcileReachesBothVersions(t *testing.T) {
+	const pkg = "dev-libs/foo"
+	b := blockOf(7, lined(pkg, "1.0", pkg, queueT0), lined(pkg, "1.1", pkg, queueT0.Add(day(1))))
+	if lifts, retimed := b.Reconcile(map[string]cooldown.LinePolicy{pkg: {Days: 3}}); len(lifts) != 0 || len(retimed) != 2 {
+		t.Errorf("days=3: lifts %v retimed %v, want both retimed", lifts, retimed)
+	}
+	if due := eligible(b, pkg); !due.Equal(queueT0.Add(day(3))) {
+		t.Errorf("eligible %s, want day 3", due)
+	}
+	if lifts, _ := b.Reconcile(map[string]cooldown.LinePolicy{pkg: {Off: true}}); len(lifts) != 2 || len(b.Entries) != 0 {
+		t.Errorf("cooldown_days = 0: lifts %v, left %v; want both released", lifts, b.Entries)
+	}
+}
+
+// days= on an entry (a record's cooldown_days) overrides the block's.
+func TestCooldownEntryDays_OverridesTheBlock(t *testing.T) {
+	b := &cooldown.Block{Days: 7}
+	e := entry("dev-libs/foo", "1.0", queueT0)
+	e.Days = 2
+	b.Add(e)
+	if due := b.EntryEligible(b.Entries[0]); !due.Equal(queueT0.Add(day(2))) {
+		t.Errorf("EntryEligible = %s, want T0+2d", due)
+	}
+}
+
+// line= and days= survive a Save and a Load, two versions of one line render in
+// version order, and an entry without the keys renders as before.
+func TestCooldownSave_LineAndDaysRoundTrip(t *testing.T) {
+	root := writeOverlayMask(t, saveEmptyBlock)
+	b := loadOrFatal(t, root)
+	for i, v := range []string{"1.28.0_pre", "1.28.1_pre"} {
+		e := lined("app-editors/zed", v, "app-editors/zed@preview", queueT0.Add(day(2*i)))
+		e.Days = 3
+		b.Add(e)
+	}
+	b.Add(entry("dev-libs/plain", "1.0", queueT0))
+	if err := b.Save(root); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	const want = "# cooldown since=2026-11-07T07:10:00Z origin=autoupdate line=app-editors/zed@preview days=3\n=app-editors/zed-1.28.0_pre\n" +
+		"# cooldown since=2026-11-09T07:10:00Z origin=autoupdate line=app-editors/zed@preview days=3\n=app-editors/zed-1.28.1_pre\n" +
+		"# cooldown since=2026-11-07T07:10:00Z origin=autoupdate\n=dev-libs/plain-1.0\n# END bentoo-cooldown\n"
+	if text := string(readMask(t, root)); !strings.HasSuffix(text, want) {
+		t.Errorf("rendered:\n%s\nwant it to end in:\n%s", text, want)
+	}
+	back := loadOrFatal(t, root)
+	if got, ok := findEntry(back, "app-editors/zed", "1.28.1_pre"); !ok || got.Line != "app-editors/zed@preview" || got.Days != 3 {
+		t.Errorf("read back %+v, want line and days preserved", got)
+	}
+}
+
+// A block written by bentoolkit up to 0.67 is read as it is. Its first= no
+// longer releases anything: the version waits its own days, and the next Save
+// writes it without the key.
+func TestCooldownLoad_AnOlderBlocksFirstReleasesNothing(t *testing.T) {
+	root := writeOverlayMask(t, "# BEGIN bentoo-cooldown format=1 days=7\n"+cooldownHeaderLineNL+
+		"# cooldown since=2026-11-27T07:10:00Z origin=autoupdate line=dev-util/fast first=2026-11-07T07:10:00Z\n=dev-util/fast-1.20\n# END bentoo-cooldown\n")
+	b := loadOrFatal(t, root)
+	if due := eligible(b, "dev-util/fast"); !due.Equal(queueT0.Add(day(27))) {
+		t.Errorf("eligible %s, want 7 days after since; first= + 21 days would release a day-old version", due)
+	}
+	if err := b.Save(root); err != nil {
+		t.Fatal(err)
+	}
+	if text := string(readMask(t, root)); strings.Contains(text, "first=") || !strings.Contains(text, " line=dev-util/fast\n=dev-util/fast-1.20\n") {
+		t.Errorf("saved:\n%s", text)
+	}
+}
+
+// first= after since, and days= out of range, are malformed.
+func TestCooldownLoad_RejectsBadLineFields(t *testing.T) {
+	for name, comment := range map[string]string{
+		"first after since": "# cooldown since=2026-11-07T00:00:00Z origin=autoupdate first=2026-11-08T00:00:00Z",
+		"days zero":         "# cooldown since=2026-11-07T00:00:00Z origin=autoupdate days=0",
+		"days not a number": "# cooldown since=2026-11-07T00:00:00Z origin=autoupdate days=x",
+		"first not a time":  "# cooldown since=2026-11-07T00:00:00Z origin=autoupdate first=yesterday",
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := writeOverlayMask(t, "# BEGIN bentoo-cooldown format=1 days=7\n"+cooldownHeaderLineNL+comment+"\n=dev-libs/foo-1.0\n# END bentoo-cooldown\n")
+			if _, err := cooldown.Load(root); err == nil {
+				t.Errorf("Load accepted %q", comment)
+			}
+		})
+	}
+}

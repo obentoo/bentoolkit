@@ -200,7 +200,7 @@ func graduationBump(key, current string, upd PendingUpdate) PendingUpdate {
 // graduationSkip returns why no graduation from current to upd's target is
 // attempted, or "" when one is. A target already in the overlay is an earlier
 // candidate, published and masked: restaging it would overwrite a proven
-// ebuild, and the candidate apply that follows retires it as superseded.
+// ebuild. The line's maturing version is released when its own days are over.
 func graduationSkip(overlayPath, key, current string, upd PendingUpdate) string {
 	switch {
 	case upd.GraduateVersion == "":
@@ -220,7 +220,7 @@ func graduationSkip(overlayPath, key, current string, upd PendingUpdate) string 
 	}
 	if cand, err := publishedCandidate(overlayPath, key, upd.GraduateVersion); err == nil {
 		if _, statErr := os.Stat(cand.ebuildPath); statErr == nil {
-			return fmt.Sprintf("the target %s is already in the overlay as an earlier candidate", upd.GraduateVersion)
+			return fmt.Sprintf("the target %s is already in the overlay as an earlier candidate, released when its own days are over", upd.GraduateVersion)
 		}
 	}
 	return ""

@@ -540,8 +540,10 @@ someone has built it:
 =sys-apps/ai-jail-3.2.0
 # cooldown since=2026-11-07T07:10:00Z origin=autoupdate group=sys-apps/ai-jail,sys-apps/ai-jail-bin
 =sys-apps/ai-jail-bin-3.2.0
-# cooldown since=2026-11-08T09:00:00Z origin=autoupdate line=app-editors/zed@preview first=2026-11-06T09:00:00Z
-=app-editors/zed-1.28.1_pre
+# cooldown since=2026-11-06T09:00:00Z origin=autoupdate line=app-editors/zed@preview
+=app-editors/zed-1.28.0_pre
+# cooldown since=2026-11-11T09:00:00Z origin=autoupdate line=app-editors/zed@preview
+=app-editors/zed-1.28.3_pre
 # END bentoo-cooldown
 ```
 
@@ -573,15 +575,27 @@ someone has built it:
   mask never names a version the tree does not hold. The apply that publishes
   the version later adds the entry with its own time. An entry whose ebuild a
   failed rollback left in the tree is kept.
-- **One candidate per release line.** A line is the registry record (`line=`
-  is its key, so `app-editors/zed@stable` and `@preview` are two lines). A new
-  version of a line whose candidate is still masked **replaces** it instead of
-  queueing behind it: the new version is masked, and once its promotion
-  completed the old candidate's ebuild is removed (Manifest regenerated) and
-  its entry dropped. Until then the old candidate stays masked, so a failed
-  promotion never leaves it visible. A line therefore holds at most two
-  versions: the installable one and the masked candidate. The summary lists
-  the replaced atoms.
+- **Two masked versions per release line: one maturing, one latest.** A line is
+  the registry record (`line=` is its key, so `app-editors/zed@stable` and
+  `@preview` are two lines). The version masked first keeps its clock, whatever
+  is bumped after it. A newer version is masked beside it, and the next one
+  **replaces** only that latest: once its promotion completed, the replaced
+  ebuild is removed (Manifest and md5-cache with it) and its entry dropped. When
+  the maturing version's days are over it is released, and the latest takes its
+  place with the time it was masked at. In the example above, 1.28.1 and 1.28.2
+  came and went while 1.28.0 waited; 1.28.0 is released on the 13th and 1.28.3 on
+  the 18th. So an upstream that releases every day delays nobody, and a line's
+  users wait less than twice `days` for its next version. Until its promotion
+  completed a replaced version stays masked, so a failed one never leaves it
+  visible. A line holds at most three versions: the installable one and the two
+  masked ones. The summary lists the replaced atoms.
+- **A version released ahead of its time takes the older ones with it.** With
+  `--urgent`, a security advisory, or the same version in ::gentoo, users get the
+  new version at once, so the line's older masked versions have nobody left to
+  wait for: a promotion removes their ebuilds and entries, and an advisory found
+  later lifts their entries (reason **superseded**), which leaves the ebuilds to
+  `--clean`. An ebuild without `KEYWORDS` gives users nothing, so it replaces
+  nothing.
 - **The registry is read again before the release rules.** An entry keeps the
   `cooldown_days` of the day it was masked unless the registry changes it: at
   the start of every `--apply` and in `bentoo overlay cooldown sweep`, an entry
@@ -594,25 +608,34 @@ someone has built it:
   pending bumps) and by `bentoo overlay cooldown sweep`, each entry once, in this
   order: **stale** (its ebuild is gone), **manual** (`cooldown confirm`: the
   version named and the older ones of its line), **elapsed** (the entry's own
-  `since` is `days` old — a replacement starts its own clock — or the line has
-  waited three times `days` since its `first=` candidate, so an upstream that
-  releases faster than the cooldown cannot keep a line masked for ever: 21 days
-  with `days=7`). A `cooldown_with` group lifts whole, when its newest member
-  has aged.
+  `since` is `days` old). No version leaves by time before its own days. The
+  versions of a `cooldown_with` group are released together, when the newest of
+  them has aged: the members' maturing versions as one set, their latest ones as
+  the next. Bumps of a group masked in one run carry the same `since`, which is
+  what tells the two sets apart; a member bumped on its own joins the set that is
+  waiting.
+- **Older blocks need no migration, and older versions read new blocks.** The
+  format is still `format=1`. bentoolkit up to 0.67 kept one version per line and
+  wrote `first=`, when the line started waiting, to release the current version
+  after three times `days` even if it was a day old. That key is still read, and
+  no longer releases anything; the next write of the block leaves it out.
+  bentoolkit 0.66 and 0.67 read a line with two versions and release each on its
+  own date (a group only as a whole), but their next `--apply` of that line
+  replaces both, so run the bumps with one version of bentoolkit.
 - **Having a version installed does not release it.** The host that runs the
   autoupdate usually links `cooldown.unmask`, so it installs a bump the day it
   is masked, and one host running it is not the wait everybody else was
   promised. `bentoo overlay cooldown confirm =cat/pkg-N` releases a version that
   has proved itself sooner.
 - **Snapshots graduate.** A `track = "commit"` line whose URL is a commit list
-  (GitHub `/repos/…/commits`, GitLab `…/repository/commits`) is not bounded by
-  the line wait — that bound would unmask a commit a day old. Instead `--check`
-  also asks the list for the newest commit at least `days` old (`until=`) and
-  queues it beside the candidate, and `--apply` first bumps the line's newest
+  (GitHub `/repos/…/commits`, GitLab `…/repository/commits`) need not wait for
+  its maturing version: `--check` also asks the list for the newest commit at
+  least `days` old (`until=`) and queues it beside the candidate, and `--apply` first bumps the line's newest
   unmasked version to it, **unmasked**, through the full apply (staging, gates,
-  promotion), then masks the new candidate. The installable snapshot moves
-  every day and is always at least `days` old; the candidate is the latest
-  commit. A failed graduation never fails the candidate, and the summary lists
+  promotion), then masks the new candidate. The installable snapshot then moves
+  at every apply and is always at least `days` old; the candidate is the latest
+  commit. The maturing version, normally newer than the target, stays; one the
+  graduation passed is removed with the candidate's apply. A failed graduation never fails the candidate, and the summary lists
   `graduated` atoms. `--apply` publishes only what a check proved, so
   `--check --llm` proves the graduation target too: it is planned right after
   its candidate (its plan reason starts `graduation target of the cooldown`,
@@ -622,8 +645,7 @@ someone has built it:
   (READY, WAIT, HUMAN…) and a graduation note. One extra validation per
   graduating line per check; it is not planned when the line has no unmasked
   version, is already at or past the target, or already holds the target (an
-  earlier candidate, still masked: the candidate apply retires it as
-  superseded, and the next check's target moves past it). `--apply` graduates
+  earlier candidate, still masked: it is released when its own days are over). `--apply` graduates
   only on **that check's** proof: a record taken before the check queued the
   target (the pending entry's `detected_at`) is refused, even for the same
   version, besides the usual `proof.max_age_days`. A graduation is logged at
@@ -632,8 +654,8 @@ someone has built it:
   is applied as usual. The candidate keeps the proof its check took: it is
   staged from the version resolved before the graduation, and the graduation
   never runs `--clean` (the candidate's apply does). A single-commit endpoint
-  (`/commits/<ref>`) cannot be asked for an older commit and keeps the release
-  rule above.
+  (`/commits/<ref>`) cannot be asked for an older commit: its line relies on the
+  maturing version alone.
 - **Automatic exemptions.** A version is promoted unmasked, with the reason in
   the log and the summary, when `--urgent <pkg>` names it (a security fix that
   must not wait; `cat/pkg` or a record key, repeatable, only with `--apply` or
@@ -683,7 +705,8 @@ someone has built it:
   advisory days after the release that fixes it. `--apply` therefore repeats the
   lookup at its start for every version already masked, comparing with the newest
   unmasked version of the same line, and lifts the ones that fix something
-  (reason `security advisory …`; a `cooldown_with` group is lifted whole). Manual
+  (reason `security advisory …`; the versions of a `cooldown_with` group that go
+  with it are lifted too, and newer ones keep waiting). Manual
   entries, commit-tracked lines and failed lookups keep their mask.
 - **Updates nobody queues are asked about too.** A held record (`hold = true`,
   or `min_age_days`) and a retired or orphaned one (`--revivable`,
@@ -716,7 +739,7 @@ someone has built it:
   and a labelled line (`@testing`) reads `false` while the registry cannot be
   read or once its record is gone. `status --pkgdb-root DIR` reads another
   root's `/var/db/pkg`. `confirm =cat/pkg-N…` releases that version and every
-  older one (a whole group for a grouped package) and fails naming an atom not
+  older one of its line (for a grouped package, in every member) and fails naming an atom not
   in the block. `add =cat/pkg-PVR` masks an ebuild already in the overlay
   (`origin=manual`). `sweep [--dry-run]` runs the release rules outside an
   apply.

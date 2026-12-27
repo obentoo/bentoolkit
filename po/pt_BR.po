@@ -2524,8 +2524,8 @@ msgid "PACKAGE\tVERSION\tSINCE\tELIGIBLE\tGROUP\tORIGIN\tINSTALLED"
 msgstr "PACKAGE\tVERSION\tSINCE\tELIGIBLE\tGROUP\tORIGIN\tINSTALLED"
 
 #: cmd/bentoo/overlay_cooldown.go
-msgid "Release a version and every older one of its release line (a whole group for a grouped package)"
-msgstr "Liberar uma versão e todas as mais antigas da sua linha de versão (um grupo inteiro para um pacote agrupado)"
+msgid "Release a version and every older one of its release line (for a grouped package, in every member of the group)"
+msgstr "Liberar uma versão e todas as mais antigas da sua linha de versão (em todos os membros do grupo, para um pacote agrupado)"
 
 #: cmd/bentoo/overlay_cooldown.go
 msgid "Mask a version present in the overlay under the cooldown, by hand"

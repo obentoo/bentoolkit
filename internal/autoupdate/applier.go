@@ -2029,7 +2029,7 @@ func (r *applyRun) promotionRefusal(ctx context.Context) error {
 // Success left true and Error left nil — setting Error would fire the deferred
 // rollback and delete the ebuild this apply just published.
 func (a *Applier) completeApply(ctx context.Context, pkg, newVersion string, result *ApplyResult) {
-	// The line's previous candidate goes only now, past a completed promotion.
+	// The masked versions this one replaces go only now, past a completed promotion.
 	a.retireSuperseded(ctx, pkg, newVersion, result)
 
 	// Remove the now-applied package from pending.json so `--list` no

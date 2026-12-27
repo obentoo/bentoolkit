@@ -28,8 +28,24 @@ import (
 type cooldownState struct {
 	mu     sync.Mutex
 	loaded bool
-	block  *cooldown.Block // nil = cooldown disabled for this overlay
-	err    error           // the block could not be loaded or saved: fail closed
+	block  *cooldown.Block  // nil = cooldown disabled for this overlay
+	err    error            // the block could not be loaded or saved: fail closed
+	run    []cooldown.Entry // the entries added in this run (see alignGroup)
+}
+
+// alignGroup gives the versions of entry's cooldown_with group masked in this
+// run entry's own time (cooldown.Block.Align). Callers hold s.mu.
+func (s *cooldownState) alignGroup(entry cooldown.Entry) {
+	if entry.Group != "" {
+		var mates []cooldown.Entry
+		for _, e := range s.run {
+			if e.Group == entry.Group {
+				mates = append(mates, e)
+			}
+		}
+		s.block.Align(mates, entry.Since)
+	}
+	s.run = append(s.run, entry)
 }
 
 // WithApplierCooldown hands the Applier the run's cooldown block, already
@@ -87,12 +103,14 @@ func CooldownGroup(pkg string, cfg registry.PackageConfig) string {
 // overlay. An error refuses the promotion. ebuildPath is the candidate's
 // ebuild (staged or in place), read for the unkeyworded exemption.
 //
-// The new version is the ONE candidate of its release line — the registry
-// record key, so app-editors/zed@stable and @preview are separate lines. Any
-// other masked version of the same line is SUPERSEDED: it is left masked here
-// and listed on the result, and completeApply retires it (ebuild removed, then
-// entry dropped) only once the promotion completed. Dropping it now would
-// leave the old ebuild visible and unmasked if the promotion failed.
+// A release line — the registry record key, so app-editors/zed@stable and
+// @preview are separate lines — holds two masked versions: the oldest, which
+// keeps maturing, and the new one. A masked version between them is SUPERSEDED
+// (cooldown.Block.Superseded), and so is every older one once this promotion is
+// not masked at all (supersededByRelease). It is left masked here and listed on
+// the result, and completeApply retires it (ebuild removed, then entry dropped)
+// only once the promotion completed. Dropping it now would leave the old ebuild
+// visible and unmasked if the promotion failed.
 //
 // This is a DELIBERATE EXCEPTION to completeApply's warn-only rule: a bump
 // published unmasked because its cooldown entry could not be written is the
@@ -114,11 +132,15 @@ func (a *Applier) cooldownMask(ctx context.Context, key, currentVersion, version
 	}
 	if reason := a.cooldownAutoExempt(pkg, key, name, version, ebuildPath); reason != "" {
 		result.CooldownSkipped = reason
+		if reason != exemptUnkeyworded {
+			result.CooldownSuperseded = a.supersededByRelease(pkg, key, version)
+		}
 		a.logger().Info("cooldown: promoted unmasked", "package", pkg, "version", version, "reason", reason)
 		return nil
 	}
 	if reason := a.advisoryExempt(ctx, key, pkg, currentVersion, version); reason != "" {
 		result.CooldownSkipped = reason
+		result.CooldownSuperseded = a.supersededByRelease(pkg, key, version)
 		a.logger().Info("cooldown: promoted unmasked", "package", pkg, "version", version, "reason", reason)
 		return nil
 	}
@@ -135,11 +157,14 @@ func (a *Applier) cooldownMask(ctx context.Context, key, currentVersion, version
 	if err := cooldown.ValidateAtom(pkg, version); err != nil {
 		return fmt.Errorf("cooldown: refusing to promote %s-%s: %w", pkg, version, err)
 	}
-	var superseded []string
-	line := block.LineEntries(pkg, key)
-	for _, e := range line {
-		if e.Version != version {
-			superseded = append(superseded, e.Version)
+	superseded := entryVersions(block.Superseded(pkg, key, version))
+	// A graduation in this apply gave users a newer version than the one that
+	// was maturing.
+	if g := result.Graduated; g != nil && g.Success {
+		for _, v := range entryVersions(block.OlderInLine(pkg, key, g.NewVersion)) {
+			if !slices.Contains(superseded, v) {
+				superseded = append(superseded, v)
+			}
 		}
 	}
 	entry := cooldown.Entry{
@@ -149,20 +174,12 @@ func (a *Applier) cooldownMask(ctx context.Context, key, currentVersion, version
 		Origin:  cooldown.OriginAutoupdate,
 		Group:   CooldownGroup(pkg, cfg),
 		Line:    key,
-		First:   cooldown.LineStart(line),
 		Days:    cfg.CooldownDaysOverride(),
 	}
-	if !entry.First.IsZero() && entry.First.After(entry.Since) {
-		entry.First = entry.Since
-	}
-	// A snapshot line whose installable version graduates on its own (see
-	// graduate.go) is not bounded by the line's wait: the bound would unmask
-	// a commit that is a day old, the very thing graduation avoids. Its
-	// candidate starts a fresh line every time.
-	if _, ok := graduationURL(cfg.URL, entry.Since); ok && cfg.Track == "commit" {
-		entry.First = time.Time{}
-	}
 	added := block.Add(entry)
+	if added {
+		a.cooldown.alignGroup(entry)
+	}
 	if err := block.Save(a.overlayPath); err != nil {
 		// The block in memory may now disagree with the disk; every later
 		// promotion of this run that needs an entry is refused too.
@@ -176,6 +193,29 @@ func (a *Applier) cooldownMask(ctx context.Context, key, currentVersion, version
 			"eligible", block.EntryEligible(entry).UTC().Format(time.RFC3339))
 	}
 	return nil
+}
+
+// supersededByRelease returns the masked versions of the line that promoting
+// version unmasked leaves behind: the older ones, which users no longer wait
+// for. A block that cannot be read names none, since a promotion that needs no
+// entry does not depend on it.
+func (a *Applier) supersededByRelease(pkg, key, version string) []string {
+	a.cooldown.mu.Lock()
+	defer a.cooldown.mu.Unlock()
+	block, err := a.cooldownLocked()
+	if err != nil || block == nil {
+		return nil
+	}
+	return entryVersions(block.OlderInLine(pkg, key, version))
+}
+
+// entryVersions returns the version of each entry.
+func entryVersions(es []cooldown.Entry) []string {
+	var out []string
+	for _, e := range es {
+		out = append(out, e.Version)
+	}
+	return out
 }
 
 // withdrawUnpublishedCooldown drops the entries cooldownMask added for an
@@ -225,6 +265,10 @@ func (a *Applier) withdrawUnpublishedCooldown(result *ApplyResult) {
 	}
 }
 
+// exemptUnkeyworded is the one exemption that gives users nothing to install, so
+// the versions masked before it keep waiting.
+const exemptUnkeyworded = "unkeyworded"
+
 // cooldownAutoExempt returns why the version needs no cooldown entry, or "".
 //
 //   - --urgent named the package or its record: a security fix must not wait.
@@ -247,7 +291,7 @@ func (a *Applier) cooldownAutoExempt(pkg, key, name, version, ebuildPath string)
 		}
 	}
 	if ebuildPath != "" && !ebuildHasKeywords(ebuildPath) {
-		return "unkeyworded"
+		return exemptUnkeyworded
 	}
 	return ""
 }
@@ -267,7 +311,7 @@ func ebuildHasKeywords(path string) bool {
 	return keywordsAssignRe.Match(data)
 }
 
-// retireSuperseded removes the line candidates this promotion superseded:
+// retireSuperseded removes the masked versions of the line this promotion superseded:
 // first their ebuilds (and the Manifest's distfiles with them), then their
 // block entries. It runs only after a completed promotion and is warn-only,
 // like the rest of completeApply: a version that could not be removed simply
