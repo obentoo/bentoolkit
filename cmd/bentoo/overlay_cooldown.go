@@ -93,8 +93,9 @@ func newCooldownStatusCmd(d *deps) *cobra.Command {
 // cooldownStatusRows builds one row per entry. installed is nil for every row
 // when the installed-package database cannot be read.
 func cooldownStatusRows(ctx context.Context, log *slog.Logger, overlayPath string, block *cooldown.Block, pkgdbRoot string) []cooldownStatusRow {
-	inst, err := cooldown.NewPkgdbInstalledContext(ctx, pkgdbRoot,
-		autoupdate.CooldownLineFilter(log, overlayPath, cooldownRecords(log, overlayPath)))
+	records := cooldownRecords(log, overlayPath)
+	autoupdate.ResolveCooldownLines(log, overlayPath, block, records)
+	inst, err := cooldown.NewPkgdbInstalledContext(ctx, pkgdbRoot, autoupdate.CooldownLineFilter(log, overlayPath, records))
 	if err != nil {
 		log.Warn("cooldown status: installed state unknown", "root", pkgdbRoot, "err", err)
 		inst = nil
@@ -205,6 +206,8 @@ func newCooldownAddCmd() *cobra.Command {
 					fmt.Printf(i18n.T("%s is already under cooldown\n"), e.Atom())
 					return nil
 				}
+				autoupdate.ResolveCooldownLines(log, overlayPath, block, cooldownRecords(log, overlayPath))
+				block.Place([]cooldown.Entry{e})
 				if err := block.Save(overlayPath); err != nil {
 					return failWith(1, fmt.Errorf("cooldown add: %w", err))
 				}

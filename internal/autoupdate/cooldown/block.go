@@ -18,7 +18,9 @@
 // A release line (line=) holds at most two versions: the oldest, maturing, and
 // the latest, which every newer one replaces (see Superseded). A version is
 // released once its own days are over, and no sooner by time. A version masked by
-// hand is never replaced by a bump, so a line may hold it beside those two.
+// hand is never replaced by a bump, so a line may hold it beside those two. The
+// versions of a cooldown_with group are released in two sets, told apart by first=
+// (see Place).
 //
 // The presence of the BEGIN line is what enables cooldown for an overlay; an
 // overlay without it is untouched. Enable writes it. The package never logs: it returns errors
@@ -81,13 +83,16 @@ type Entry struct {
 	// "cat/pkg:slot") whose release line the entry belongs to, or empty when
 	// the entry does not say (a manual add; see ResolveLines).
 	Line string
-	// Days overrides the block's days=N for this entry (a record's
-	// cooldown_days); zero means the block's.
+	// First is, for an entry with a Group, when the set it is released with was
+	// opened (see Place); zero reads as Since. It is not kept without a Group.
+	First time.Time
 	// Group is the sorted, comma-joined set {pkg} ∪ cooldown_with, or empty.
 	Group string
 	// Origin is OriginAutoupdate or OriginManual.
 	Origin string
-	Days   int
+	// Days overrides the block's days=N for this entry (a record's
+	// cooldown_days); zero means the block's.
+	Days int
 }
 
 // Atom returns the entry's package.mask atom, "=cat/pkg-PVR".
@@ -301,6 +306,9 @@ func (p *parser) atom(lineNo int, line string) error {
 	if err := validateEntry(*p.pending); err != nil {
 		return p.malformed(lineNo, "%v", err)
 	}
+	if p.pending.Group == "" {
+		p.pending.First = time.Time{}
+	}
 	p.b.Entries = append(p.b.Entries, *p.pending)
 	p.pending = nil
 	return nil
@@ -344,15 +352,13 @@ func parseBegin(line string) (int, error) {
 
 // parseEntryComment reads "since=<RFC3339> origin=<o> [group=a,b] [line=<record>] [first=<RFC3339>] [days=N]".
 //
-// first= is checked and dropped. A line used to hold one version, replaced by
-// every bump, and first= (when the line started waiting) released the current
-// one after three times its days, however young. A line now keeps its oldest
-// version until that one's own days are over, so nothing is left to bound; the
-// next Save writes the entry without it.
+// first= is when the set of a grouped entry was opened (Entry.First). bentoolkit
+// up to 0.67 wrote it on any entry, as the time its line started waiting, and
+// released the version after three times its days, however young. It releases
+// nothing now, and an entry without a group drops it (parser.atom).
 func parseEntryComment(s string) (Entry, error) {
 	var e Entry
 	var hasSince bool
-	var first time.Time
 	for _, f := range strings.Fields(s) {
 		k, v, ok := strings.Cut(f, "=")
 		if !ok {
@@ -379,7 +385,7 @@ func parseEntryComment(s string) (Entry, error) {
 			if err != nil {
 				return e, fmt.Errorf("first=%q is not an RFC 3339 time: %w", v, err)
 			}
-			first = t.UTC()
+			e.First = t.UTC()
 		case "days":
 			n, err := strconv.Atoi(v)
 			if err != nil || n < 1 || n > MaxDays {
@@ -396,9 +402,6 @@ func parseEntryComment(s string) (Entry, error) {
 	if e.Origin == "" {
 		return e, errors.New("a `# cooldown` line needs origin=")
 	}
-	if first.After(e.Since) {
-		return e, fmt.Errorf("first %s is after since %s", first.Format(time.RFC3339), e.Since.Format(time.RFC3339))
-	}
 	return e, nil
 }
 
@@ -414,6 +417,9 @@ func validateEntry(e Entry) error {
 	}
 	if e.Since.IsZero() {
 		return fmt.Errorf("=%s-%s: no since time", e.Package, e.Version)
+	}
+	if e.First.After(e.Since) {
+		return fmt.Errorf("=%s-%s: first %s is after since %s", e.Package, e.Version, e.First.Format(time.RFC3339), e.Since.Format(time.RFC3339))
 	}
 	if e.Days < 0 || e.Days > MaxDays {
 		return fmt.Errorf("=%s-%s: days %d must be from 1 to %d", e.Package, e.Version, e.Days, MaxDays)
@@ -452,6 +458,9 @@ func (b *Block) render() string {
 		}
 		if e.Line != "" {
 			sb.WriteString(" line=" + e.Line)
+		}
+		if e.Group != "" && !e.First.IsZero() {
+			sb.WriteString(" first=" + e.First.UTC().Format(time.RFC3339))
 		}
 		if e.Days != 0 {
 			fmt.Fprintf(&sb, " days=%d", e.Days)

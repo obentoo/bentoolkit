@@ -51,7 +51,9 @@ func sweepCooldown(log *slog.Logger, overlayPath string) (*cooldown.Block, []coo
 		log.Warn("cooldown: entry dated in the future, read as now", "package", e.Package, "version", e.Version,
 			"since", e.Since.Format(time.RFC3339))
 	}
-	reconciled := cooldownReconcile(log, block, cooldownRecords(log, overlayPath))
+	records := cooldownRecords(log, overlayPath)
+	reconciled := cooldownReconcile(log, block, records)
+	autoupdate.ResolveCooldownLines(log, overlayPath, block, records)
 	lifts, rest := cooldown.Sweep(block, now, nil, ebuildExistsFn(overlayPath))
 	lifts = append(reconciled, lifts...)
 	logCooldownLifts(log, lifts)

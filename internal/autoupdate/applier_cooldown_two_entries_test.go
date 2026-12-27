@@ -271,43 +271,6 @@ func TestCooldownApply_AGraduationAndTheMaturingSnapshot(t *testing.T) {
 	}
 }
 
-// Coupled bumps masked in one run carry one time, whatever order they were
-// masked in: that is what pairs partners whose version numbers differ. The
-// lead's older version was masked while its partner had none, so it waits for the
-// first pair instead of leaving alone.
-func TestCooldownApply_CoupledBumpsOfOneRunShareTheirTime(t *testing.T) {
-	const lead, mate = "dev-lang/cd-lead", "dev-lang/cd-mate"
-	const group = lead + "," + mate
-	clock := cooldownNow
-	old := "# cooldown since=" + cooldownNow.AddDate(0, 0, -4).Format(time.RFC3339) + " origin=autoupdate group=" + group + " line=" + lead + "\n=" + lead + "-1.1\n"
-	f := newCooldownFixture(t, []cooldownBump{{lead, "1.1", "1.2"}, {mate, "7.0", "7.2"}},
-		map[string][]string{lead: {"1.0"}},
-		map[string]registry.PackageConfig{lead: {CooldownWith: []string{mate}}, mate: {CooldownWith: []string{lead}}},
-		blockWith(old))
-	for _, bump := range []cooldownBump{{mate, "7.0", "7.2"}, {lead, "1.1", "1.2"}} { // the mate is masked first
-		var res ApplyResult
-		if err := f.a.cooldownMask(t.Context(), bump.pkg, bump.from, bump.to, "", &res); err != nil {
-			t.Fatal(err)
-		}
-		clock = clock.Add(5 * time.Second)
-		f.a.nowFn = func() time.Time { return clock }
-	}
-	b := f.block(t)
-	l, _ := entryFor(b, lead, "1.2")
-	m, _ := entryFor(b, mate, "7.2")
-	if !l.Since.Equal(m.Since) || l.Since.Before(cooldownNow) {
-		t.Fatalf("since: %s for the lead, %s for the mate; want one time, never earlier than the masking", l.Since, m.Since)
-	}
-	if lifts, _ := cooldown.Sweep(b, cooldownNow.AddDate(0, 0, 3), nil, f.anyEbuild); len(lifts) != 0 {
-		t.Errorf("lifted %v at the lead's 7 days, want nothing before its partner is due", lifts)
-	}
-	if lifts, _ := cooldown.Sweep(b, l.Since.AddDate(0, 0, 7), nil, f.anyEbuild); len(lifts) != 3 {
-		t.Errorf("lifted %v at the pair's 7 days, want all three", lifts)
-	}
-}
-
-func (f *cooldownFixture) anyEbuild(string, string) bool { return true }
-
 // nextBump queues version and applies it as the next run of autoupdate would:
 // the block is read again and the registry pins the last version applied.
 func (f *cooldownFixture) nextBump(t *testing.T, pkg, version string, opts ...ApplierOption) *ApplyResult {
@@ -373,8 +336,8 @@ func TestCooldownClean_AnUnkeywordedEbuildIsNotWhatUsersHave(t *testing.T) {
 	if err := f.a.cooldownMask(t.Context(), pkg, "1.2", "1.3", "", &res); err != nil {
 		t.Fatal(err)
 	}
-	if len(res.CooldownSuperseded) != 0 {
-		t.Errorf("superseded %v by a version nobody can install", res.CooldownSuperseded)
+	if got := f.a.superseded(pkg, "1.3", res.CooldownSkipped); len(got) != 0 {
+		t.Errorf("superseded %v by a version nobody can install", got)
 	}
 	if held := f.held(t, pkg); strings.Join(held, " ") != "1.0 1.1 1.3" {
 		t.Errorf("held %v, want 1.0, which users install, and both masked versions", held)
@@ -437,41 +400,6 @@ func TestCooldownClean_KeepsAGraduatedSnapshotWhoseCandidateFailed(t *testing.T)
 	}
 	if got := f.treeOf(pkg, "1.0_p20261020", "1.0_p20261025", "1.0_p20261031", "1.0_p20261106", "1.0_p20261107"); got != "1.0_p20261031 1.0_p20261106 1.0_p20261107" {
 		t.Errorf("the tree holds %q, want the graduated snapshot and both masked ones", got)
-	}
-}
-
-// One member was masked alone before the pair. The matching pair is what stays
-// in the tree and matures, so no partner's ebuild goes missing.
-func TestCooldownApply_ACoupledPairKeepsTheVersionsThatMatch(t *testing.T) {
-	const mesa, clc = "media-libs/cd-mesa", "dev-util/cd-clc"
-	const group = clc + "," + mesa
-	coupled := func(pkg, version string, days int) string {
-		return strings.Replace(lineEntry(pkg, pkg, version, days), " line=", " group="+group+" line=", 1)
-	}
-	f := newCooldownFixture(t, []cooldownBump{{clc, "1.2", "1.3"}, {mesa, "1.2", "1.3"}},
-		map[string][]string{clc: {"1.0", "1.1"}, mesa: {"1.0"}},
-		map[string]registry.PackageConfig{clc: {Version: "1.2", CooldownWith: []string{mesa}}, mesa: {Version: "1.2", CooldownWith: []string{clc}}},
-		blockWith(coupled(clc, "1.1", 5), coupled(clc, "1.2", 2), coupled(mesa, "1.2", 2)), WithApplierClean(true))
-	results, _ := f.a.ApplyAll(t.Context(), f.pending.List(), 1)
-	if len(results) != 2 {
-		t.Fatalf("%d results, want both members", len(results))
-	}
-	for _, r := range results {
-		if !r.Success {
-			t.Fatalf("%s failed: %v", r.Package, r.Error)
-		}
-	}
-	for _, pkg := range []string{clc, mesa} {
-		if got := f.masked(t, pkg); got != "1.2 1.3" {
-			t.Errorf("%s: masked %q, want 1.2 1.3", pkg, got)
-		}
-		if got := f.treeOf(pkg, "1.0", "1.1", "1.2", "1.3"); got != "1.0 1.2 1.3" {
-			t.Errorf("%s: the tree holds %q, want 1.0 1.2 1.3", pkg, got)
-		}
-	}
-	lifts, _ := cooldown.Sweep(f.block(t), cooldownNow.AddDate(0, 0, 5), nil, f.ebuildExists)
-	if len(lifts) != 2 || lifts[0].Atom() != "="+clc+"-1.2" || lifts[1].Atom() != "="+mesa+"-1.2" {
-		t.Errorf("lifted %v, want both 1.2", lifts)
 	}
 }
 
@@ -591,41 +519,5 @@ func TestCooldownApply_AnUnmaskedReleaseOfOneMemberKeepsTheMaturingPair(t *testi
 				t.Errorf("%s after 1.6: the tree holds %q, want 1.0 1.2 1.5 1.6", mesa, got)
 			}
 		})
-	}
-}
-
-// Both members released at once: the pair they leave behind waits for nobody.
-// Neither may see the other's release while the run is under way, so the pair can
-// outlive it; the next bump removes it, and it takes no maturing place from it.
-func TestCooldownApply_TheBumpAfterAReleaseOfThePairRemovesTheOldOne(t *testing.T) {
-	const mesa, clc = "media-libs/cd-mesa", "dev-util/cd-clc"
-	const group = clc + "," + mesa
-	coupled := func(pkg string) string {
-		return strings.Replace(lineEntry(pkg, pkg, "1.2", 5), " line=", " group="+group+" line=", 1)
-	}
-	f := newCooldownFixture(t, []cooldownBump{{clc, "1.2", "1.5"}, {mesa, "1.2", "1.5"}},
-		map[string][]string{clc: {"1.0"}, mesa: {"1.0"}},
-		map[string]registry.PackageConfig{clc: {Version: "1.2", CooldownWith: []string{mesa}}, mesa: {Version: "1.2", CooldownWith: []string{clc}}},
-		blockWith(coupled(clc), coupled(mesa)), WithApplierUrgent([]string{clc, mesa}))
-	results, _ := f.a.ApplyAll(t.Context(), f.pending.List(), 1)
-	for _, r := range results {
-		if !r.Success {
-			t.Fatalf("%s failed: %v", r.Package, r.Error)
-		}
-	}
-	for _, pkg := range []string{clc, mesa} {
-		if got := f.masked(t, pkg); strings.Contains(got, "1.5") || !f.ebuildExists(pkg, "1.5") {
-			t.Errorf("%s: masked %q, want 1.5 installable", pkg, got)
-		}
-	}
-	f.nextBump(t, clc, "1.6")
-	f.nextBump(t, mesa, "1.6")
-	for _, pkg := range []string{clc, mesa} {
-		if got := f.masked(t, pkg); got != "1.6" {
-			t.Errorf("%s: masked %q, want 1.6", pkg, got)
-		}
-		if got := f.treeOf(pkg, "1.0", "1.2", "1.5", "1.6"); got != "1.0 1.5 1.6" {
-			t.Errorf("%s: the tree holds %q, want 1.0 1.5 1.6", pkg, got)
-		}
 	}
 }

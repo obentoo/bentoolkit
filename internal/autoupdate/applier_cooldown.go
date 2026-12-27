@@ -32,22 +32,16 @@ type cooldownState struct {
 	lined  bool             // the block's entries without a line had theirs told (ResolveCooldownLines)
 	block  *cooldown.Block  // nil = cooldown disabled for this overlay
 	err    error            // the block could not be loaded or saved: fail closed
-	run    []cooldown.Entry // the entries added in this run (see alignGroup)
+	run    []cooldown.Entry // the entries added in this run (see place)
 }
 
-// alignGroup gives the versions of entry's cooldown_with group masked in this
-// run entry's own time (cooldown.Block.Align). Callers hold s.mu.
-func (s *cooldownState) alignGroup(entry cooldown.Entry) {
-	if entry.Group != "" {
-		var mates []cooldown.Entry
-		for _, e := range s.run {
-			if e.Group == entry.Group {
-				mates = append(mates, e)
-			}
-		}
-		s.block.Align(mates, entry.Since)
+// place records the set of the versions of group masked in this run, which belong
+// together (cooldown.Block.Place). Callers hold s.mu.
+func (s *cooldownState) place(group string) {
+	if group == "" {
+		return
 	}
-	s.run = append(s.run, entry)
+	s.block.Place(slices.DeleteFunc(slices.Clone(s.run), func(e cooldown.Entry) bool { return e.Group != group }))
 }
 
 // WithApplierCooldown hands the Applier the run's cooldown block, already
@@ -109,15 +103,9 @@ func CooldownGroup(pkg string, cfg registry.PackageConfig) string {
 // overlay. An error refuses the promotion. ebuildPath is the candidate's
 // ebuild (staged or in place), read for the unkeyworded exemption.
 //
-// A release line — the registry record key, so app-editors/zed@stable and
-// @preview are separate lines — holds two masked versions: the oldest, which
-// keeps maturing, and the new one. A masked version between them is SUPERSEDED
-// (cooldown.Block.Superseded), and so is one below what users can install
-// already (installable), or every older one when this promotion is not
-// masked at all (supersededByRelease). It is left masked here and listed on
-// the result, and completeApply retires it (ebuild removed, then entry dropped)
-// only once the promotion completed. Dropping it now would leave the old ebuild
-// visible and unmasked if the promotion failed.
+// The versions the new one leaves behind stay masked here; retireSuperseded takes
+// them out once the promotion completed. Dropping them now would leave an old
+// ebuild visible and unmasked if the promotion failed.
 //
 // This is a DELIBERATE EXCEPTION to completeApply's warn-only rule: a bump
 // published unmasked because its cooldown entry could not be written is the
@@ -134,20 +122,16 @@ func (a *Applier) cooldownMask(ctx context.Context, key, currentVersion, version
 	}
 	pkg := category + "/" + name
 	if a.graduating {
-		result.CooldownSkipped = "graduation"
+		result.CooldownSkipped = exemptGraduation
 		return nil // already the cooldown's days old upstream
 	}
 	if reason := a.cooldownAutoExempt(pkg, key, name, version, ebuildPath); reason != "" {
 		result.CooldownSkipped = reason
-		if reason != exemptUnkeyworded {
-			result.CooldownSuperseded = a.supersededByRelease(pkg, key, version)
-		}
 		a.logger().Info("cooldown: promoted unmasked", "package", pkg, "version", version, "reason", reason)
 		return nil
 	}
 	if reason := a.advisoryExempt(ctx, key, pkg, currentVersion, version); reason != "" {
 		result.CooldownSkipped = reason
-		result.CooldownSuperseded = a.supersededByRelease(pkg, key, version)
 		a.logger().Info("cooldown: promoted unmasked", "package", pkg, "version", version, "reason", reason)
 		return nil
 	}
@@ -164,7 +148,6 @@ func (a *Applier) cooldownMask(ctx context.Context, key, currentVersion, version
 	if err := cooldown.ValidateAtom(pkg, version); err != nil {
 		return fmt.Errorf("cooldown: refusing to promote %s-%s: %w", pkg, version, err)
 	}
-	superseded := entryVersions(block.Superseded(pkg, key, version, a.installable(block, pkg, version)))
 	entry := cooldown.Entry{
 		Package: pkg,
 		Version: version,
@@ -176,7 +159,8 @@ func (a *Applier) cooldownMask(ctx context.Context, key, currentVersion, version
 	}
 	added := block.Add(entry)
 	if added {
-		a.cooldown.alignGroup(entry)
+		a.cooldown.run = append(a.cooldown.run, entry)
+		a.cooldown.place(entry.Group)
 	}
 	if err := block.Save(a.overlayPath); err != nil {
 		// The block in memory may now disagree with the disk; every later
@@ -184,7 +168,6 @@ func (a *Applier) cooldownMask(ctx context.Context, key, currentVersion, version
 		a.cooldown.err = fmt.Errorf("an earlier cooldown save failed: %w", err)
 		return fmt.Errorf("cooldown: refusing to promote %s-%s unmasked: %w", pkg, version, err)
 	}
-	result.CooldownSuperseded = superseded
 	if added {
 		result.CooldownAdded = append(result.CooldownAdded, entry)
 		a.logger().Info("cooldown: entry added", "package", pkg, "version", version, "line", key,
@@ -194,14 +177,11 @@ func (a *Applier) cooldownMask(ctx context.Context, key, currentVersion, version
 }
 
 // installable returns the lookup of the newest version of a release line users
-// can install before promoted-version is published (a snapshot that graduated and
-// a bump committed without a mask can stand above one that matures). It answers
-// "" when there is none or the line cannot be read: then nothing masked is taken
-// for one nobody waits for. promoted-version is left out, since it may be in the
-// tree already and is about to be masked.
-func (a *Applier) installable(block *cooldown.Block, promoted, version string) cooldown.Installable {
+// can install (a snapshot that graduated and a bump committed without a mask can
+// stand above one that matures). It answers "" when there is none or the line
+// cannot be read: then nothing masked is taken for one nobody waits for.
+func (a *Applier) installable(block *cooldown.Block) cooldown.Installable {
 	masked := maskedInBlock(block)
-	masked[promoted] = append(masked[promoted], version)
 	return func(pkg, key string) string {
 		line, err := ebuilds.LineVersions(a.logger(), a.overlayPath, key, a.configs[key].Series)
 		if err != nil {
@@ -212,26 +192,32 @@ func (a *Applier) installable(block *cooldown.Block, promoted, version string) c
 	}
 }
 
-// supersededByRelease returns the masked versions of the line that promoting
-// version unmasked leaves behind: the older ones, which users no longer wait
-// for. One that a cooldown_with partner's users still wait for stays: the partner
-// cannot be installed without it. A block that cannot be read names none, since a
-// promotion that needs no entry does not depend on it.
-func (a *Applier) supersededByRelease(pkg, key, version string) []string {
+// superseded returns the masked versions of the release line key that version,
+// just published, leaves behind. A masked one replaces the line's latest and what
+// nobody waits for (cooldown.Block.Superseded); one released at once leaves
+// nobody waiting for the older ones (OlderInLine). skipped is why version was not
+// masked, or "". A block that cannot be read names none: the versions stay masked.
+func (a *Applier) superseded(key, version, skipped string) []string {
+	cfg := a.configs[key]
+	if cfg.CooldownOff() || skipped == exemptUnkeyworded || skipped == exemptGraduation {
+		return nil // no cooldown, users do not have it, or its candidate's apply does this
+	}
 	a.cooldown.mu.Lock()
 	defer a.cooldown.mu.Unlock()
 	block, err := a.cooldownLocked()
 	if err != nil || block == nil {
 		return nil
 	}
-	return entryVersions(block.OlderInLine(pkg, key, version, a.installable(block, pkg, version)))
-}
-
-// entryVersions returns the version of each entry.
-func entryVersions(es []cooldown.Entry) []string {
+	pkg := PackageAtom(key)
+	entries := block.Superseded(pkg, key, version, a.installable(block))
+	if skipped != "" {
+		entries = block.OlderInLine(pkg, key, version, a.installable(block))
+	}
 	var out []string
-	for _, e := range es {
-		out = append(out, e.Version)
+	for _, e := range entries {
+		if e.Version != version {
+			out = append(out, e.Version)
+		}
 	}
 	return out
 }
@@ -264,6 +250,8 @@ func (a *Applier) withdrawUnpublishedCooldown(result *ApplyResult) {
 		}
 		if block.Remove(e.Package, e.Version) {
 			withdrawn = append(withdrawn, e)
+			a.cooldown.run = slices.DeleteFunc(a.cooldown.run, func(r cooldown.Entry) bool { return r.Atom() == e.Atom() })
+			a.cooldown.place(e.Group)
 		}
 	}
 	if len(withdrawn) == 0 {
@@ -276,16 +264,19 @@ func (a *Applier) withdrawUnpublishedCooldown(result *ApplyResult) {
 		return
 	}
 	result.CooldownAdded = kept
-	result.CooldownSuperseded = nil
 	for _, e := range withdrawn {
 		a.logger().Info("cooldown: entry withdrawn, the version was not published",
 			"package", e.Package, "version", e.Version, "line", e.Line)
 	}
 }
 
-// exemptUnkeyworded is the one exemption that gives users nothing to install, so
-// the versions masked before it keep waiting.
-const exemptUnkeyworded = "unkeyworded"
+// Why a version was not masked, where nothing masked before it is retired for it:
+// an ebuild without KEYWORDS gives users nothing to install, so the older ones keep
+// waiting, and what a graduation passed is retired with its candidate's apply.
+const (
+	exemptUnkeyworded = "unkeyworded"
+	exemptGraduation  = "graduation"
+)
 
 // cooldownAutoExempt returns why the version needs no cooldown entry, or "".
 //
@@ -329,26 +320,20 @@ func ebuildHasKeywords(path string) bool {
 	return keywordsAssignRe.Match(data)
 }
 
-// retireSuperseded removes the masked versions of the line this promotion superseded:
-// first their ebuilds (and the Manifest's distfiles with them), then their
-// block entries. It runs only after a completed promotion and is warn-only,
+// retireSuperseded removes the masked versions this promotion leaves behind
+// (superseded): first their ebuilds (and the Manifest's distfiles with them), then
+// their block entries. It runs only after a completed promotion and is warn-only,
 // like the rest of completeApply: a version that could not be removed simply
 // stays masked, and the next apply or sweep retries — its entry is dropped
 // only once its ebuild is gone.
-func (a *Applier) retireSuperseded(ctx context.Context, pkg, newVersion string, result *ApplyResult) {
-	if len(result.CooldownSuperseded) == 0 {
+//
+// ApplyAll runs it for a cooldown_with group after its last apply: what a member
+// leaves behind depends on which of its partners were published too.
+func (a *Applier) retireSuperseded(ctx context.Context, key, newVersion string, result *ApplyResult) {
+	atom := PackageAtom(key)
+	remove := a.superseded(key, newVersion, result.CooldownSkipped)
+	if len(remove) == 0 {
 		return
-	}
-	category, name, ok := ebuilds.SplitPkgAtom(pkg)
-	if !ok {
-		return
-	}
-	atom := category + "/" + name
-	var remove []string
-	for _, v := range result.CooldownSuperseded {
-		if v != newVersion {
-			remove = append(remove, v)
-		}
 	}
 	slices.SortFunc(remove, ebuild.CompareVersions)
 	plan, err := a.sweeper().execute(ctx, atom, sweepPlan{Remove: remove}, newVersion)
@@ -405,8 +390,9 @@ func (a *Applier) cooldownHeldFor(atom string, cfgs map[string]registry.PackageC
 // what users install below the newest one — plus, for each registry record
 // (release line: ":slot" and series) holding a masked version, the version of
 // THAT line users install today (lineInstallable). A directory with two lines
-// under cooldown at once keeps one installable version per line. nil for a nil
-// block.
+// under cooldown at once keeps one installable version per line. A line in a
+// cooldown_with group also keeps what users can install it with its partners at
+// (installableTogether). nil for a nil block.
 func heldVersions(log *slog.Logger, overlayPath string, block *cooldown.Block, cfgs map[string]registry.PackageConfig) map[string][]string {
 	if block == nil {
 		return nil
@@ -433,22 +419,60 @@ func heldVersions(log *slog.Logger, overlayPath string, block *cooldown.Block, c
 			continue
 		}
 		atom := category + "/" + name
-		if len(masked[atom]) == 0 {
+		coupled := cfgs[key].CooldownWith
+		if len(masked[atom]) == 0 && len(coupled) == 0 {
 			continue
 		}
 		line, err := ebuilds.LineVersions(log, overlayPath, key, cfgs[key].Series)
 		if err != nil {
 			continue // unreadable directory: planSweep fails on it anyway
 		}
-		if !slices.ContainsFunc(line, func(v string) bool { return slices.Contains(masked[atom], v) }) {
-			continue // nothing of this line waits
+		keep := installableTogether(log, overlayPath, atom, line, coupled, masked)
+		if slices.ContainsFunc(line, func(v string) bool { return slices.Contains(masked[atom], v) }) { // one of this line waits
+			keep = append(keep, lineInstallable(log, overlayPath, atom, line, masked[atom]))
 		}
-		if v := lineInstallable(log, overlayPath, atom, line, masked[atom]); v != "" && !slices.Contains(held[atom], v) {
-			held[atom] = append(held[atom], v)
-			slices.SortFunc(held[atom], ebuild.CompareVersions)
+		for _, v := range keep {
+			if v != "" && !slices.Contains(held[atom], v) {
+				held[atom] = append(held[atom], v)
+			}
 		}
+		slices.SortFunc(held[atom], ebuild.CompareVersions)
 	}
 	return held
+}
+
+// installableTogether returns the versions of line, a release line of atom, that
+// keep an installable set of a cooldown_with group in the tree while newer versions
+// are masked or were released apart: the newest one that each partner also has
+// installable, and the newest one that all of them have. Versions match by number,
+// a revision aside, since a partner is pinned with ~. Members with numbers of their
+// own (openshot, libopenshot) match by accident or not at all.
+func installableTogether(log *slog.Logger, overlayPath, atom string, line, partners []string, masked map[string][]string) []string {
+	if len(partners) == 0 {
+		return nil
+	}
+	upstream := func(v string) string { return ebuilds.RevisionSuffixRegex.ReplaceAllString(v, "") }
+	usable := installableVersions(log, overlayPath, atom, line, masked[atom])
+	shared := usable
+	var keep []string
+	for _, partner := range partners {
+		category, name, ok := ebuilds.SplitPkgAtom(partner)
+		if !ok {
+			continue
+		}
+		paths, err := ebuilds.FindEbuilds(filepath.Join(overlayPath, category, name))
+		if err != nil {
+			continue // nothing of the partner to go with
+		}
+		_, theirs := splitEbuildVersions(paths, category, name)
+		theirs = installableVersions(log, overlayPath, partner, theirs, masked[partner])
+		lacks := func(v string) bool {
+			return !slices.ContainsFunc(theirs, func(t string) bool { return upstream(t) == upstream(v) })
+		}
+		keep = append(keep, newestOf(slices.DeleteFunc(slices.Clone(usable), lacks)))
+		shared = slices.DeleteFunc(slices.Clone(shared), lacks)
+	}
+	return append(keep, newestOf(shared))
 }
 
 // maskedInBlock returns the versions block masks, per package.

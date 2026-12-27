@@ -110,3 +110,35 @@ func TestApplyAll_AReleasedLineLeavesNothingBehind(t *testing.T) {
 		t.Errorf("swept %v, want %v", swept, want)
 	}
 }
+
+// add masks a version of a cooldown_with group as an event of its own: it opens the
+// next set, and confirming the pair masked before it leaves it waiting.
+func TestCooldownAdd_AGroupedVersionOpensTheNextSet(t *testing.T) {
+	const a, b = "dev-test/lead", "dev-test/mate"
+	c := newTestCLI(t)
+	old := time.Now().UTC().AddDate(0, 0, -5).Truncate(time.Second)
+	plantCooldown(t, c, cooldownCmdEntry{a, "1.1", old, "autoupdate", a + "," + b}, cooldownCmdEntry{b, "1.1", old, "autoupdate", a + "," + b})
+	cooldownCmdEbuild(t, c, a, "1.2")
+	var records strings.Builder
+	for pkg, partner := range map[string]string{a: b, b: a} {
+		records.WriteString("[\"" + pkg + "\"]\nurl = \"https://example.org/rel\"\nparser = \"regex\"\npattern = 'v([0-9.]+)'\nversion = \"1.1\"\ncooldown_with = [\"" + partner + "\"]\n\n")
+	}
+	if err := os.WriteFile(filepath.Join(c.Overlay(), ".autoupdate", "packages.toml"), []byte(records.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr, code := c.Run("overlay", "cooldown", "add", "="+a+"-1.2")
+	if day := time.Now().UTC().AddDate(0, 0, 7).Format("2006-01-02"); code != 0 || !strings.Contains(stdout, "eligible "+day) {
+		t.Fatalf("add exited %d, printed %q, want it eligible on %s\n%s", code, strings.TrimSpace(stdout), day, stderr)
+	}
+	mask, err := os.ReadFile(filepath.Join(c.Overlay(), "profiles", "package.mask"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(mask), " first="); n != 1 {
+		t.Errorf("first= written %d times, want on the added version alone:\n%s", n, mask)
+	}
+	if _, stderr, code := c.Run("overlay", "cooldown", "confirm", "="+b+"-1.1"); code != 0 {
+		t.Fatalf("confirm exited %d: %s", code, stderr)
+	}
+	expectAtoms(t, c, "="+a+"-1.2")
+}

@@ -519,7 +519,7 @@ from https to http is refused too, with or without a credential. Only loopback
 | `min_age_days` | Minimum age, in days, of the upstream release before it is offered as a bump. A younger candidate is kept back: the current version stays, `--check` reports the package as `held` with the line `held by min_age_days: <version> published <time>, eligible <time>`, and nothing is queued. Only the newest version is considered — the gate never steps down to an older release that would pass. Requires `published_path`; absent/`0` means no gate. |
 | `published_path` | JSON path, in the same response the version came from, to the candidate's publication time as an RFC 3339 string. `{version}` is replaced by the candidate and stays one member name even when the version holds dots, so npm's registry document reads `"time.{version}"`. A missing, non-string or unparseable time **holds** the candidate and the report says why. Requires `min_age_days` and `parser = "json"`. |
 | `pin_url`, `pin_pattern` | For a library whose commit is chosen by the package that uses it. `pin_url` is that package's file naming the commit, `pin_pattern` a regex whose one capture group is the full 40-character hash. While the current ebuild holds that commit, the record is up to date, however far the library's branch has moved; once the pin moves, the update is reported `on hold` as before. A pattern that finds no full hash is the package's check error, never "up to date". Need each other, `track = "commit"` and `hold = true`: the bump is made by hand, to the pinned commit and not to the version shown, which is the branch's. The record's `headers` are not sent to `pin_url`. |
-| `cooldown_with` | Packages (bare `category/package`, sorted, never the record itself) masked and released **together** with this one by the [cooldown](#the-autoupdate-cooldown): a pair that cannot be installed apart, such as `sys-apps/ai-jail` and `sys-apps/ai-jail-bin`. `--apply` also **publishes** the group together or not at all: a bump whose partner has a pending candidate this run does not publish stays WAIT, naming that partner, and `--clean` keeps a version the partner's newest ebuild shares. Every target needs a record, and the relation is a clique — each member lists every other member — so the load and `--lint` fail naming both records of the first missing link. |
+| `cooldown_with` | Packages (bare `category/package`, sorted, never the record itself) masked and released **together** with this one by the [cooldown](#the-autoupdate-cooldown): a pair that cannot be installed apart, such as `sys-apps/ai-jail` and `sys-apps/ai-jail-bin`. `--apply` also **publishes** the group together or not at all: a bump whose partner has a pending candidate this run does not publish stays WAIT, naming that partner, and `--clean` keeps a version the partner's newest ebuild, or its newest installable one, shares. Every target needs a record, and the relation is a clique — each member lists every other member — so the load and `--lint` fail naming both records of the first missing link. |
 | `cooldown_days` | The [cooldown](#the-autoupdate-cooldown)'s delay for this record's release line, overriding the block's `days=`: `0` takes the package out of the cooldown (its promotions land unmasked), `1` to `3650` sizes the wait. Written on each entry as `days=N`. Members of one `cooldown_with` group must share the same value, and `0` cannot be combined with `cooldown_with` (a group is released whole). Set it with `bentoo overlay cooldown set` and drop it with `unset` instead of editing the file (see the cooldown commands below). It replaced `cooldown_exempt`, which now fails the load naming its replacement. |
 | `cooldown_reason` | Why the record does not wait the block's days. Required with any `cooldown_days`, and refused without one — a shorter wait trades away the users' protection, so the registry records why. |
 | `vendor_subdir` | Directory, relative to the source archive's top directory, holding `go.mod`, for a Go module below its repository root. The generated vendor tarball holds `<top>/<vendor_subdir>/vendor`. A clean relative path; absent means `go.mod` is at the top. |
@@ -536,9 +536,9 @@ someone has built it:
 ```text
 # BEGIN bentoo-cooldown format=1 days=7
 # Managed by `bentoo overlay autoupdate`. Edit with `bentoo overlay cooldown`, never by hand.
-# cooldown since=2026-11-07T07:10:00Z origin=autoupdate group=sys-apps/ai-jail,sys-apps/ai-jail-bin
+# cooldown since=2026-11-07T07:10:00Z origin=autoupdate group=sys-apps/ai-jail,sys-apps/ai-jail-bin line=sys-apps/ai-jail first=2026-11-07T07:10:00Z
 =sys-apps/ai-jail-3.2.0
-# cooldown since=2026-11-07T07:10:00Z origin=autoupdate group=sys-apps/ai-jail,sys-apps/ai-jail-bin
+# cooldown since=2026-11-07T07:10:02Z origin=autoupdate group=sys-apps/ai-jail,sys-apps/ai-jail-bin line=sys-apps/ai-jail-bin first=2026-11-07T07:10:00Z
 =sys-apps/ai-jail-bin-3.2.0
 # cooldown since=2026-11-06T09:00:00Z origin=autoupdate line=app-editors/zed@preview
 =app-editors/zed-1.28.0_pre
@@ -587,15 +587,15 @@ someone has built it:
   the 18th. So an upstream that releases every day delays nobody, and a line's
   users wait less than twice `days` for its next version. Until its promotion
   completed a replaced version stays masked, so a failed one never leaves it
-  visible. A line holds at most three versions: the installable one and the two
-  masked ones. The summary lists the replaced atoms.
+  visible. The tree then holds three versions of the line: the installable one and
+  the two masked ones. The summary lists the replaced atoms. A `cooldown_with`
+  group keeps two sets of versions instead (below).
 - **A maturing version users are already past is retired.** When the newest
   installable version of the line is above a masked one — a graduation passed it,
   or a newer bump was committed without a mask — nobody waits for the masked one,
   and the next bump removes it too. An ebuild without `KEYWORDS`, or masked by
   hand, is not installable. Two kinds stay: a version added with `cooldown add`,
-  and one of a `cooldown_with` group while the users of a partner still wait for
-  the partner's version that goes with it.
+  and one of a `cooldown_with` group whose set another member still waits in.
 - **A version masked by hand belongs to its line too.** `cooldown add` writes no
   `line=`, so the registry says which record's line holds the version (`:slot`,
   `series`). It can be the one that matures, and a release of a newer version of
@@ -609,10 +609,11 @@ someone has built it:
   later lifts their entries (reason **superseded**), which leaves the ebuilds to
   `--clean`. An ebuild without `KEYWORDS` gives users nothing, so it replaces
   nothing. In a `cooldown_with` group the exemption reaches only the package it
-  names: a partner's bump is still masked, and the older versions the partner
-  waits for stay on both sides, so that set still leaves whole. Name every member
-  in `--urgent` when the new version needs its partner's; their
-  older masked versions can then stay until the next bump or their own days.
+  names: a partner's bump is still masked, and the older versions whose set the
+  partner waits in stay on both sides and leave with that set. When one run releases
+  every member that way, the older versions of all of them go, except one of the group
+  masked by hand, which waits its days. Name every member in `--urgent` when the new
+  version needs its partner's.
 - **The registry is read again before the release rules.** An entry keeps the
   `cooldown_days` of the day it was masked unless the registry changes it: at
   the start of every `--apply` and in `bentoo overlay cooldown sweep`, an entry
@@ -624,35 +625,42 @@ someone has built it:
 - **Release rules**, applied at the start of every `--apply` (with or without
   pending bumps) and by `bentoo overlay cooldown sweep`, each entry once, in this
   order: **stale** (its ebuild is gone), **manual** (`cooldown confirm`: the
-  version named and the older ones of its line), **elapsed** (the entry's own
-  `since` is `days` old). No version leaves by time before its own days. The
-  versions of a `cooldown_with` group are released together, when the newest of
-  them has aged: the members' maturing versions as one set, their latest ones as
-  the next.
-- **What a group's set is.** Versions masked in one run belong together: they
-  share their `since`, and their numbers may differ (openshot 4.4, libopenshot
-  1.4 and libopenshot-audio 1.3). Members that share version numbers (mesa and
-  mesa_clc) are paired by version instead, revisions aside, so a partner bumped in
-  a later run still finds its match. A run that masked both members tells which
-  kind they are: it gave them a common version or it did not. When no run did, any
-  version common to both in the block counts, so libopenshot-audio 1.4 can be
-  taken for the partner of an older libopenshot 1.4.
-- **When a set is released.** It must hold a version of every member that has one
-  masked, and members paired by version must match. So a version masked without
-  its partners does not leave alone while a matching set is masked after it: it
-  waits for that set, and the next bump keeps the set as the maturing one and
-  removes the unmatched version. When no matching set is left in the block, the
-  remaining versions leave together, **matched or not**, once the newest is `days`
-  old: a member is often bumped on its own, and holding it could be for ever.
-  Members bumped in separate runs can therefore wait longer than twice `days`.
+  version named and the older ones of its line, or its set and the older one),
+  **elapsed** (the entry's own `since` is `days` old). No version leaves by time
+  before its own days. The versions of one set of a `cooldown_with` group leave
+  together, when the last of them has aged.
+- **A `cooldown_with` group waits in two sets.** The **maturing** set is released
+  first; the **latest** set holds what was bumped since. Which set a version is in is
+  decided when it is masked and recorded as `first=`, the time the set was opened;
+  version numbers decide nothing. What one run masks stays together, and a
+  `cooldown add` counts as a run of its own. A run's versions go:
+  - with nothing masked, into a new maturing set;
+  - when they bring a member the maturing set lacks, into that set, which then holds
+    the newest masked version of every member. An older one goes with the next bump of
+    its member, or leaves with the set. The set now waits for its newest version,
+    so a group bumped in separate runs can wait longer than twice `days`: up to `days`
+    more for each member that was missing;
+  - otherwise into the latest set, where they replace the versions of the same members.
+    The maturing set keeps its versions and its date.
+
+  A member is a release line, so a group of two packages followed on two lines each
+  has four.
+- **A set leaves as it was masked, whole or not.** A member it lacks is the one users
+  have installed, the state the overlay had when the set was masked. bentoo does not
+  check that the versions match: when a run masks mesa 26.2 with mesa_clc 26.1, which
+  was late, they leave together, and mesa_clc 26.2, masked a day later, leaves on its own
+  date. Until then a member pinned to the other's exact version cannot be updated;
+  `--clean` keeps an older version both have (below).
 - **Older blocks need no migration, and older versions read new blocks.** The
   format is still `format=1`. bentoolkit up to 0.67 kept one version per line and
   wrote `first=`, when the line started waiting, to release the current version
-  after three times `days` even if it was a day old. That key is still read, and
-  no longer releases anything; the next write of the block leaves it out.
+  after three times `days` even if it was a day old. That key releases nothing now:
+  the next write drops it, except in a `cooldown_with` group, where it names the set.
+  A group from an older block holds one version per member and is read as one set.
   bentoolkit 0.66 and 0.67 read a line with two versions and release each on its
-  own date (a group only as a whole), but their next `--apply` of that line
-  replaces both, so run the bumps with one version of bentoolkit.
+  own date (a group only as a whole, and by their old limit at the latest), but
+  their next `--apply` of that line replaces both, so run the bumps with one version
+  of bentoolkit.
 - **Having a version installed does not release it.** The host that runs the
   autoupdate usually links `cooldown.unmask`, so it installs a bump the day it
   is masked, and one host running it is not the wait everybody else was
@@ -760,7 +768,13 @@ someone has built it:
   unmasked version below the newest masked one, and — for each release line
   (`:slot`, `series`) holding a masked version — the newest installable version of
   that line, even above a version that still matures. So `--clean` never takes
-  away what users have installed while a new version waits. `--check`
+  away the version users can install while a newer one waits. For a `cooldown_with`
+  group it also keeps the newest version, a revision aside, that is installable in
+  the package and in each partner, and in all of them, so members pinned to each
+  other's version stay installable after one was released without the other. A group
+  whose members have version numbers of their own (openshot 4.4, libopenshot 1.4) has
+  no such version to find: after an `--urgent` on one member, its older versions can
+  be removed while a partner still waits. `--check`
   does not report held versions as unclaimed. A block that cannot be read stops
   the sweep instead of guessing.
 - **Commands** (`bentoo overlay cooldown …`): `status [--json]` lists the entries
@@ -774,8 +788,8 @@ someone has built it:
   and a labelled line (`@testing`) reads `false` while the registry cannot be
   read or once its record is gone. `status --pkgdb-root DIR` reads another
   root's `/var/db/pkg`. `confirm =cat/pkg-N…` releases that version and every
-  older one of its line (for a grouped package, in every member) and fails naming an atom not
-  in the block. `add =cat/pkg-PVR` masks an ebuild already in the overlay
+  older one of its line (for a grouped package, its set and the older one) and fails naming
+  an atom not in the block. `add =cat/pkg-PVR` masks an ebuild already in the overlay
   (`origin=manual`). `sweep [--dry-run]` runs the release rules outside an
   apply.
   `set <record-key>... --days N --reason TEXT` writes `cooldown_days` and

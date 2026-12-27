@@ -90,28 +90,31 @@ func (s liftSet) claim(i int, reason string) {
 	}
 }
 
-// manualRule lifts, for each confirm =pkg-N, every entry of N's release line
-// at version N or older; for a grouped package, the versions of every member
-// that are released with N, and the older ones of their lines.
+// leaving returns the entries that go when named is released ahead of its time:
+// the versions of its release line up to it, or for a grouped version its set and
+// the older one.
+func (b *Block) leaving(named Entry) []int {
+	if b.grouped(named.Package) {
+		set, older := b.setOf(named.Package, named.Version)
+		return slices.Concat(older, set)
+	}
+	if i := b.index(named.Package, named.Version); i >= 0 {
+		named = b.Entries[i]
+	}
+	var out []int
+	for i, e := range b.Entries {
+		if b.sameLine(e, named) && ebuild.CompareVersions(e.Version, named.Version) <= 0 {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// manualRule lifts, for each confirm, the entries leaving with it.
 func (b *Block) manualRule(s liftSet, confirms []Confirm) {
 	for _, c := range confirms {
-		named := Entry{Package: c.Package, Version: c.Version}
-		if i := b.index(c.Package, c.Version); i >= 0 {
-			named = b.Entries[i]
-		}
-		leaving := []Entry{named}
-		if len(b.members(c.Package)) > 1 {
-			leaving = nil
-			for _, i := range b.releasedWith(c.Package, c.Version) {
-				leaving = append(leaving, b.Entries[i])
-			}
-		}
-		for _, l := range leaving {
-			for i, e := range b.Entries {
-				if b.sameLine(e, l) && ebuild.CompareVersions(e.Version, l.Version) <= 0 {
-					s.claim(i, ReasonManual)
-				}
-			}
+		for _, i := range b.leaving(Entry{Package: c.Package, Version: c.Version}) {
+			s.claim(i, ReasonManual)
 		}
 	}
 }
@@ -127,9 +130,9 @@ func (b *Block) index(pkg, version string) int {
 //
 //   - stale: exists(pkg, ver) reports the ebuild gone;
 //   - manual: a confirm of =pkg-N lifts the entries <= N of its release line,
-//     and a grouped package's confirm lifts the members' versions with it;
-//   - elapsed: now >= EntryEligible lifts the entry; the versions of a group
-//     that are released together share that time.
+//     and a grouped package's confirm lifts N's set and the older one;
+//   - elapsed: now >= EntryEligible lifts the entry; the versions of one set
+//     share that time.
 //
 // A Since after now counts as now. What this host has installed decides
 // nothing: every user of the overlay reads the block, and the host that writes
@@ -179,31 +182,25 @@ func ConfirmLift(b *Block, confirms []Confirm) ([]Lift, error) {
 	return b.apply(s), nil
 }
 
-// Release lifts the entry =pkg-version for reason, ahead of its time, and the
-// older masked versions of its release line as ReasonSuperseded: users get the
-// released one, and an older one left masked would wait for nobody. A grouped
-// package takes the versions of every member released with it, since those are
-// only installable together. Newer masked versions keep waiting. An entry that
-// is not in the block lifts nothing.
+// Release lifts the entry =pkg-version for reason, ahead of its time, and what
+// leaves with it: the older versions of its release line, or for a grouped package
+// its set and the older one. A version users get a newer one than leaves as
+// ReasonSuperseded. Newer masked versions keep waiting. An entry that is not in
+// the block lifts nothing.
 func (b *Block) Release(pkg, version, reason string) []Lift {
-	named := b.index(pkg, version)
-	if named < 0 {
+	if b.index(pkg, version) < 0 {
 		return nil
 	}
-	leaving := []int{named}
-	if len(b.members(pkg)) > 1 {
-		leaving = b.releasedWith(pkg, version)
-	}
-	s := liftSet{named: reason}
+	leaving := b.leaving(Entry{Package: pkg, Version: version})
+	s := liftSet{}
 	for _, i := range leaving {
-		for j, e := range b.Entries {
-			if b.sameLine(e, b.Entries[i]) && ebuild.CompareVersions(e.Version, b.Entries[i].Version) < 0 {
-				s.claim(j, ReasonSuperseded)
-			}
+		e, why := b.Entries[i], reason
+		if slices.ContainsFunc(leaving, func(j int) bool {
+			return b.sameLine(b.Entries[j], e) && ebuild.CompareVersions(b.Entries[j].Version, e.Version) > 0
+		}) {
+			why = ReasonSuperseded
 		}
-	}
-	for _, i := range leaving {
-		s.claim(i, reason)
+		s.claim(i, why)
 	}
 	return b.apply(s)
 }
