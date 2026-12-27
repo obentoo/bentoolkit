@@ -91,7 +91,7 @@ func versionCheckSectionIn(r AutoupdateCheck, opts SectionOptions) Section {
 		}
 		state, detail := scanState(scanned, opts)
 		detail = withRequirementLines(detail, scanned.Requirements, opts)
-		detail = withFixesLine(detail, scanned.Fixes, opts)
+		detail = withAdvisoryLines(detail, scanned, opts)
 		s.Rows.Rows = append(s.Rows.Rows, Row{
 			Cells:  []string{scanned.Package, scanned.Type, scanned.CurrentVersion, scanned.CandidateVersion, state},
 			Detail: detail,
@@ -473,17 +473,24 @@ func withRequirementLines(detail string, reqs []Requirement, opts SectionOptions
 	return strings.Join(lines, "\n")
 }
 
-// withFixesLine appends the advisories an unqueued candidate fixes, so a
-// package waiting for its maintainer says when the wait is a security one.
-func withFixesLine(detail string, fixes []string, opts SectionOptions) string {
-	if len(fixes) == 0 {
-		return detail
+// withAdvisoryLines appends what the advisory lookup said about an unqueued
+// candidate, so a package waiting for its maintainer says when the wait is a
+// security one, and when nobody could be asked.
+func withAdvisoryLines(detail string, scanned PackageResult, opts SectionOptions) string {
+	var lines []string
+	if detail != "" {
+		lines = append(lines, detail)
 	}
-	line := fmt.Sprintf(opts.t(i18n.N("security: fixes %s")), strings.Join(fixes, ", "))
-	if detail == "" {
-		return line
+	if len(scanned.Fixes) > 0 {
+		lines = append(lines, fmt.Sprintf(opts.t(i18n.N("security: fixes %s")), strings.Join(scanned.Fixes, ", ")))
 	}
-	return detail + "\n" + line
+	if len(scanned.Unfixed) > 0 {
+		lines = append(lines, fmt.Sprintf(opts.t(i18n.N("security: %s is listed as affected, no fix known: %s")), scanned.CurrentVersion, strings.Join(scanned.Unfixed, ", ")))
+	}
+	if scanned.NoAdvisorySource {
+		lines = append(lines, opts.t(i18n.N("security: no advisory source")))
+	}
+	return strings.Join(lines, "\n")
 }
 
 // cacheTag marks state as an answer that came from cache rather than from

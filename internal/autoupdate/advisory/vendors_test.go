@@ -153,9 +153,9 @@ func TestFixedRoutesVendorRecords(t *testing.T) {
 		"https://codeberg.org/api/v1/repos/other/thing/releases":                                           "",
 	} {
 		rec := &hostRecorder{}
-		_, _ = New(rec).Fixed(context.Background(), raw, "8.6.0", "8.6.1")
+		_, _ = New(rec).Lookup(context.Background(), raw, "8.6.0", "8.6.1")
 		if rec.first != want {
-			t.Errorf("Fixed(%s) asked %q first, want %q", raw, rec.first, want)
+			t.Errorf("Lookup(%s) asked %q first, want %q", raw, rec.first, want)
 		}
 	}
 }
@@ -176,7 +176,7 @@ func TestVendorsLive(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			ids, err := f.Fixed(context.Background(), c.url, c.current, c.candidate)
+			ids, err := fixedIDs(context.Background(), f, c.url, c.current, c.candidate)
 			if err != nil || len(ids) == 0 {
 				t.Fatalf("Fixed = %v, %v; want at least one id", ids, err)
 			}

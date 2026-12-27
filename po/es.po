@@ -1287,6 +1287,14 @@ msgstr[1] "%d paquetes retirados tienen un upstream por delante de ::gentoo y no
 msgid "security: fixes %s"
 msgstr "seguridad: corrige %s"
 
+#: cmd/bentoo/overlay_autoupdate.go internal/common/report/autoupdate_check.go
+msgid "security: %s is listed as affected, no fix known: %s"
+msgstr "seguridad: %s figura como afectada, sin corrección conocida: %s"
+
+#: cmd/bentoo/overlay_autoupdate.go internal/common/report/autoupdate_check.go
+msgid "security: no advisory source"
+msgstr "seguridad: sin fuente de avisos"
+
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Nothing to revive — no orphaned package has an upstream newer than ::gentoo"
 msgstr "Nada que reactivar: ningún paquete huérfano tiene un upstream más reciente que ::gentoo"

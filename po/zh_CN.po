@@ -1268,6 +1268,14 @@ msgstr[0] "%d 个已退役软件包的上游领先于 ::gentoo，未被恢复：
 msgid "security: fixes %s"
 msgstr "安全：修复 %s"
 
+#: cmd/bentoo/overlay_autoupdate.go internal/common/report/autoupdate_check.go
+msgid "security: %s is listed as affected, no fix known: %s"
+msgstr "安全：%s 被列为受影响，尚无已知修复：%s"
+
+#: cmd/bentoo/overlay_autoupdate.go internal/common/report/autoupdate_check.go
+msgid "security: no advisory source"
+msgstr "安全：没有安全公告来源"
+
 #: cmd/bentoo/overlay_autoupdate.go
 msgid "Nothing to revive — no orphaned package has an upstream newer than ::gentoo"
 msgstr "无需恢复 — 没有上游版本比 ::gentoo 更新的孤立软件包"

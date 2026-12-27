@@ -194,6 +194,8 @@ func scannedFacts(results []autoupdate.CheckResult) []report.PackageResult {
 			fact.Error = result.Error.Error()
 		}
 		fact.Fixes = append([]string{}, result.Fixes...)
+		fact.Unfixed = append([]string{}, result.Unfixed...)
+		fact.NoAdvisorySource = result.NoAdvisorySource
 		fact.Requirements = []report.Requirement{}
 		for _, req := range result.Requirements {
 			fact.Requirements = append(fact.Requirements, report.Requirement{Package: req.Package, Version: req.Version, State: req.State})

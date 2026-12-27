@@ -30,6 +30,18 @@ func fakeUpstreams(t *testing.T) *httptest.Server {
 			{"tag_name":"v1.4.0","body":"Fixes CVE-2020-0001."}
 		]`)
 	})
+	mux.HandleFunc("/repos/acme/unfixed/security-advisories", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `[
+			{"ghsa_id":"GHSA-3333-3333-3333","cve_id":"CVE-2026-5555","vulnerabilities":[{"vulnerable_version_range":"<= 1.126.2","patched_versions":""}]},
+			{"ghsa_id":"GHSA-2222-2222-2222","cve_id":null,"vulnerabilities":[{"vulnerable_version_range":">= 1.0","patched_versions":"None yet"}]},
+			{"ghsa_id":"GHSA-4444-4444-4444","cve_id":"CVE-2026-6666","vulnerabilities":[{"vulnerable_version_range":"all","patched_versions":null}]},
+			{"ghsa_id":"GHSA-5555-5555-5555","cve_id":"CVE-2026-7777","vulnerabilities":[{"vulnerable_version_range":"current main","patched_versions":""}]},
+			{"ghsa_id":"GHSA-6666-6666-6666","cve_id":"CVE-2026-8888","vulnerabilities":[{"vulnerable_version_range":"< 2.0","patched_versions":"2.0"}]}
+		]`)
+	})
+	mux.HandleFunc("/repos/acme/unfixed/releases/tags/v1.127.1", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"tag_name":"v1.127.1","body":"Fixes CVE-2026-6666."}`)
+	})
 	mux.HandleFunc("/repos/acme/quiet/security-advisories", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, `[]`)
 	})
@@ -76,10 +88,16 @@ func newTestFinder(srv *httptest.Server) *Finder {
 	return New(srv.Client(), WithGitHubAPI(srv.URL), WithOSVAPI(srv.URL))
 }
 
+// fixedIDs is the part of the answer most tests are about.
+func fixedIDs(ctx context.Context, f *Finder, recordURL, current, candidate string) ([]string, error) {
+	answer, err := f.Lookup(ctx, recordURL, current, candidate)
+	return answer.Fixes, err
+}
+
 func TestFixedGitHubAdvisoriesAndReleaseNotes(t *testing.T) {
 	srv := fakeUpstreams(t)
 	f := newTestFinder(srv)
-	ids, err := f.Fixed(context.Background(), "https://api.github.com/repos/acme/tool/releases/latest", "1.4.0", "1.5.0")
+	ids, err := fixedIDs(context.Background(), f, "https://api.github.com/repos/acme/tool/releases/latest", "1.4.0", "1.5.0")
 	if err != nil {
 		t.Fatalf("Fixed: %v", err)
 	}
@@ -95,13 +113,78 @@ func TestFixedGitHubAdvisoriesAndReleaseNotes(t *testing.T) {
 func TestFixedNoEvidence(t *testing.T) {
 	srv := fakeUpstreams(t)
 	f := newTestFinder(srv)
-	ids, err := f.Fixed(context.Background(), "https://github.com/acme/quiet/releases/latest", "1.9", "2.0")
+	ids, err := fixedIDs(context.Background(), f, "https://github.com/acme/quiet/releases/latest", "1.9", "2.0")
 	if err != nil || len(ids) != 0 {
 		t.Errorf("Fixed = %v, %v; want no ids, no error", ids, err)
 	}
-	ids, err = f.Fixed(context.Background(), "https://example.org/files/", "1", "2")
-	if err != nil || len(ids) != 0 {
-		t.Errorf("unknown upstream: Fixed = %v, %v; want no ids, no error", ids, err)
+}
+
+// TestLookupNoSource: a url that leads to no advisories is told apart from an
+// upstream that was asked and named none, whatever its host.
+func TestLookupNoSource(t *testing.T) {
+	f := newTestFinder(fakeUpstreams(t))
+	for _, raw := range []string{
+		"https://example.org/files/", "relative/path", "https://github.com/acme", "https://api.github.com/users/acme",
+		"https://gitlab.example.org/api/v4/projects/", "https://download.gnome.org/teams/", "https://pypi.org/simple/requests/",
+	} {
+		answer, err := f.Lookup(t.Context(), raw, "1", "2")
+		if err != nil || !answer.NoSource || answer.Fixes != nil || answer.Unfixed != nil {
+			t.Errorf("Lookup(%s) = %+v, %v; want only NoSource", raw, answer, err)
+		}
+	}
+	answer, err := f.Lookup(t.Context(), "https://github.com/acme/quiet/releases/latest", "1.9", "2.0")
+	if err != nil || answer.NoSource {
+		t.Errorf("an upstream that names nothing: Lookup = %+v, %v; want a source", answer, err)
+	}
+}
+
+// TestLookupUnfixed: an advisory without a patched version affects the versions
+// in its range and has no known fix, even where the candidate is out of that
+// range. A fix the release notes name wins.
+func TestLookupUnfixed(t *testing.T) {
+	f := newTestFinder(fakeUpstreams(t))
+	const record = "https://api.github.com/repos/acme/unfixed/releases/latest"
+	for current, want := range map[string]Answer{
+		"1.126.2": {Fixes: []string{"CVE-2026-6666"}, Unfixed: []string{"CVE-2026-5555", "GHSA-2222-2222-2222"}},
+		"1.127.0": {Fixes: []string{"CVE-2026-6666"}, Unfixed: []string{"GHSA-2222-2222-2222"}},
+	} {
+		got, err := f.Lookup(t.Context(), record, current, "1.127.1")
+		if err != nil || !slices.Equal(got.Fixes, want.Fixes) || !slices.Equal(got.Unfixed, want.Unfixed) {
+			t.Errorf("from %s: Lookup = %+v, %v; want %+v", current, got, err, want)
+		}
+	}
+}
+
+// TestRangeCovers uses ranges published on GitHub with no patched version
+// (2026-12-26).
+func TestRangeCovers(t *testing.T) {
+	for _, c := range []struct {
+		vulnerable, version string
+		want                bool
+	}{
+		{"<= 1.126.2", "1.126.2", true},
+		{"<= 1.126.2", "1.127.1", false},
+		{">= 3.1.16.0, <= 3.1.17.0", "3.1.16.1", true},
+		{">= 3.1.16.0, <= 3.1.17.0", "3.1.15.0", false},
+		{"<v2.13.0", "2.12.9", true},
+		{"<v2.13.0", "2.13.0", false},
+		{"<=202502", "202411", true},
+		{"> 0", "0.2.84", true},
+		{"> 1.0", "1.0", false},
+		{"2.0.19", "2.0.19", true},
+		{"= 2.0.19", "2.0.20", false},
+		{"All", "8.8.0", true},
+		{"all", "", false},
+		{"", "1.0", false},
+		{"None", "1.0", false},
+		{"<= b7991", "7000", false},
+		{"8.5.0- 10.0.1", "9.0.0", false},
+		{"2.1.7–2.1.9, main@4459a054c6b1", "2.1.8", false},
+		{"=< 2.0", "1.0", false},
+	} {
+		if got := rangeCovers(c.vulnerable, c.version); got != c.want {
+			t.Errorf("rangeCovers(%q, %q) = %v, want %v", c.vulnerable, c.version, got, c.want)
+		}
 	}
 }
 
@@ -110,7 +193,7 @@ func TestFixedNoEvidence(t *testing.T) {
 func TestFixedKeepsIDsBesideAnError(t *testing.T) {
 	srv := fakeUpstreams(t)
 	f := newTestFinder(srv)
-	ids, err := f.Fixed(context.Background(), "https://api.github.com/repos/acme/broken/tags", "3.0.0", "3.1.0")
+	ids, err := fixedIDs(context.Background(), f, "https://api.github.com/repos/acme/broken/tags", "3.0.0", "3.1.0")
 	if err == nil || !strings.Contains(err.Error(), "HTTP 401") {
 		t.Errorf("err = %v, want the advisories endpoint's HTTP 401", err)
 	}
@@ -122,7 +205,7 @@ func TestFixedKeepsIDsBesideAnError(t *testing.T) {
 func TestFixedGitLabReleaseNotes(t *testing.T) {
 	srv := fakeUpstreams(t)
 	f := newTestFinder(srv)
-	ids, err := f.Fixed(context.Background(), srv.URL+"/api/v4/projects/grp%2Fproj/repository/tags", "0.9.0", "0.9.1")
+	ids, err := fixedIDs(context.Background(), f, srv.URL+"/api/v4/projects/grp%2Fproj/repository/tags", "0.9.0", "0.9.1")
 	if err != nil || !slices.Equal(ids, []string{"CVE-2026-3333"}) {
 		t.Errorf("Fixed = %v, %v; want [CVE-2026-3333]", ids, err)
 	}
@@ -146,7 +229,7 @@ func TestGNOMENews(t *testing.T) {
 func TestFixedOSV(t *testing.T) {
 	srv := fakeUpstreams(t)
 	f := newTestFinder(srv)
-	ids, err := f.Fixed(context.Background(), "https://pypi.org/pypi/requests/json", "2.31.0", "2.32.0")
+	ids, err := fixedIDs(context.Background(), f, "https://pypi.org/pypi/requests/json", "2.31.0", "2.32.0")
 	// PYSEC-2099-1 still affects the candidate, so only the fixed one counts,
 	// shown by its CVE alias.
 	if err != nil || !slices.Equal(ids, []string{"CVE-2024-35195"}) {

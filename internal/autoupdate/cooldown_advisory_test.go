@@ -10,27 +10,29 @@ import (
 	"testing"
 	"time"
 
+	"github.com/obentoo/bentoolkit/internal/autoupdate/advisory"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/cooldown"
 	"github.com/obentoo/bentoolkit/internal/autoupdate/registry"
 )
 
 // advisoryTable answers by record URL and records every question.
 type advisoryTable struct {
-	ids  map[string][]string
-	errs map[string]error
+	ids     map[string][]string
+	unfixed map[string][]string
+	errs    map[string]error
 
 	mu    sync.Mutex
 	asked map[string]string // url -> "current>candidate"
 }
 
-func (f *advisoryTable) Fixed(_ context.Context, url, current, candidate string) ([]string, error) {
+func (f *advisoryTable) Lookup(_ context.Context, url, current, candidate string) (advisory.Answer, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.asked == nil {
 		f.asked = map[string]string{}
 	}
 	f.asked[url] = current + ">" + candidate
-	return f.ids[url], f.errs[url]
+	return advisory.Answer{Fixes: f.ids[url], Unfixed: f.unfixed[url]}, f.errs[url]
 }
 
 func plantEbuilds(t *testing.T, overlay, pkg string, versions ...string) {
@@ -73,7 +75,9 @@ func TestRecheckAdvisories(t *testing.T) {
 	finder := &advisoryTable{
 		ids: map[string][]string{"fix": {"CVE-2026-1", "GHSA-x"}, "hand": {"CVE-2026-2"}, "first": {"CVE-2026-3"},
 			"snap": {"CVE-2026-4"}, "lead": {"CVE-2026-5"}},
-		errs: map[string]error{"down": errors.New("dial tcp: timeout")},
+		// Affected without a known fix is no evidence that 1.1 is the fix.
+		unfixed: map[string][]string{"plain": {"CVE-2026-6"}},
+		errs:    map[string]error{"down": errors.New("dial tcp: timeout")},
 	}
 
 	lifts := RecheckAdvisories(t.Context(), nil, overlay, block, cfgs, finder)

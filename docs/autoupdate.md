@@ -658,14 +658,27 @@ someone has built it:
   pages: php.net's ChangeLog, Wireshark's release notes, the Chrome Releases
   blog for the chromium tarballs and for Brave (through the Chromium version its
   notes name), Mozilla's Firefox advisories for LibreWolf,
-  and GStreamer's security advisories. Any other upstream, and a commit-tracked line,
-  gets no lookup. The lookup runs only when an entry would be written (the
+  and GStreamer's security advisories. A commit-tracked line gets no lookup, and
+  any other upstream has no advisories to read: the version is masked and the log
+  says `cooldown: no advisory source`, since "nobody could be asked" is not
+  "nothing was found". The lookup runs only when an entry would be written (the
   block exists and nothing above exempted the version), takes at most 30 s, and
   a failure masks the version as usual with a WARN (`cooldown: security
   advisory lookup incomplete`): an unreachable upstream must not decide that a
   release skips the users' protection. `BENTOO_ADVISORY_LOOKUP=off` turns it
   off for a run without network. `--urgent` remains the manual path for a fix
   no upstream document names.
+- **An advisory without a fixed version is not a fix.** GitHub lets a repository
+  publish an advisory and leave its patched version empty (or "None", "TBD").
+  When its vulnerable range covers the current version, that version is listed as
+  affected and no fix is known, even where the candidate is outside the range:
+  upstream has not said that the candidate is fixed. The version stays masked and
+  the log warns `cooldown: an advisory lists the current version as affected and
+  names no fixed one`; read the advisory, and pass `--urgent` when the new version
+  is the fix. Some upstreams never fill the fixed version in after fixing it
+  (redis has eleven such advisories), so the line asks for a look, it does not
+  prove that users are exposed. The range must be readable: comparisons (`>= 1.0, <= 1.4`), one version, or
+  `all`. An advisory whose range is prose or a commit is not reported.
 - **An advisory published later releases the mask.** Upstreams often publish the
   advisory days after the release that fixes it. `--apply` therefore repeats the
   lookup at its start for every version already masked, comparing with the newest
@@ -676,9 +689,12 @@ someone has built it:
   or `min_age_days`) and a retired or orphaned one (`--revivable`,
   `--revive-list`, `--revive all`) wait for the maintainer, so the report adds
   `security: fixes CVE-…` under each whose upstream version fixes an advisory.
-  A retired package is compared with the version ::gentoo ships. The line only
-  informs: nothing is queued or revived because of it. The JSON report carries
-  the ids of a checked package as `fixes`.
+  It also says `security: 1.2 is listed as affected, no fix known: CVE-…` for an advisory
+  without a fixed version, and `security: no advisory source` when the record's
+  `url` leads to none, so check that upstream by hand. A retired package is
+  compared with the version ::gentoo ships. The lines only inform: nothing is
+  queued or revived because of them. The JSON report carries them for a checked
+  package as `fixes`, `unfixed` and `no_advisory_source`.
 - **`--apply all --clean` also sweeps what the cooldown released.** The version a
   mask was holding back has no claimant once the mask is lifted, and no bump
   visits that package again. The sweep's own rules decide what may go. A

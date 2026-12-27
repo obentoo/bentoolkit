@@ -18,6 +18,15 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
   (2026-12-26). The report names the versions and the mask line. A version the
   overlay unmasks, or masks by hand itself, is not reported. It is a warning: the
   exit code does not change.
+- The security advisory lookup says when it has no answer. A record whose `url`
+  leads to no advisories showed the same empty result as an upstream that has
+  none, and 107 of the overlay's 583 active release records are such (2026-12-27).
+  Held, retired and orphaned packages now show `security: no advisory source`, and
+  the cooldown logs it. A GitHub advisory that names no fixed version was dropped:
+  when its range covers the current version, the report now says `listed as
+  affected, no fix known` with its id, and the cooldown warns. Neither releases a
+  version from the cooldown. The JSON report gains `unfixed` and
+  `no_advisory_source`.
 
 ### Fixed
 

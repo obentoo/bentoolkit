@@ -120,6 +120,12 @@ type CheckResult struct {
 	// CurrentVersion, filled by MarkHeldFixes for an update nobody queued. Nil
 	// means none was found or none was looked for.
 	Fixes []string
+	// Unfixed are the advisories that affect CurrentVersion and name no fixed
+	// version: whether UpstreamVersion helps is for the maintainer to find out.
+	Unfixed []string
+	// NoAdvisorySource is true when the record's url leads to no advisories, so
+	// an empty Fixes means nobody could be asked.
+	NoAdvisorySource bool
 	// Requirements is the state of each `requires` entry captured for this
 	// update, in atom order; nil for a record without requires or a bump that
 	// was held.
@@ -1393,6 +1399,12 @@ type ReviveCandidate struct {
 	// GentooVersion, filled by MarkReviveFixes. Nil means none was found or
 	// none was looked for.
 	Fixes []string
+	// Unfixed are the advisories that affect GentooVersion and name no fixed
+	// version: whether UpstreamVersion helps is for the maintainer to find out.
+	Unfixed []string
+	// NoAdvisorySource is true when the record's url leads to no advisories, so
+	// an empty Fixes means nobody could be asked.
+	NoAdvisorySource bool
 }
 
 // FindRevivable scans the disabled entries in the config and reports those an

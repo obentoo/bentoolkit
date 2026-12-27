@@ -2672,7 +2672,7 @@ func printReviveTable(title string, candidates []autoupdate.ReviveCandidate) {
 		if c.Retired {
 			output.Dim.Printf("    "+i18n.T("retired: %s")+"\n", retiredReason(c))
 		}
-		printReviveFixes(c)
+		printReviveAdvisories(c)
 	}
 	fmt.Println()
 }
@@ -2711,15 +2711,22 @@ func printRetiredCommands(retired []autoupdate.ReviveCandidate) {
 	for _, c := range retired {
 		fmt.Printf("  bentoo overlay autoupdate --revive %s\n", c.Package)
 		output.Dim.Printf("    "+i18n.T("retired: %s")+"\n", retiredReason(c))
-		printReviveFixes(c)
+		printReviveAdvisories(c)
 	}
 }
 
-// printReviveFixes names the advisories a revive would fix for ::gentoo's
-// users: what turns "upstream is ahead" into "revive this now".
-func printReviveFixes(c autoupdate.ReviveCandidate) {
+// printReviveAdvisories names the advisories a revive would fix for ::gentoo's
+// users, what turns "upstream is ahead" into "revive this now", and the ones
+// without a known fix. A record nobody can be asked about says so.
+func printReviveAdvisories(c autoupdate.ReviveCandidate) {
 	if len(c.Fixes) > 0 {
 		output.Warning.Printf("    "+i18n.T("security: fixes %s")+"\n", strings.Join(c.Fixes, ", "))
+	}
+	if len(c.Unfixed) > 0 {
+		output.Warning.Printf("    "+i18n.T("security: %s is listed as affected, no fix known: %s")+"\n", c.GentooVersion, strings.Join(c.Unfixed, ", "))
+	}
+	if c.NoAdvisorySource {
+		output.Dim.Println("    " + i18n.T("security: no advisory source"))
 	}
 }
 

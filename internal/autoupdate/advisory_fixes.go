@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/obentoo/bentoolkit/internal/autoupdate/advisory"
 	"github.com/obentoo/bentoolkit/internal/common/logging"
 )
 
@@ -18,12 +19,12 @@ type advisoryQuestion struct {
 	pkg, url, current, candidate string
 }
 
-// fixedAdvisories answers every question, each bounded by
+// lookupAdvisories answers every question, each bounded by
 // advisoryLookupTimeout, in the order they were asked. A lookup that fails
-// keeps whatever ids it did find and is handed to failed, which must be safe
+// keeps whatever it did find and is handed to failed, which must be safe
 // to call from several goroutines.
-func fixedAdvisories(ctx context.Context, finder AdvisoryFinder, failed func(q advisoryQuestion, found string, err error), questions []advisoryQuestion) [][]string {
-	found := make([][]string, len(questions))
+func lookupAdvisories(ctx context.Context, finder AdvisoryFinder, failed func(q advisoryQuestion, found string, err error), questions []advisoryQuestion) []advisory.Answer {
+	found := make([]advisory.Answer, len(questions))
 	slots := make(chan struct{}, advisoryWorkers)
 	var wg sync.WaitGroup
 	for i, q := range questions {
@@ -36,21 +37,21 @@ func fixedAdvisories(ctx context.Context, finder AdvisoryFinder, failed func(q a
 			defer func() { <-slots }()
 			lookupCtx, cancel := context.WithTimeout(ctx, advisoryLookupTimeout)
 			defer cancel()
-			ids, err := finder.Fixed(lookupCtx, q.url, q.current, q.candidate)
+			answer, err := finder.Lookup(lookupCtx, q.url, q.current, q.candidate)
 			if err != nil {
-				failed(q, strings.Join(ids, ","), err)
+				failed(q, strings.Join(answer.Fixes, ","), err)
 			}
-			found[i] = ids
+			found[i] = answer
 		})
 	}
 	wg.Wait()
 	return found
 }
 
-// MarkHeldFixes fills Fixes on every result whose newer upstream nobody queued:
-// a record on hold, or a candidate min_age_days kept back. Those wait for the
-// maintainer, so the report has to say when the wait leaves a published
-// vulnerability open. A nil finder leaves results untouched.
+// MarkHeldFixes fills Fixes, Unfixed and NoAdvisorySource on every result whose
+// newer upstream nobody queued: a record on hold, or a candidate min_age_days
+// kept back. Those wait for the maintainer, so the report has to say when the
+// wait leaves a published vulnerability open. A nil finder leaves results untouched.
 func (c *Checker) MarkHeldFixes(ctx context.Context, finder AdvisoryFinder, results []CheckResult) {
 	var (
 		questions []advisoryQuestion
@@ -64,15 +65,16 @@ func (c *Checker) MarkHeldFixes(ctx context.Context, finder AdvisoryFinder, resu
 			questions, asked = append(questions, q), append(asked, i)
 		}
 	}
-	for n, ids := range c.answer(ctx, finder, questions) {
-		results[asked[n]].Fixes = ids
+	for n, answer := range c.answer(ctx, finder, questions) {
+		r := &results[asked[n]]
+		r.Fixes, r.Unfixed, r.NoAdvisorySource = answer.Fixes, answer.Unfixed, answer.NoSource
 	}
 }
 
-// MarkReviveFixes fills Fixes on every candidate, comparing upstream with the
-// version ::gentoo users get. A package retired because ::gentoo caught up is
-// worth reviving at once when ::gentoo then lags behind a security release. A
-// nil finder leaves candidates untouched.
+// MarkReviveFixes fills the same three fields on every candidate, comparing
+// upstream with the version ::gentoo users get. A package retired because
+// ::gentoo caught up is worth reviving at once when ::gentoo then lags behind a
+// security release. A nil finder leaves candidates untouched.
 func (c *Checker) MarkReviveFixes(ctx context.Context, finder AdvisoryFinder, candidates []ReviveCandidate) {
 	var (
 		questions []advisoryQuestion
@@ -83,8 +85,9 @@ func (c *Checker) MarkReviveFixes(ctx context.Context, finder AdvisoryFinder, ca
 			questions, asked = append(questions, q), append(asked, i)
 		}
 	}
-	for n, ids := range c.answer(ctx, finder, questions) {
-		candidates[asked[n]].Fixes = ids
+	for n, answer := range c.answer(ctx, finder, questions) {
+		r := &candidates[asked[n]]
+		r.Fixes, r.Unfixed, r.NoAdvisorySource = answer.Fixes, answer.Unfixed, answer.NoSource
 	}
 }
 
@@ -100,12 +103,12 @@ func (c *Checker) advisoryQuestion(pkg, current, candidate string) (advisoryQues
 
 // answer looks the questions up for a report. A failed lookup leaves the report
 // silent about that package, so it is logged.
-func (c *Checker) answer(ctx context.Context, finder AdvisoryFinder, questions []advisoryQuestion) [][]string {
+func (c *Checker) answer(ctx context.Context, finder AdvisoryFinder, questions []advisoryQuestion) []advisory.Answer {
 	if finder == nil {
 		return nil
 	}
 	log := logging.OrDiscard(c.log)
-	return fixedAdvisories(ctx, finder, func(q advisoryQuestion, found string, err error) {
+	return lookupAdvisories(ctx, finder, func(q advisoryQuestion, found string, err error) {
 		log.Warn("security advisory lookup incomplete", "package", q.pkg, "version", q.candidate, "found", found, "err", err)
 	}, questions)
 }
