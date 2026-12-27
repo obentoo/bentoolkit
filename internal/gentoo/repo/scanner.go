@@ -236,8 +236,8 @@ func FindLatestVersionFiltered(versions []string, ignoreLive bool) string {
 	return latest
 }
 
-// isLiveVersion checks if a version is a live ebuild (9999, 99999999, etc.)
-func isLiveVersion(version string) bool {
+// IsLiveVersion checks if a version is a live ebuild (9999, 99999999, etc.)
+func IsLiveVersion(version string) bool {
 	// Live ebuilds use 9999 in various forms:
 	// - 9999 (plain)
 	// - 99999999 (nodejs)
@@ -260,7 +260,7 @@ func isPreReleaseVersion(version string) bool {
 func filterLiveVersions(versions []string) []string {
 	var filtered []string
 	for _, v := range versions {
-		if !isLiveVersion(v) {
+		if !IsLiveVersion(v) {
 			filtered = append(filtered, v)
 		}
 	}

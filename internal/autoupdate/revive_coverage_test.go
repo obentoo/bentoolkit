@@ -143,6 +143,29 @@ func TestFindRevivableOrphans_GentooMaxEmptySkipped(t *testing.T) {
 	}
 }
 
+// TestFindRevivable_ALiveEbuildHidesNothing is net-vpn/openvpn on 2026-12-26:
+// ::gentoo carried 2.7.9 and 9999, upstream 2.7.10 with three CVE fixes, and
+// the scan reported nothing. A package with only a live ebuild has no release
+// to compare with and stays out of the report.
+func TestFindRevivable_ALiveEbuildHidesNothing(t *testing.T) {
+	const pkg, liveOnly = "net-vpn/openvpn", "net-vpn/liveonly"
+	srv := jsonVersionServer(t, "2.7.10")
+	rec := registry.PackageConfig{Parser: "json", Path: "version", URL: srv.URL, Enabled: boolPtr(false), DisabledBy: registry.DisabledByAuto}
+	checker := newReviveChecker(t, map[string]registry.PackageConfig{pkg: rec, liveOnly: rec})
+	prov := &fakeProvider{versions: map[string][]string{
+		pkg:      {"2.6.17", "2.7.9", "2.7.9999", "9999"},
+		liveOnly: {"9999"},
+	}}
+
+	got, err := checker.FindRevivable(t.Context(), prov)
+	if err != nil {
+		t.Fatalf("FindRevivable: %v", err)
+	}
+	if len(got) != 1 || got[0].Package != pkg || got[0].GentooVersion != "2.7.9" || got[0].UpstreamVersion != "2.7.10" {
+		t.Fatalf("candidates = %+v, want %s from 2.7.9 to 2.7.10", got, pkg)
+	}
+}
+
 // TestMaxGentooVersion is a table test for maxGentooVersion, covering a mix of
 // valid and unparseable entries (the highest valid one wins, junk is skipped)
 // and an all-invalid slice (returns "").
@@ -158,6 +181,9 @@ func TestMaxGentooVersion(t *testing.T) {
 		{"junk before highest", []string{"garbage", "2.0.0", "9..bad", "2.1.0"}, "2.1.0"},
 		{"all invalid", []string{"junk", "x.y.z?", "", "  "}, ""},
 		{"whitespace trimmed", []string{"  3.3.3  "}, "3.3.3"},
+		{"live ebuild above the releases", []string{"2.6.17", "9999", "2.7.9-r1"}, "2.7.9-r1"},
+		{"live ebuild of a branch", []string{"2.7.9", "2.7.9999", "2.8.9999-r2"}, "2.7.9"},
+		{"nothing but live ebuilds", []string{"9999", "1.9999", "99999999"}, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

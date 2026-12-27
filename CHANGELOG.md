@@ -9,6 +9,14 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Fixed
+
+- `--revivable`, `--revive-list` and `--revive` ignore ::gentoo's live ebuilds. A
+  9999 ebuild counted as ::gentoo's newest version, so no upstream was ever newer:
+  57 disabled records were never reported, among them net-vpn/openvpn, whose
+  2.7.10 fixes three CVEs (2026-12-26). `--revive` now copies the newest release
+  instead of the live ebuild.
+
 ## [0.66.0] - 2026-12-26
 
 ### Added

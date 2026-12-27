@@ -33,6 +33,7 @@ import (
 	"github.com/obentoo/bentoolkit/internal/common/provider"
 	"github.com/obentoo/bentoolkit/internal/common/tui"
 	"github.com/obentoo/bentoolkit/internal/gentoo/mirror"
+	"github.com/obentoo/bentoolkit/internal/gentoo/repo"
 	"github.com/sony/gobreaker"
 )
 
@@ -1552,12 +1553,15 @@ func newReviveCandidate(pkg string, cfg registry.PackageConfig, gentooVersion, u
 
 // maxGentooVersion returns the highest version from versions using the same
 // Gentoo-aware ordering getCurrentVersion uses to pick the highest ebuild.
-// Unparseable entries are skipped; "" means no comparable version was found.
+// Unparseable entries are skipped, and so are live ones (9999, 2.6.9999): a live
+// ebuild parses as a version above every release, which hid 57 disabled records
+// from the revive scan and would seed a revive with an ebuild no release bumps
+// from (2026-12-26). "" means no comparable version was found.
 func maxGentooVersion(versions []string) string {
 	var best string
 	for _, v := range versions {
 		v = strings.TrimSpace(v)
-		if !ebuild.IsValidVersion(v) {
+		if !ebuild.IsValidVersion(v) || repo.IsLiveVersion(v) {
 			continue
 		}
 		if best == "" || ebuild.CompareVersions(v, best) > 0 {

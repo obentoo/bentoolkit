@@ -49,6 +49,21 @@ func TestReviveReportsACheckFailure(t *testing.T) {
 	}
 }
 
+// TestReviveSeedsAReleaseNotALiveEbuild: ::gentoo's 9999 parses as its highest
+// version, and a revive that seeds it starts from an ebuild the re-check then
+// ignores.
+func TestReviveSeedsAReleaseNotALiveEbuild(t *testing.T) {
+	rig := newS060ReviveRig(t, []string{"1.9.0", "1.10.0", "1.10.9999", "9999"}, "2.0.0")
+
+	got := rig.reviver(t).Revive(t.Context(), s060RevivePkg)
+
+	assertOutcome(t, got, s060RevivePkg, ReviveRevived, "1.10.0 → 2.0.0")
+	live, err := filepath.Glob(filepath.Join(rig.overlayDir, s060RevivePkg, "*9999*"))
+	if err != nil || len(live) != 0 {
+		t.Errorf("live ebuilds seeded into the overlay: %v (err %v)", live, err)
+	}
+}
+
 // failingApplier seeds through the real applier and fails Apply with a result
 // carrying the log and staged-tree paths a failed apply reports.
 type failingApplier struct {
