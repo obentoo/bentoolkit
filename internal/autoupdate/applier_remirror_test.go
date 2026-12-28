@@ -162,26 +162,48 @@ func TestRemirror_RevisionOvertake(t *testing.T) {
 	}
 }
 
-// TestRemirror_VersionOvertakeWithExtraDivergenceIsHuman is vim: ::gentoo
-// added 9.2.1421 without python3_15 while ours widens USE_RUBY too. Nothing
-// may be guessed: the candidate is declined, naming ::gentoo's ebuild and our
-// divergence.
-func TestRemirror_VersionOvertakeWithExtraDivergenceIsHuman(t *testing.T) {
-	const vimPkg = "app-editors/vim"
-	w := newRemirrorWorld(t, "9.2.1373")
-	base := remirrorGentoo("0", "x")
-	ours := strings.Replace(remirrorOurs(base), "EAPI=8\n", "EAPI=8\n# BENTOO-DIVERGENCE: DEPEND - ruby34 and ruby40 added to the ::gentoo set.\nUSE_RUBY=\"ruby32 ruby33 ruby34 ruby40\"\n", 1)
-	w.write(t, w.overlay, vimPkg, "9.2.1373", ours)
-	w.write(t, w.gentoo, vimPkg, "9.2.1373", base)
-	theirsPath := w.write(t, w.gentoo, vimPkg, "9.2.1421", remirrorGentoo("0", "y"))
+const vimPkg = "app-editors/vim"
 
+// vimWorld is vim's mirror: ours widens USE_RUBY under a tag, and ::gentoo has
+// the version it started from and a newer one.
+func vimWorld(t *testing.T, theirsRuby string) (w *remirrorWorld, theirs, theirsPath, header string) {
+	t.Helper()
+	w = newRemirrorWorld(t, "9.2.1373")
+	body := func(dep, ruby string) string {
+		return strings.Replace(remirrorGentoo("0", dep), "SLOT=", ruby+"\nSLOT=", 1)
+	}
+	header = "# BENTOO-DIVERGENCE: DEPEND - ruby34 added to the ::gentoo set.\nUSE_RUBY=\"ruby33 ruby34\""
+	w.write(t, w.overlay, vimPkg, "9.2.1373", remirrorOurs(body("x", header)))
+	w.write(t, w.gentoo, vimPkg, "9.2.1302", body("x", "USE_RUBY=\"ruby33\""))
+	theirs = body("y", theirsRuby)
+	return w, theirs, w.write(t, w.gentoo, vimPkg, "9.2.1421", theirs), header
+}
+
+// TestRemirror_DeclaredDivergenceIsReplayed is vim on 2026-12-28: ::gentoo
+// overtook it without python3_15 while ours widens USE_RUBY too, and every such
+// re-mirror was left to a person although nobody had touched those lines.
+func TestRemirror_DeclaredDivergenceIsReplayed(t *testing.T) {
+	w, theirs, _, header := vimWorld(t, "USE_RUBY=\"ruby33\"")
 	res, pending := w.check(t, vimPkg, registry.PackageConfig{})
 	if !res.Remirror || res.UpstreamVersion != "9.2.1421" {
 		t.Fatalf("check = %+v, want the overtake reported as a re-mirror candidate", res)
 	}
+	w.applier(t, pending, vimPkg, registry.PackageConfig{}).Validate(t.Context(), vimPkg, validate.DepthCompile)
+	want := remirrorOurs(strings.Replace(theirs, "USE_RUBY=\"ruby33\"", header, 1))
+	if got := w.stagedEbuild(t, "vim-9.2.1421.ebuild"); got != want {
+		t.Errorf("staged candidate:\n%s\nwant ::gentoo's with both our changes:\n%s", got, want)
+	}
+}
+
+// TestRemirror_ConflictWithADivergenceIsHuman: ::gentoo changed the line ours
+// replaces. Nothing may be guessed: the candidate is declined, naming ::gentoo's
+// ebuild and our divergence.
+func TestRemirror_ConflictWithADivergenceIsHuman(t *testing.T) {
+	w, _, theirsPath, _ := vimWorld(t, "USE_RUBY=\"ruby33 ruby40\"")
+	_, pending := w.check(t, vimPkg, registry.PackageConfig{})
 	vr := w.applier(t, pending, vimPkg, registry.PackageConfig{}).Validate(t.Context(), vimPkg, validate.DepthCompile)
 	if vr.WorstOutcome() == validate.OutcomePass {
-		t.Fatalf("a mirror with an extra divergence was proven: %+v", vr.Gates)
+		t.Fatalf("a mirror in conflict with ::gentoo was proven: %+v", vr.Gates)
 	}
 	var declined bool
 	for _, g := range vr.Gates {
