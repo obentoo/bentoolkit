@@ -3,7 +3,6 @@ package autoupdate
 import (
 	"fmt"
 	"io"
-	"sort"
 	"strings"
 )
 
@@ -47,7 +46,9 @@ func (b BatchResult[T]) HasFailures() bool {
 }
 
 // FormatFailures writes one line per recorded failure to w, in the form
-// "ERROR <pkg>: <err>". Failures are emitted sorted lexically by package name
+// "ERROR <pkg>: <err>", and one line per host whose circuit breaker refused
+// several packages, "ERROR <host>: ...", after them (see failureLines).
+// Failures are emitted sorted lexically by package name
 // so the output is deterministic regardless of map iteration order. Multi-line
 // error strings are flattened: every newline within an error is rewritten to a
 // newline followed by a two-space continuation indent, keeping each failure a
@@ -57,21 +58,9 @@ func (b BatchResult[T]) HasFailures() bool {
 // still be writing to Failures. Callers MUST invoke it only after every worker
 // goroutine has joined (for example, after wg.Wait()).
 func (b BatchResult[T]) FormatFailures(w io.Writer) {
-	pkgs := make([]string, 0, len(b.Failures))
-	for pkg := range b.Failures {
-		pkgs = append(pkgs, pkg)
-	}
-	sort.Strings(pkgs)
-
-	for _, pkg := range pkgs {
-		err := b.Failures[pkg]
-		msg := ""
-		if err != nil {
-			msg = err.Error()
-		}
+	for _, line := range failureLines(b.Failures) {
 		// Flatten multi-line errors with a continuation indent so each
 		// failure stays a single logical record.
-		msg = strings.ReplaceAll(msg, "\n", "\n  ")
-		fmt.Fprintf(w, "ERROR %s: %s\n", pkg, msg)
+		fmt.Fprintf(w, "ERROR %s\n", strings.ReplaceAll(line, "\n", "\n  "))
 	}
 }

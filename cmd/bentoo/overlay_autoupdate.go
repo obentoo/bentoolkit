@@ -1527,7 +1527,7 @@ func (ar *autoupdateRun) reportRevivableOrphans(ctx context.Context, checker *au
 		return
 	}
 	if ferr != nil {
-		ar.log().Warn("revivable-orphan scan completed with soft errors", "err", ferr)
+		ar.warnReviveSoftErrors(ferr)
 	}
 	checker.MarkReviveFixes(ctx, ar.advisoryFinder(), candidates)
 	displayReviveCandidates(candidates)
@@ -2633,12 +2633,25 @@ func (ar *autoupdateRun) runReviveList(ctx context.Context, overlayPath, configD
 		return failWith(1, err)
 	}
 	if err != nil {
-		ar.log().Warn("revive scan completed with soft errors", "err", err)
+		ar.warnReviveSoftErrors(err)
 	}
 	checker.MarkReviveFixes(ctx, ar.advisoryFinder(), candidates)
 
 	displayReviveCandidates(candidates)
 	return nil
+}
+
+// warnReviveSoftErrors logs what a revive scan could not look up, one line per
+// cause: joined in one, 37 failures of one host were a line of 10 000 characters.
+func (ar *autoupdateRun) warnReviveSoftErrors(err error) {
+	var soft *autoupdate.ReviveSoftErrors
+	if !errors.As(err, &soft) {
+		ar.log().Warn("revive scan completed with soft errors", "err", err)
+		return
+	}
+	for _, line := range soft.Lines() {
+		ar.log().Warn("revive scan: lookup failed", "err", line)
+	}
 }
 
 // displayReviveCandidates renders the revive report as fixed-width
@@ -2812,7 +2825,7 @@ func (ar *autoupdateRun) runRevive(ctx context.Context, overlayPath, configDir, 
 			return failWith(1, ferr)
 		}
 		if ferr != nil {
-			ar.log().Warn("revive scan completed with soft errors", "err", ferr)
+			ar.warnReviveSoftErrors(ferr)
 		}
 		checker.MarkReviveFixes(ctx, ar.advisoryFinder(), candidates)
 		var orphans []autoupdate.ReviveCandidate
