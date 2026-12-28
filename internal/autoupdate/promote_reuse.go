@@ -499,7 +499,7 @@ func retainedVendor(root string, cand candidatePaths, record validate.StageRecor
 		return VendorOutcome{}, fmt.Sprintf("the staged Manifest gives no SHA512 for the vendor tarball %s (%v), "+
 			"so the bytes to publish cannot be checked", file, err)
 	}
-	return VendorOutcome{Generated: true, Tarball: kept, File: file, URI: record.VendorURI, SHA512: sum}, ""
+	return VendorOutcome{Generated: true, Mirror: record.VendorMirror, Tarball: kept, File: file, URI: record.VendorURI, SHA512: sum}, ""
 }
 
 // manifestSHA512 returns the SHA512 the Manifest at path records for file, ""
@@ -595,6 +595,7 @@ func (a *Applier) recordStagedProof(ctx context.Context, root, pkg, version stri
 		CandidateDistfileDigest: a.recordedCandidateDistfile(root, pkg, version, inputs),
 		VendorUnpublished:       vendor.File,
 		VendorURI:               vendor.URI,
+		VendorMirror:            vendor.Mirror,
 		PublishedWith:           publishedWith,
 		Repaired:                repaired,
 		Backend:                 a.buildBackend.Name(),

@@ -156,16 +156,7 @@ func (s *sweeper) publishedFetchables(category, pkgName, version string) []publi
 		if e.IsDir() || !ok || !strings.HasSuffix(e.Name(), ".ebuild") || v == version || strings.Contains(v, "9999") {
 			continue
 		}
-		f, err := os.Open(filepath.Join(s.overlayPath, "metadata", "md5-cache", category, pkgName+"-"+v)) //nolint:gosec // G304: an md5-cache entry of the overlay this run maintains
-		if err != nil {
-			continue
-		}
-		fetchables, restrict, err := vendor.EntryFetchables(f)
-		_ = f.Close() // read-only handle: a failed close cannot lose data
-		if err != nil {
-			continue
-		}
-		for _, it := range prefetchPlan(fetchables, restrict) {
+		for _, it := range s.publishedItems(category, pkgName, v) {
 			if !listed[it.Name] {
 				continue
 			}
@@ -175,6 +166,21 @@ func (s *sweeper) publishedFetchables(category, pkgName, version string) []publi
 		}
 	}
 	return out
+}
+
+// publishedItems reads what the published ebuild of version fetches from the
+// overlay's committed md5-cache; nil when its entry is missing or unreadable.
+func (s *sweeper) publishedItems(category, pkgName, version string) []prefetchItem {
+	f, err := os.Open(filepath.Join(s.overlayPath, "metadata", "md5-cache", category, pkgName+"-"+version)) //nolint:gosec // G304: an md5-cache entry of the overlay this run maintains
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = f.Close() }() // read-only handle: a failed close cannot lose data
+	fetchables, restrict, err := vendor.EntryFetchables(f)
+	if err != nil {
+		return nil
+	}
+	return prefetchPlan(fetchables, restrict)
 }
 
 // refuseFixOnMissingDistfile returns why a failed manifest step has to wait

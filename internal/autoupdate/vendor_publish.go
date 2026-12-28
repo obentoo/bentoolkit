@@ -63,6 +63,15 @@ func (a *Applier) publishVendorDistfile(ctx context.Context, cand candidatePaths
 		return a.failVendor(pkg, result, vendorUploadError(pkg, version, out.URI,
 			"generated tarball changed or vanished before publication", err))
 	}
+	if out.Mirror {
+		served, err := a.mirrorServed(ctx, pkg, version, out)
+		if err != nil {
+			return a.failVendor(pkg, result, err)
+		}
+		if served {
+			return nil
+		}
+	}
 	if len(a.vendorConfig.UploadCommand) == 0 {
 		return a.parkVendorTarball(cand, pkg, version, out, result)
 	}

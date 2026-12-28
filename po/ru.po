@@ -4550,6 +4550,10 @@ msgstr "%s назван в честь %s, и ebuild формирует пути 
 msgid "%s (graduation to %s)"
 msgstr "%s (переход к %s)"
 
+#: internal/autoupdate/mirror_distfile.go
+msgid "%s: no ebuild uses the mirror copy %s any more; delete it by hand when no host needs it"
+msgstr "%s: ни один ebuild больше не использует копию на зеркале %s; удалите её вручную, когда она не нужна ни одной машине"
+
 #: internal/autoupdate/repair_review.go
 msgid "(review the LLM repair, then: bentoo overlay autoupdate --apply %s)"
 msgstr "(проверьте исправление LLM, затем: bentoo overlay autoupdate --apply %s)"

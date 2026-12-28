@@ -4334,6 +4334,10 @@ msgstr "%s 以 %s 命名，并且 ebuild 从版本变量构建 ${FILESDIR} 路�
 msgid "%s (graduation to %s)"
 msgstr "%s（晋升至 %s）"
 
+#: internal/autoupdate/mirror_distfile.go
+msgid "%s: no ebuild uses the mirror copy %s any more; delete it by hand when no host needs it"
+msgstr "%s：已没有 ebuild 使用镜像副本 %s；当没有主机需要它时，请手动删除"
+
 #: internal/autoupdate/repair_review.go
 msgid "(review the LLM repair, then: bentoo overlay autoupdate --apply %s)"
 msgstr "（请先检查 LLM 的修复，然后运行：bentoo overlay autoupdate --apply %s）"

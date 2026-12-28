@@ -221,6 +221,7 @@ func (s *sweeper) execute(ctx context.Context, pkg string, plan sweepPlan, manif
 	planned, files := plan.Remove, plan.Files
 	plan.Files = nil
 	var removed []string
+	mirrored := s.mirroredBy(pkg, planned)
 	for _, version := range planned {
 		path := s.ebuildPath(pkg, version)
 		if err := os.Remove(path); err != nil {
@@ -260,6 +261,7 @@ func (s *sweeper) execute(ctx context.Context, pkg string, plan sweepPlan, manif
 		return plan, fmt.Errorf("removed %s from %s but failed to regenerate the Manifest: %w",
 			strings.Join(removed, ", "), pkg, err)
 	}
+	s.reportUnusedMirrors(pkg, mirrored)
 	return plan, nil
 }
 

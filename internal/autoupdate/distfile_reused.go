@@ -50,7 +50,7 @@ func (a *Applier) refuseReusedDistfiles(cand candidatePaths, pkg, version string
 		return nil //nolint:nilerr // nothing published to repeat
 	}
 	made := ""
-	if result.Vendor.Generated {
+	if result.Vendor.Generated && !result.Vendor.Mirror {
 		made = result.Vendor.File
 	}
 	pairs := reusedDistfiles(parseManifestDists(ours), parseManifestDists(published), version, made)

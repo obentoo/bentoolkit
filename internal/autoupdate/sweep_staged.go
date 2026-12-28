@@ -140,7 +140,10 @@ func (s *sweeper) runStagedManifestIn(ctx context.Context, suppliedDistdir, stag
 	// both limits bound it and its bytes count as progress; after the seeding
 	// and the vendor step, so it fetches only what is still absent. Best
 	// effort: whatever it could not fetch, pkgdev fetches below.
-	s.prefetchStagedDistfiles(opCtx, pkg, version, distdir, planned)
+	mirror, err := s.prefetchWithMirror(opCtx, pkg, version, distdir, planned)
+	if err != nil {
+		return distdir, fmt.Errorf("%w: staged manifest for %s-%s: %w", ErrManifestFailed, pkg, version, err)
+	}
 
 	// `--force` ONLY where the caller supplied the directory. There it is the
 	// whole point — a complete Manifest is not re-manifested without it, so the
@@ -208,6 +211,9 @@ func (s *sweeper) runStagedManifestIn(ctx context.Context, suppliedDistdir, stag
 	// pkgdev digests whatever the server sent, and a new version has no
 	// published digest to contradict it.
 	if err := s.checkDistfileIdentity(pkg, version, distdir, planned); err != nil {
+		return distdir, fmt.Errorf("%w: staged manifest for %s-%s: %w", ErrManifestFailed, pkg, version, err)
+	}
+	if err := s.reportMirror(mirror, distdir); err != nil {
 		return distdir, fmt.Errorf("%w: staged manifest for %s-%s: %w", ErrManifestFailed, pkg, version, err)
 	}
 	return distdir, nil

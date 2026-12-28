@@ -9,6 +9,14 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Added
+
+- `mirror_distfile = true` in a registry record makes `--apply` upload the bump's
+  source archive to the overlay's own host before it publishes the ebuild, and check
+  the served bytes. It is for upstreams that serve one version with changing bytes: a
+  GitLab snapshot of mesa stopped matching its Manifest and could not be fetched.
+  A different file already on the host is never overwritten.
+
 ### Fixed
 
 - `--repair` no longer offers to copy a changed file over one that another published

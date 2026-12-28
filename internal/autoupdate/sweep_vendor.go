@@ -40,10 +40,12 @@ var (
 	ErrVendorStale = errors.New("pinned vendor tarball is stale")
 )
 
-// VendorOutcome is what the vendor step did for one staged candidate. The
-// zero value means it produced nothing.
+// VendorOutcome is the file one staged candidate needs uploaded to this
+// overlay's own host: a tarball the vendor step generated, or the upstream
+// archive a mirror_distfile record copies there. The zero value means none.
 type VendorOutcome struct {
-	Generated bool   // a tarball was produced in this run
+	Generated bool   // this run holds a file that must be served before promotion
+	Mirror    bool   // it is a copy of an upstream archive (see prepareMirror)
 	Tarball   string // path of the tarball inside the staged distdir
 	File, URI string // the vendor distfile name and the URI it is served from
 	SHA512    string // hex digest of the tarball, computed once after Generate
