@@ -41,6 +41,7 @@ func (s *sweeper) prefetchWithMirror(ctx context.Context, pkg, version, distdir 
 		return mirrorPlan{}, err
 	}
 	s.prefetchStagedDistfiles(ctx, pkg, version, distdir, plan.hideFrom(items))
+	s.rebuildMirrored(ctx, pkg, version, distdir, plan, items)
 	return plan, plan.requireFetched(distdir)
 }
 
