@@ -20,6 +20,7 @@ import (
 	"github.com/obentoo/bentoolkit/internal/common/distfiles"
 	"github.com/obentoo/bentoolkit/internal/common/i18n"
 	"github.com/obentoo/bentoolkit/internal/common/procgroup"
+	"github.com/obentoo/bentoolkit/internal/common/scratch"
 	"github.com/obentoo/bentoolkit/internal/common/tui"
 )
 
@@ -615,7 +616,7 @@ func (a *Applier) fetchPreviousArchive(ctx context.Context, pkg, version string)
 	if ebuildPath == "" {
 		return "", "", fmt.Errorf("no published ebuild of %s-%s to fetch from", pkg, version)
 	}
-	dir, err = os.MkdirTemp(fixSandboxRoot(ctx), "bentoo-review-distfiles-")
+	dir, err = scratch.Make(fixSandboxRoot(ctx), scratchReviewDistfiles, a.logger())
 	if err != nil {
 		return "", "", fmt.Errorf("creating a private distdir for %s-%s: %w", pkg, version, err)
 	}

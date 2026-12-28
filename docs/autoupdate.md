@@ -2306,7 +2306,10 @@ carries it into the published package directory, and asks `Copy N path(s)
 into <dir> now? [y/N]`, once per package; `--yes` never answers it. On `y` it
 copies them and never writes through a symbolic link; on anything else it
 copies nothing and the re-validation refuses the tree, naming the same `cp`
-lines. In a batch every copy is asked for first, so the re-validations still
+lines. A file whose published copy another ebuild may use is listed without a
+`cp` and never overwritten: the change was made for the new version, and the
+older one would get it too. Rename the staged file, point the candidate at the
+new name and repair again. In a batch every copy is asked for first, so the re-validations still
 run with nothing more to answer. The copied files are ordinary changes in the
 overlay checkout: they are committed with the ebuild when you commit the
 `--apply`. The session is told this up front and is given each package's

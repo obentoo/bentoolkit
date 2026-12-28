@@ -3,6 +3,7 @@ package autoupdate
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -35,23 +36,24 @@ func refuseUnpublishedFiles(stagedPkgDir, publishedPkgDir string, candidate []by
 		return nil
 	}
 
-	advice := "copy the change into the published package directory by hand (" + copyInstructions(stagedPkgDir, publishedPkgDir, diffs) + "), then apply again"
 	shared, err := publishedUsers(publishedPkgDir, diffs)
 	if err != nil {
 		return fmt.Errorf("looking for the published ebuilds that use the changed files of %s-%s: %w", pkg, version, err)
 	}
+	advice := "copy the change into the published package directory by hand (" +
+		copyInstructions(planFileCopies(stagedPkgDir, publishedPkgDir, diffs, shared)) + "), then apply again"
 	if len(shared) > 0 {
 		// Copying over it would hand this change to an ebuild it was not made for.
 		advice = fmt.Sprintf("a published ebuild may use the current copy too (%s), so do not overwrite it: "+
-			"publish the change under a new name and point the new ebuild at it", strings.Join(shared, "; "))
+			"publish the change under a new name and point the new ebuild at it", describeUsers(shared))
 	}
 	return fmt.Errorf("%w: not promoting %s-%s: %s from %s; %s",
 		ErrPackageFilesUnpublished, pkg, version, describeDifferences(diffs), publishedPkgDir, advice)
 }
 
-// publishedUsers names, for each path of rels the published package directory
-// holds, the published ebuilds that may use it: "files/x.patch: foo-1.ebuild".
-func publishedUsers(publishedPkgDir string, rels []string) ([]string, error) {
+// publishedUsers maps each path of rels the published package directory holds
+// to the published ebuilds that may use it, sorted. A path none uses is absent.
+func publishedUsers(publishedPkgDir string, rels []string) (map[string][]string, error) {
 	entries, err := os.ReadDir(publishedPkgDir)
 	if err != nil {
 		return nil, err
@@ -68,7 +70,7 @@ func publishedUsers(publishedPkgDir string, rels []string) ([]string, error) {
 		reach[e.Name()] = filesDirReach(body)
 	}
 
-	var users []string
+	users := make(map[string][]string)
 	for _, rel := range rels {
 		if _, err := os.Lstat(filepath.Join(publishedPkgDir, filepath.FromSlash(rel))); err != nil {
 			continue // a new file: nothing published uses it yet
@@ -81,8 +83,17 @@ func publishedUsers(publishedPkgDir string, rels []string) ([]string, error) {
 		}
 		if len(names) > 0 {
 			slices.Sort(names)
-			users = append(users, rel+": "+strings.Join(names, ", "))
+			users[rel] = names
 		}
 	}
 	return users, nil
+}
+
+// describeUsers words publishedUsers' answer: "files/x.patch: foo-1.ebuild".
+func describeUsers(users map[string][]string) string {
+	parts := make([]string, 0, len(users))
+	for _, rel := range slices.Sorted(maps.Keys(users)) {
+		parts = append(parts, rel+": "+strings.Join(users[rel], ", "))
+	}
+	return strings.Join(parts, "; ")
 }

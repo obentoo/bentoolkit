@@ -34,6 +34,7 @@ import (
 	"github.com/obentoo/bentoolkit/internal/common/fileutil"
 	"github.com/obentoo/bentoolkit/internal/common/i18n"
 	"github.com/obentoo/bentoolkit/internal/common/logging"
+	"github.com/obentoo/bentoolkit/internal/common/scratch"
 	"github.com/obentoo/bentoolkit/internal/common/secrets"
 	"github.com/obentoo/bentoolkit/internal/common/tui"
 	"github.com/obentoo/bentoolkit/internal/gentoo/mirror"
@@ -44,11 +45,20 @@ import (
 // production value asks the host a question, and a test must be able to answer it
 // without a portageq on the machine running the suite.
 //
-// It returns a ROOT for os.MkdirTemp, not a directory to use — "" is a valid
+// It returns a ROOT for scratch.Make, not a directory to use — "" is a valid
 // answer and means "os.TempDir()", which is what a host without portageq gets.
 //
 // Only tests replace it.
 var fixSandboxRoot = distfiles.TempRoot
+
+// The scratch directories a run makes under fixSandboxRoot, by the prefix a
+// later run finds an abandoned one with.
+const (
+	scratchStagedDistfiles = "bentoo-staged-distfiles-"
+	scratchFixDistfiles    = "bentoo-fix-distfiles-"
+	scratchReviewDistfiles = "bentoo-review-distfiles-"
+	scratchSources         = "bentoo-sources-"
+)
 
 // qaCheckTimeout bounds the advisory `pkgcheck scan` run after an LLM fix. It is
 // a local, read-only lint of a single package, so a tight budget is enough; the
@@ -2988,7 +2998,7 @@ func (a *Applier) runManifestAndFix(ctx context.Context, cand candidatePaths, pk
 	// asks the host for PORTAGE_TMPDIR and answers "" when it cannot, which is
 	// what os.MkdirTemp already means by "use the default": a host without
 	// portageq keeps exactly today's behaviour.
-	fixDistdir, err := os.MkdirTemp(fixSandboxRoot(ctx), "bentoo-fix-distfiles-")
+	fixDistdir, err := scratch.Make(fixSandboxRoot(ctx), scratchFixDistfiles, a.logger())
 	if err != nil {
 		// Can't give the agent a private distdir; don't attempt the fix.
 		return distdir, fmt.Errorf("%w (manifest fix skipped: failed to create temp distdir: %v)", firstErr, err) //nolint:errorlint // secondary context; the manifest failure is the cause
@@ -3403,7 +3413,7 @@ func removeStagedDistdir(log *slog.Logger, distdir string) {
 	if distdir == "" {
 		return
 	}
-	if err := os.RemoveAll(distdir); err != nil {
+	if err := scratch.Remove(distdir); err != nil {
 		logging.OrDiscard(log).Debug("could not remove the staged distdir", "distdir", distdir, "err", err)
 	}
 }

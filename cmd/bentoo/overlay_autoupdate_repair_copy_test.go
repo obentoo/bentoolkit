@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate"
@@ -65,6 +66,45 @@ func TestRepairCopyDeclinedLeavesTheOverlayAlone(t *testing.T) {
 	}
 	if _, err := os.Stat(f.bundlePath); err != nil {
 		t.Errorf("the refused tree lost its bundle: %v", err)
+	}
+}
+
+// TestRepairNeverCopiesOverAPatchAnotherEbuildUses: a session edited the
+// patch in place and the published version applies the old one. Even a yes
+// copies only the new file, and the operator is told to rename the other.
+func TestRepairNeverCopiesOverAPatchAnotherEbuildUses(t *testing.T) {
+	f, ar, _ := offerFixture(t, true)
+	added := stageNewPatch(t, f)
+	pkgDir := filepath.Join(f.overlay, "dev-go", "repairdemo")
+	shared := filepath.Join(pkgDir, "files", "shared.patch")
+	for path, body := range map[string]string{
+		filepath.Join(f.pkgDir, "files", "shared.patch"): "rebased\n",
+		shared: "original\n",
+		filepath.Join(pkgDir, "repairdemo-0.9.ebuild"): `PATCHES=( "${FILESDIR}"/shared.patch )`,
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	out := captureStdout(t, func() {
+		ar.offerRepairs(context.Background(), f.overlay, f.configDir, config.AutoupdateConfig{}, checkedRun(report.Human))
+	})
+
+	if got := readFileOrEmpty(shared); got != "original\n" {
+		t.Errorf("the patch of repairdemo-0.9 now holds %q", got)
+	}
+	if got := readFileOrEmpty(added); got == "" {
+		t.Error("the new patch was not copied")
+	}
+	if !strings.Contains(out, "files/shared.patch: a published ebuild may use the current copy (repairdemo-0.9.ebuild)") {
+		t.Errorf("the operator is not told why the patch stays:\n%s", out)
+	}
+	if _, err := os.Stat(f.bundlePath); err != nil {
+		t.Errorf("a tree that still needs work lost its bundle: %v", err)
 	}
 }
 
