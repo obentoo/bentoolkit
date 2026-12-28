@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/obentoo/bentoolkit/internal/autoupdate/fetch"
 	"github.com/sony/gobreaker"
 )
 
@@ -96,5 +99,89 @@ func TestRetryBreakerTripped_NothingTrippedWaitsNot(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("waited out the cool-off although no failure was the breaker's")
+	}
+}
+
+// tripBreaker returns the error a real client gives once host's breaker opened
+// after status 503 answers.
+func tripBreaker(t *testing.T, host string) error {
+	t.Helper()
+	client := fetch.NewRetryableHTTPClientWithConfig(fetch.RetryConfig{MaxRetries: 0, Timeout: time.Second})
+	client.SetHTTPClient(&http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: http.NoBody, Header: http.Header{}, Request: r}, nil
+	})})
+	var err error
+	for range fetch.DefaultBreakerMaxFailures + 1 {
+		_, err = client.Get(context.Background(), "https://"+host+"/x") //nolint:bodyclose // every answer is an error
+	}
+	if !breakerTripped(err) || refusedHost(err) != host {
+		t.Fatalf("setup: got %v, want a refusal of %s", err, host)
+	}
+	return fetchFailure(err)
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// On 2026-12-28 download.gnome.org was still failing at the single re-check, 32
+// seconds later, and 21 packages were lost although the host came back.
+func TestRetryBreakerTripped_HostThatRecoversInALaterRound(t *testing.T) {
+	c := &Checker{breakerCoolOff: time.Millisecond}
+	refused := tripBreaker(t, "gnome.test")
+	run := newBreakerRetryRun(map[string]error{"a/a": refused, "a/b": refused, "a/c": refused})
+	var checked []string
+	c.retryBreakerTripped(context.Background(), run, func(_ context.Context, name string) (*CheckResult, error) {
+		checked = append(checked, name)
+		if len(checked) <= 2 {
+			return nil, refused
+		}
+		return &CheckResult{Package: name}, nil
+	})
+	// One probe per round while the host refuses, a different package each time.
+	if want := []string{"a/a", "a/b", "a/c", "a/a", "a/b"}; !slices.Equal(checked, want) {
+		t.Errorf("checked %v, want %v", checked, want)
+	}
+	if len(run.failures) != 0 || len(run.results) != 3 {
+		t.Errorf("failures %v, %d results; want none and 3", run.failures, len(run.results))
+	}
+}
+
+// One host that stays down must not keep another host's packages waiting, and a
+// second scan of the same run must not wait for it again.
+func TestRecheckTripped_SilentHostIsRemembered(t *testing.T) {
+	c := &Checker{breakerCoolOff: time.Millisecond}
+	down, up := tripBreaker(t, "down.test"), tripBreaker(t, "up.test")
+	calls := map[string]int{}
+	check := func(_ context.Context, name string) error {
+		calls[name]++
+		if name == "a/up" {
+			return nil
+		}
+		return down
+	}
+	c.recheckTripped(context.Background(), map[string]error{"a/down": down, "a/up": up}, check)
+	if calls["a/down"] != len(breakerRounds) || calls["a/up"] != 1 {
+		t.Errorf("calls %v, want %d for the host that is down and 1 for the other", calls, len(breakerRounds))
+	}
+	clear(calls)
+	c.recheckTripped(context.Background(), map[string]error{"b/down": down, "a/up": up}, check)
+	if calls["b/down"] != 0 || calls["a/up"] != 1 {
+		t.Errorf("second scan: calls %v, want only a/up", calls)
+	}
+}
+
+func TestFormatFailures_GathersTheHostThatRefusedSeveral(t *testing.T) {
+	gnome, lone := tripBreaker(t, "gnome.test"), tripBreaker(t, "lone.test")
+	b := BatchResult[CheckResult]{Failures: map[string]error{
+		"x/vte": gnome, "a/meld": gnome, "m/lone": lone, "n/parse": errors.New("bad\njson"),
+	}}
+	var out strings.Builder
+	b.FormatFailures(&out)
+	want := "ERROR m/lone: " + lone.Error() + "\n" +
+		"ERROR n/parse: bad\n  json\n" +
+		"ERROR gnome.test: 2 packages not checked, the host kept failing (last failure: server error: status 503): a/meld, x/vte\n"
+	if out.String() != want {
+		t.Errorf("got:\n%s\nwant:\n%s", out.String(), want)
 	}
 }

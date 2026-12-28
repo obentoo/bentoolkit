@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -312,6 +313,9 @@ type Checker struct {
 	// a circuit breaker refused (retryBreakerTripped). Zero means the breaker's
 	// own open interval plus a margin; tests set a short one.
 	breakerCoolOff time.Duration
+	// silentHosts are the hosts that refused through every re-check round
+	// (recheckTripped). Only the goroutine that runs a scan touches it.
+	silentHosts map[string]bool
 	// opTimeoutExplicit records that WithOpTimeout set opTimeout directly, so
 	// NewChecker must not overwrite it with the derived budget.
 	opTimeoutExplicit bool
@@ -1423,7 +1427,7 @@ type ReviveCandidate struct {
 //
 // Every network call is best-effort: a failed upstream fetch or a package
 // ::gentoo does not carry is skipped; other provider errors become soft notes in
-// the returned error without dropping the candidates gathered. The result is
+// the returned *ReviveSoftErrors without dropping the candidates gathered. The result is
 // sorted by package name.
 func (c *Checker) FindRevivable(ctx context.Context, prov provider.Provider) ([]ReviveCandidate, error) {
 	// Sorted, and collected by index below, so the notes and the candidates
@@ -1435,7 +1439,7 @@ func (c *Checker) FindRevivable(ctx context.Context, prov provider.Provider) ([]
 	sort.Strings(names)
 
 	found := make([]*ReviveCandidate, len(names))
-	noted := make([]string, len(names))
+	noted := make([]error, len(names))
 	sem := make(chan struct{}, c.concurrency)
 	var wg sync.WaitGroup
 	for i, pkg := range names {
@@ -1456,47 +1460,59 @@ func (c *Checker) FindRevivable(ctx context.Context, prov provider.Provider) ([]
 		return nil, fmt.Errorf("revive scan stopped before it finished: %w", err)
 	}
 
-	var (
-		candidates []ReviveCandidate
-		notes      []string
-	)
-	for i := range names {
+	tripped := make(map[string]error)
+	for i, pkg := range names {
+		if breakerTripped(noted[i]) {
+			tripped[pkg] = noted[i]
+		}
+	}
+	c.recheckTripped(ctx, tripped, func(ctx context.Context, pkg string) error {
+		i, _ := slices.BinarySearch(names, pkg)
+		found[i], noted[i] = c.reviveCandidate(ctx, prov, pkg)
+		return noted[i]
+	})
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("revive scan stopped before it finished: %w", err)
+	}
+
+	var candidates []ReviveCandidate
+	soft := &ReviveSoftErrors{Failures: make(map[string]error)}
+	for i, pkg := range names {
 		if found[i] != nil {
 			candidates = append(candidates, *found[i])
 		}
-		if noted[i] != "" {
-			notes = append(notes, noted[i])
+		if noted[i] != nil {
+			soft.Failures[pkg] = noted[i]
 		}
 	}
-	if len(notes) > 0 {
-		return candidates, fmt.Errorf("revive scan had %d soft error(s): %s",
-			len(notes), strings.Join(notes, "; "))
+	if len(soft.Failures) > 0 {
+		return candidates, soft
 	}
 	return candidates, nil
 }
 
 // reviveCandidate answers FindRevivable for one record: the candidate, or nil
-// and, when a lookup failed, the note that says so.
-func (c *Checker) reviveCandidate(ctx context.Context, prov provider.Provider, pkg string) (*ReviveCandidate, string) {
+// and, when a lookup failed, the error that says so.
+func (c *Checker) reviveCandidate(ctx context.Context, prov provider.Provider, pkg string) (*ReviveCandidate, error) {
 	cfg := c.config.Packages[pkg]
 	// Only orphaned (disabled) entries are revivable; enabled entries are
 	// handled by the normal check flow.
 	if cfg.IsEnabled() {
-		return nil, ""
+		return nil, nil
 	}
 	// A held entry is a declined package: never a candidate, and skipped
 	// before the upstream fetch. Every other disable is scanned; whether it
 	// is an orphan is the predicate the batch reconciliation uses, so the
 	// two paths cannot disagree about which records `--revive all` may take.
 	if cfg.IsHeld() {
-		return nil, ""
+		return nil, nil
 	}
 
 	// Split category/package the same way getCurrentVersion does, dropping
 	// any ":slot" suffix so the ::gentoo lookup below gets a real path.
 	category, pkgName, ok := ebuilds.SplitPkgAtom(pkg)
 	if !ok {
-		return nil, fmt.Sprintf("%s: invalid package name format", pkg)
+		return nil, errors.New("invalid package name format")
 	}
 
 	// A genuinely orphaned package has NO ebuild left in the overlay. A
@@ -1514,11 +1530,11 @@ func (c *Checker) reviveCandidate(ctx context.Context, prov provider.Provider, p
 	// The skip stays HERE, ahead of fetchUpstreamVersion, which would fail
 	// on the same `series` and only retitle the note — at one request a scan.
 	if _, err := c.getCurrentVersion(pkg); err == nil {
-		return nil, "" // ebuild still present: disabled but not orphaned, skip silently
+		return nil, nil // ebuild still present: disabled but not orphaned, skip silently
 	} else if errors.Is(err, ebuilds.ErrSlotNotFound) || errors.Is(err, ebuilds.ErrSeriesNotFound) {
-		return nil, "" // the entry's filter selects no line: not an orphan, not a failure
+		return nil, nil // the entry's filter selects no line: not an orphan, not a failure
 	} else if !errors.Is(err, ebuilds.ErrNoEbuildFound) {
-		return nil, fmt.Sprintf("%s: overlay lookup failed: %v", pkg, err)
+		return nil, fmt.Errorf("overlay lookup failed: %w", err)
 	}
 
 	// Highest version ::gentoo currently carries. A package ::gentoo does not
@@ -1526,30 +1542,30 @@ func (c *Checker) reviveCandidate(ctx context.Context, prov provider.Provider, p
 	versions, err := prov.GetPackageVersions(ctx, category, pkgName)
 	if err != nil {
 		if errors.Is(err, provider.ErrNotFound) {
-			return nil, ""
+			return nil, nil
 		}
-		return nil, fmt.Sprintf("%s: gentoo lookup failed: %v", pkg, err)
+		return nil, fmt.Errorf("gentoo lookup failed: %w", err)
 	}
 	gentooMax := maxGentooVersion(versions)
 	if gentooMax == "" {
-		return nil, ""
+		return nil, nil
 	}
 
 	// Best-effort upstream fetch; a failure just drops this package from the
 	// report (it remains disabled, exactly as before).
 	upstream, err := c.reviveUpstreamVersion(ctx, &cfg, gentooMax)
 	if err != nil {
-		return nil, fmt.Sprintf("%s: upstream fetch failed: %v", pkg, err)
+		return nil, fmt.Errorf("upstream fetch failed: %w", err)
 	}
 
 	// Only report when upstream is strictly newer AND the two versions are
 	// orderable; an unparseable side must never be reported as revivable.
 	hasUpdate, comparable := c.compareVersions(upstream, gentooMax)
 	if !hasUpdate || !comparable {
-		return nil, ""
+		return nil, nil
 	}
 	candidate := newReviveCandidate(pkg, cfg, gentooMax, upstream)
-	return &candidate, ""
+	return &candidate, nil
 }
 
 // newReviveCandidate is the report entry of a disabled, unheld record: an

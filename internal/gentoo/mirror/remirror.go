@@ -28,6 +28,9 @@ type Input struct {
 	// Others is every ::gentoo ebuild of the package. Without Base, a line of
 	// ours none of them has is a divergence nobody declared.
 	Others [][]byte
+	// Before is ::gentoo's ebuild closest below our version, or Base when there
+	// is one: what Replay takes our copy to have started from.
+	Before []byte
 }
 
 // refuse wraps ErrRefused with the reason, naming ::gentoo's ebuild.

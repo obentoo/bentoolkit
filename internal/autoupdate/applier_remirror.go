@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate/ebuilds"
+	"github.com/obentoo/bentoolkit/internal/common/ebuild"
 	"github.com/obentoo/bentoolkit/internal/common/fileutil"
 	"github.com/obentoo/bentoolkit/internal/gentoo/mirror"
 )
@@ -31,7 +32,8 @@ func (a *Applier) candidateVersion(pkg, version string, update *PendingUpdate) s
 
 // remirrorBody builds the candidate of a re-mirror: ::gentoo's ebuild of
 // newVersion with our PYTHON_COMPAT additions and comments re-applied
-// (mirror.Remirror). Every refusal names ::gentoo's ebuild, so the HUMAN
+// (mirror.Remirror), and our other declared divergences when it has any
+// (mirror.Replay). Every refusal names ::gentoo's ebuild, so the HUMAN
 // verdict it becomes says where to start.
 func (a *Applier) remirrorBody(pkg, currentVersion, newVersion string) ([]byte, error) {
 	category, pn, ok := ebuilds.SplitPkgAtom(pkg)
@@ -63,6 +65,16 @@ func (a *Applier) remirrorBody(pkg, currentVersion, newVersion string) ([]byte, 
 		return nil, err
 	}
 	body, err := mirror.Remirror(in)
+	if errors.Is(err, mirror.ErrRefused) {
+		if in.Before, err = gentooBefore(gentooDir, pn, currentVersion); err != nil {
+			return nil, err
+		}
+		var kept []string
+		if body, kept, err = mirror.Replay(in); err == nil {
+			a.logger().Info("mirror: our declared divergences were put back on ::gentoo's ebuild; read the diff",
+				"package", pkg, "version", newVersion, "divergences", kept, "gentoo_ebuild", theirsPath)
+		}
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s: %w", ErrRemirrorRefused, pkg, err)
 	}
@@ -74,6 +86,32 @@ func (a *Applier) remirrorBody(pkg, currentVersion, newVersion string) ([]byte, 
 	if len(needed) > 0 {
 		return nil, fmt.Errorf("%w: %s: ::gentoo's %s uses files/%s, which the overlay lacks or holds with other bytes: copy them from %s, then re-run the check",
 			ErrRemirrorRefused, pkg, theirsPath, strings.Join(needed, ", files/"), filepath.Join(gentooDir, "files"))
+	}
+	return body, nil
+}
+
+// gentooBefore reads ::gentoo's highest released ebuild of pn at or below
+// version, nil when there is none left.
+func gentooBefore(gentooDir, pn, version string) ([]byte, error) {
+	paths, err := filepath.Glob(filepath.Join(gentooDir, pn+"-*.ebuild"))
+	if err != nil {
+		return nil, fmt.Errorf("listing ::gentoo's %s: %w", gentooDir, err)
+	}
+	versions := make([]string, 0, len(paths))
+	for _, path := range paths {
+		v := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(path), pn+"-"), ".ebuild")
+		if ebuild.IsValidVersion(v) && ebuild.CompareVersions(v, version) <= 0 {
+			versions = append(versions, v)
+		}
+	}
+	best := maxGentooVersion(versions)
+	if best == "" {
+		return nil, nil
+	}
+	path := filepath.Join(gentooDir, pn+"-"+best+".ebuild")
+	body, err := os.ReadFile(path) //nolint:gosec // G304: an entry of the ::gentoo package directory just listed
+	if err != nil {
+		return nil, fmt.Errorf("reading ::gentoo's %s: %w", path, err)
 	}
 	return body, nil
 }

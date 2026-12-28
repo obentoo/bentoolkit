@@ -174,6 +174,9 @@ type RetryableHTTPClient struct {
 	// a failing upstream refuses only its own requests. Hosts per run are
 	// bounded by the package registry, so the map is never evicted.
 	breakers map[string]*gobreaker.CircuitBreaker
+	// lastFailures holds, per host, why its last counted attempt failed, so a
+	// refusal can name the cause and not only the breaker. breakerMu guards it.
+	lastFailures map[string]string
 	// newBreaker builds the breaker for a host on first use (a test seam;
 	// defaults to newDefaultBreaker).
 	newBreaker func(name string) *gobreaker.CircuitBreaker
@@ -664,13 +667,10 @@ func (c *RetryableHTTPClient) executeRequest(req *http.Request) (*http.Response,
 	})
 
 	if err != nil {
-		if errors.Is(err, gobreaker.ErrOpenState) {
-			return nil, fmt.Errorf("circuit breaker open for %s (upstream failing, next probe in %v): %w",
-				host, DefaultBreakerTimeout, err)
+		if errors.Is(err, gobreaker.ErrOpenState) || errors.Is(err, gobreaker.ErrTooManyRequests) {
+			return nil, &HostRefusedError{Host: host, Cause: c.lastFailure(host), state: err}
 		}
-		if errors.Is(err, gobreaker.ErrTooManyRequests) {
-			return nil, fmt.Errorf("circuit breaker open for %s (too many requests in half-open state): %w", host, err)
-		}
+		c.noteFailure(host, err)
 		return nil, err
 	}
 
