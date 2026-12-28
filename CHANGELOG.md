@@ -9,6 +9,29 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Added
+
+- `mirror_distfile`: when GitLab serves a wrong archive for a commit (a zip under a
+  `.tar.gz` name, another commit) or none, the archive is built from the project's
+  git repository and is the one digested and uploaded. mesa and mesa_clc waited on
+  2026-12-28 for a cache nobody here controls.
+- A re-mirror puts our declared divergences back on ::gentoo's new ebuild, and not
+  only `PYTHON_COMPAT`: vim and gvim, which also widen `USE_RUBY`, no longer need a
+  person each time ::gentoo overtakes them. A divergence is declared by a comment of
+  ours directly above it. It is still refused when ::gentoo changed the same lines or
+  when a difference has no such comment.
+
+### Changed
+
+- Packages a host's circuit breaker refused are checked again in up to three rounds,
+  after 32, 64 and 128 seconds, instead of one, and the revive scan does the same. On
+  2026-12-28 one failing host cost a check 21 packages and the revive scan 37. A host
+  that is down for good makes a run up to four minutes longer, once.
+- The error of a refused request names why the host's last request failed, not only
+  that the circuit breaker is open.
+- Failures that share one refusing host are printed as one line, and the revive scan
+  logs one line per cause instead of a single line with all of them.
+
 ## [0.71.0] - 2026-12-28
 
 ### Added

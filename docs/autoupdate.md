@@ -1077,7 +1077,7 @@ KEYWORDS):
   (sys-libs/glibc 2.44-r6 → -r7, which changes only `PATCH_VER`) is queued
   and applied anyway: `hold` guards upstream bumps, and a re-mirror copies
   ::gentoo's own ebuild of the same version, still refused (HUMAN) when our
-  copy diverges beyond the python target.
+  copy carries a divergence that cannot be put back on it (see below).
 - **redundant** — a declared mirror (header or `patched` text) whose ::gentoo
   version lists `python3_15` at ours or above, and whose ebuild does not
   diverge from ::gentoo's beyond `PYTHON_COMPAT`, `KEYWORDS` and comments:
@@ -1116,13 +1116,24 @@ The candidate of a re-mirror is **::gentoo's new ebuild**, never our copy
 carried forward: its `PYTHON_COMPAT` widened with what ours adds, and our
 comment lines (the mirror header, `BENTOO-DIVERGENCE` tags) carried to the
 same place. KEYWORDS stay ::gentoo's. It then runs the normal gates, and the
-cooldown exempts it as the same version ::gentoo ships. It is refused — the
-bump is HUMAN, nothing is published, and the reason names ::gentoo's ebuild
-and our divergence — when our copy differs from ::gentoo's beyond
-`PYTHON_COMPAT`, `KEYWORDS` and comments (vim's `USE_RUBY`, a skipped test):
-against ::gentoo's copy of our version when it still has one, else when a tag
-declares another axis or a line of ours is in no ::gentoo ebuild of the
-package. It is also refused when ::gentoo's ebuild uses a `files/` entry ours
+cooldown exempts it as the same version ::gentoo ships.
+
+When our copy differs from ::gentoo's in more than that (vim's `USE_RUBY`, a
+skipped test), each **declared** divergence is put back on ::gentoo's new ebuild
+too. A divergence is declared when a comment of ours stands directly above the
+code that differs. bentoo compares three ebuilds: ours, ::gentoo's new one, and
+::gentoo's highest one at or below our version, which ours is taken to come from.
+
+| The difference | What happens |
+|----------------|--------------|
+| Ours, under our comment, and ::gentoo left those lines alone | Put back; the log names it (`our declared divergences were put back`). |
+| Ours has ::gentoo's older text, without a comment | ::gentoo's new text is taken. |
+| ::gentoo changed the lines our divergence replaces | Refused. |
+| Ours, without a comment above it, or a tag that is not above its code | Refused. |
+| A `KEYWORDS` tag | Dropped, since KEYWORDS become ::gentoo's; refused when its text goes over several lines. |
+
+A refused re-mirror is HUMAN: nothing is published, and the reason names
+::gentoo's ebuild and the line. It is also refused when ::gentoo's ebuild uses a `files/` entry ours
 lacks or holds with other bytes. The new version's md5-cache entry is deleted
 and regenerated, never renamed.
 
@@ -1131,9 +1142,10 @@ target version**: if our copy differs from ::gentoo's in nothing beyond
 `PYTHON_COMPAT`, `KEYWORDS` and comments, the candidate is ::gentoo's ebuild of
 that version (our python targets and comments re-applied, ::gentoo's
 KEYWORDS), not our previous ebuild renamed. A package with no `PYTHON_COMPAT`
-on any side (the gst-plugins-* family) qualifies too. When our copy carries
-more, or ::gentoo needs `files/` we lack, the bump falls back to carrying our
-ebuild forward, as before, and the log says why.
+on any side (the gst-plugins-* family) qualifies too, and so does a copy whose
+other divergences can be put back as above. When they cannot, or ::gentoo needs
+`files/` we lack, the bump falls back to carrying our ebuild forward, as before,
+and the log says why.
 
 After the check's report, a sweep of the whole overlay lists every overtaken,
 redundant, kept, unattributed and stale mirror, with what the check did about
@@ -2056,6 +2068,24 @@ distfile instead of linking it: under `--force` pkgcore checks the size of the d
 itself, and a symlink's size is the length of its target path. On btrfs and
 XFS the copy is a reflink and takes no space.
 
+#### When an upstream host stops answering
+
+Five failures in a row open the host's circuit breaker: for 30 seconds every
+request to that host is refused without being sent, so one dead server does not
+hold the whole run. The packages it refused are not lost. After the pass they are
+checked again one at a time, in up to three rounds, after 32, 64 and 128 seconds.
+Each round stops at the host's first new refusal, and the next one starts with
+another package, so one address that always fails cannot speak for its host. The
+revive scan does the same, without waiting again for a host that stayed silent
+through all three rounds.
+
+What still fails is reported with the reason the host's last request failed, on one
+line per host:
+
+```text
+ERROR download.gnome.org: 21 packages not checked, the host kept failing (last failure: server error: status 503): app-crypt/libsecret, dev-cpp/mm-common, …
+```
+
 #### What `--check --llm` prints while it builds
 
 On a terminal, `--check --llm` draws a live region while its gates build,
@@ -2505,8 +2535,15 @@ The hosts are those of `autoupdate.vendor.hosts` and the upload is
 | serves other bytes when `--apply` comes to upload | Nothing is overwritten and nothing is published. Run `--check --llm --force <cat/pkg>` again, which validates the served file. |
 | gives no answer when `--apply` comes to upload | Nothing is uploaded or published. |
 
-If upstream does not serve the archive and nobody uploaded it, the manifest
-step fails without asking for the copy, which would leave a 404 in the CDN's
+When upstream serves a wrong archive (a zip under a `.tar.gz` name, another
+commit) or none, and the copy is not on the host yet, the archive is built from
+git instead: the commit is fetched from the project's repository and packed with
+the directory name GitLab uses. The commit id proves the content, and the upload
+makes these bytes the ones users get. It works for a `.tar.gz` of a full commit id
+whose file is named `<project>-<commit>`; any other bump waits, as before.
+
+If upstream does not serve the archive, it cannot be built from git and nobody
+uploaded it, the manifest step fails without asking for the copy, which would leave a 404 in the CDN's
 cache. An ebuild that does not list exactly one archive at both addresses is
 bumped as if the field were absent, with a WARN.
 
