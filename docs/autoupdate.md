@@ -2454,9 +2454,16 @@ A record with `mirror_distfile = true` keeps that copy up to date. The ebuild
 must list the archive at both addresses, under one name, in every version:
 
 ```bash
-SRC_URI="https://gitlab.freedesktop.org/mesa/mesa/-/archive/${GIT_COMMIT}/mesa-${GIT_COMMIT}.tar.gz -> ${MY_P}.tar.gz
-	https://distfiles.obentoo.org/${MY_P}.tar.gz"
+SRC_URI="https://gitlab.freedesktop.org/mesa/mesa/-/archive/${GIT_COMMIT}/mesa-${GIT_COMMIT}.tar.gz -> ${MY_P}-${GIT_COMMIT:0:10}.tar.gz
+	https://distfiles.obentoo.org/${MY_P}-${GIT_COMMIT:0:10}.tar.gz"
 ```
+
+Put both the version and the commit in the name of a snapshot:
+
+- **The commit**, because two snapshots of one day share a version. Under one name
+  the second finds the first one's archive on the host and is refused.
+- **The version**, because the `options` check looks for it in the file name. Without
+  it the verdict is `HUMAN` and `--apply` does not publish the bump.
 
 The hosts are those of `autoupdate.vendor.hosts` and the upload is
 `autoupdate.vendor.upload_command`, as for a vendor tarball.
