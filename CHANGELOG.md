@@ -9,6 +9,8 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+## [0.70.0] - 2026-12-27
+
 ### Added
 
 - `mirror_distfile = true` in a registry record makes `--apply` upload the bump's
@@ -4022,7 +4024,8 @@ below for why that is a measurement rather than a hope.
   existing fixer messages are byte for byte what they were, because a review
   told "claude fixer aborted" would be told about an operation it never ran.
 
-[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.69.0...HEAD
+[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.70.0...HEAD
+[0.70.0]: https://github.com/obentoo/bentoolkit/compare/v0.69.0...v0.70.0
 [0.69.0]: https://github.com/obentoo/bentoolkit/compare/v0.68.0...v0.69.0
 [0.68.0]: https://github.com/obentoo/bentoolkit/compare/v0.67.0...v0.68.0
 [0.67.0]: https://github.com/obentoo/bentoolkit/compare/v0.66.0...v0.67.0
