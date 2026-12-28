@@ -245,7 +245,7 @@ func (a *Applier) Validate(ctx context.Context, pkg string, ceiling validate.Dep
 		return checkResult(pkg, newVersion, local, depth, gates)
 	}
 
-	gates = a.runStaticGates(ctx, cand, pkg, newVersion)
+	gates = withCratesNote(a.runStaticGates(ctx, cand, pkg, newVersion), local)
 
 	depth = a.reviewBump(ctx, cand, pkg, currentVersion, newVersion, depth, &gates)
 	depth = holdAtConfirmedDepth(depth, ceiling)

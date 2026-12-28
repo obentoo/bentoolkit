@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate/validate"
@@ -43,7 +44,8 @@ func (a *Applier) cratesGate(ctx context.Context, cand candidatePaths, pkg, vers
 		return validate.GateResult{}, false
 	}
 
-	diff, member, err := a.compareCrates(ctx, cand, ebuild, names, namesErr, bundles, pn, version)
+	read, err := a.compareCrates(ctx, cand, ebuild, names, namesErr, bundles, pn, version)
+	diff, member := read.diff, read.member
 	var partial *partialCratesError
 	if err != nil && (!errors.As(err, &partial) || diff.Empty()) {
 		level := slog.LevelWarn
@@ -60,6 +62,9 @@ func (a *Applier) cratesGate(ctx context.Context, cand candidatePaths, pkg, vers
 		}, true
 	}
 	if diff.Empty() {
+		if res, low := a.rustMinimumGate(content, ebuild, read.distdir, pkg, version); low {
+			return res, true
+		}
 		return validate.GateResult{
 			Gate:    validate.GateCrates,
 			Outcome: validate.OutcomePass,
@@ -87,28 +92,41 @@ type partialCratesError struct{ cause error }
 func (e *partialCratesError) Error() string { return e.cause.Error() }
 func (e *partialCratesError) Unwrap() error { return e.cause }
 
+// cratesRead is one comparison of an ebuild with the Cargo.lock of its release.
+type cratesRead struct {
+	diff cargocrates.Diff
+	// member names the lock compared, body is its text and lock its content.
+	member string
+	body   []byte
+	lock   cargocrates.Lock
+	// others are the archive's remaining locks.
+	others []cargocrates.Lock
+	// distdir is where the archive was found.
+	distdir string
+}
+
 // compareCrates finds the candidate's archive, picks the Cargo.lock the ebuild
-// was written from and compares them. member names that lock.
+// was written from and compares them.
 func (a *Applier) compareCrates(ctx context.Context, cand candidatePaths, ebuild cargocrates.Ebuild,
-	names []string, namesErr error, bundles []string, pn, version string) (cargocrates.Diff, string, error) {
-	var none cargocrates.Diff
+	names []string, namesErr error, bundles []string, pn, version string) (cratesRead, error) {
+	var none cratesRead
 	if namesErr != nil {
-		return none, "", namesErr
+		return none, namesErr
 	}
 	distdir, ok := distfiles.Locate(ctx, a.staticGateDistdir(cand), "")
 	if !ok {
-		return none, "", errors.New("no distfile directory was found")
+		return none, errors.New("no distfile directory was found")
 	}
 	archive, err := validate.FindNamedDistfile(names, distdir, pn, version)
 	if err != nil {
-		return none, "", err
+		return none, err
 	}
 	found, err := validate.CargoLocks(ctx, archive)
 	if err != nil {
-		return none, "", err
+		return none, err
 	}
 	if len(found) == 0 {
-		return none, "", fmt.Errorf("%s %w", filepath.Base(archive), errNoCargoLock)
+		return none, fmt.Errorf("%s %w", filepath.Base(archive), errNoCargoLock)
 	}
 
 	var partial error
@@ -126,7 +144,7 @@ func (a *Applier) compareCrates(ctx context.Context, cand candidatePaths, ebuild
 	}
 
 	var locks []cargocrates.Lock
-	var members []string
+	var parsed []validate.CargoLock
 	for _, f := range found {
 		lock, err := cargocrates.ParseLock(f.Body)
 		if err != nil {
@@ -135,19 +153,26 @@ func (a *Applier) compareCrates(ctx context.Context, cand candidatePaths, ebuild
 			continue
 		}
 		locks = append(locks, lock)
-		members = append(members, f.Member)
+		parsed = append(parsed, f)
 	}
 	at := cargocrates.Closest(locks, ebuild, bundled, partial != nil)
 	if at < 0 {
-		return none, "", fmt.Errorf("none of the %d Cargo.lock in %s resembles the ebuild's crates", len(found), filepath.Base(archive))
+		return none, fmt.Errorf("none of the %d Cargo.lock in %s resembles the ebuild's crates", len(found), filepath.Base(archive))
 	}
-	diff := cargocrates.Compare(locks[at], ebuild, bundled)
+	read := cratesRead{
+		diff:    cargocrates.Compare(locks[at], ebuild, bundled),
+		member:  parsed[at].Member,
+		body:    parsed[at].Body,
+		lock:    locks[at],
+		others:  slices.Delete(slices.Clone(locks), at, at+1),
+		distdir: distdir,
+	}
 	if partial != nil {
 		// The unread part may hold any of these; a stale pin is stale anyway.
-		diff.MissingCrates, diff.MissingGit = nil, nil
-		return diff, members[at], &partialCratesError{cause: partial}
+		read.diff.MissingCrates, read.diff.MissingGit = nil, nil
+		return read, &partialCratesError{cause: partial}
 	}
-	return diff, members[at], nil
+	return read, nil
 }
 
 // candidateDistNames names the candidate's distfiles, from the staged Manifest

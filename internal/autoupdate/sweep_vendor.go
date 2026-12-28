@@ -187,7 +187,7 @@ func (s *sweeper) stagedMetadataEntry(ctx context.Context, stagedRoot, category,
 	// egencache exits 0 and keeps the previous entry when the ebuild no longer
 	// sources; removing it first makes such a run read as "no entry", never as
 	// the SRC_URI of an earlier edit.
-	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) { //nolint:gosec // G703: a cache entry of the run's own staged tree, named by an atom SplitPkgAtom confined
 		return nil, fmt.Errorf("remove stale md5-cache entry: %w", err)
 	}
 	runCtx, cancel := context.WithTimeout(ctx, egencacheTimeout)

@@ -9,6 +9,17 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Added
+
+- A bump whose `CRATES` does not cover the release's `Cargo.lock` is fixed on its own:
+  the staged ebuild is rewritten with `pycargoebuild`, licences included, and
+  manifested again. Before, every such bump stopped for a person. Stale git
+  dependencies and `-crates` tarballs still do, and so does a host without
+  `pycargoebuild`.
+- The `crates` gate also compares `RUST_MIN_VER` with the Rust the crates declare, and
+  fails when it is too low: Portage accepted a compiler that cargo then refused. Five
+  published ebuilds had that defect.
+
 ## [0.70.0] - 2026-12-27
 
 ### Added

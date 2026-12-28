@@ -104,6 +104,11 @@ type sweeper struct {
 	// gates found no archive of the candidate (ai-jail, amd-gaia and liborcus on
 	// 2026-11-24). Set only for an adopted tree.
 	forceManifest bool
+	// completeManifest runs the staged manifest step without --force on a
+	// supplied distdir: the records already there stand and only the files they
+	// lack are digested. pkgdev --force also refuses a distfile that is a link
+	// into the host's cache, which is how that directory is seeded.
+	completeManifest bool
 	// manifestSlots bounds the manifest runs downloading at once; it is the
 	// Applier's channel, shared by every sweeper it builds. Nil is no bound,
 	// which is what a standalone sweep gets.
