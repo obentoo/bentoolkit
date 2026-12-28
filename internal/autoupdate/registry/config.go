@@ -219,6 +219,12 @@ type PackageConfig struct {
 	// at the top directory.
 	VendorSubdir string `toml:"vendor_subdir,omitempty"`
 
+	// MirrorDistfile makes --apply upload the bump's own archive to this
+	// overlay's distfile host before it publishes the ebuild, for an upstream
+	// that does not always serve the same bytes (GitLab snapshots). The ebuild
+	// must list the file at both addresses.
+	MirrorDistfile bool `toml:"mirror_distfile,omitempty"`
+
 	// Transform applies ordered regex substitutions to the extracted version,
 	// e.g. [["-", "."]] turns "7.1.2-24" into "7.1.2.24". Each rule is
 	// [regex, repl]; repl follows regexp.ReplaceAllString semantics ($1 etc.).

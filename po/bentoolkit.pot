@@ -3876,6 +3876,10 @@ msgstr ""
 msgid "%s (graduation to %s)"
 msgstr ""
 
+#: internal/autoupdate/mirror_distfile.go
+msgid "%s: no ebuild uses the mirror copy %s any more; delete it by hand when no host needs it"
+msgstr ""
+
 #: internal/autoupdate/repair_review.go
 msgid "(review the LLM repair, then: bentoo overlay autoupdate --apply %s)"
 msgstr ""

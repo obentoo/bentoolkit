@@ -4445,6 +4445,10 @@ msgstr "%s nomeado para %s, e o ebuild gera os caminhos ${FILESDIR} a partir de 
 msgid "%s (graduation to %s)"
 msgstr "%s (graduação para %s)"
 
+#: internal/autoupdate/mirror_distfile.go
+msgid "%s: no ebuild uses the mirror copy %s any more; delete it by hand when no host needs it"
+msgstr "%s: nenhum ebuild usa mais a cópia do espelho %s; apague-a à mão quando nenhuma máquina precisar dela"
+
 #: internal/autoupdate/repair_review.go
 msgid "(review the LLM repair, then: bentoo overlay autoupdate --apply %s)"
 msgstr "(revise o reparo do LLM e depois: bentoo overlay autoupdate --apply %s)"

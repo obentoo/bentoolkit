@@ -389,6 +389,10 @@ func TestCooldownLock_WritingSubcommandsRefuseWhileAnApplyHoldsTheLock(t *testin
 	}
 	expectUnchanged(t, c, before, "the overlay lock was held")
 
+	// Longer than status takes on a loaded machine, so only a wait reaches it.
+	wait := filelock.Wait
+	filelock.Wait = 30 * time.Second
+	t.Cleanup(func() { filelock.Wait = wait })
 	start := time.Now()
 	if _, stderr, code := c.Run("overlay", "cooldown", "status"); code != 0 {
 		t.Errorf("status exited %d while the lock was held; it writes nothing and must not wait on it\nstderr: %s", code, stderr)

@@ -523,6 +523,7 @@ from https to http is refused too, with or without a credential. Only loopback
 | `cooldown_days` | The [cooldown](#the-autoupdate-cooldown)'s delay for this record's release line, overriding the block's `days=`: `0` takes the package out of the cooldown (its promotions land unmasked), `1` to `3650` sizes the wait. Written on each entry as `days=N`. Members of one `cooldown_with` group must share the same value, and `0` cannot be combined with `cooldown_with` (a group is released whole). Set it with `bentoo overlay cooldown set` and drop it with `unset` instead of editing the file (see the cooldown commands below). It replaced `cooldown_exempt`, which now fails the load naming its replacement. |
 | `cooldown_reason` | Why the record does not wait the block's days. Required with any `cooldown_days`, and refused without one — a shorter wait trades away the users' protection, so the registry records why. |
 | `vendor_subdir` | Directory, relative to the source archive's top directory, holding `go.mod`, for a Go module below its repository root. The generated vendor tarball holds `<top>/<vendor_subdir>/vendor`. A clean relative path; absent means `go.mod` is at the top. |
+| `mirror_distfile` | `true` makes `--apply` upload the bump's source archive to this overlay's distfile host before it publishes the ebuild. For an upstream that does not always serve the same bytes for one version. See [Mirrored archives](#mirrored-archives). |
 | `comments` | The record's documentation, as its last field — see [The record model](#the-record-model). |
 | `revision` | The `-rN` suffix to write on a freshly bumped ebuild. Only for multi-slot packages that use the revision to tell their SLOTs apart — see [Multi-slot packages](#multi-slot-packages). Absent/`0` writes a plain PV, which is what an ordinary package wants. |
 
@@ -2440,6 +2441,40 @@ of an `--apply` run.
 
 Out of scope: npm and cargo vendoring, packages that need another generator
 first, and the ebuild edit for a stale pinned tarball.
+
+#### Mirrored archives
+
+GitLab keeps one snapshot archive per commit and can serve it with different
+bytes from one day to the next. The Manifest then no longer matches, and every
+user's fetch fails until the archive heals. A second address that holds the
+digested bytes avoids that: Portage tries the next one when a file does not
+verify.
+
+A record with `mirror_distfile = true` keeps that copy up to date. The ebuild
+must list the archive at both addresses, under one name, in every version:
+
+```bash
+SRC_URI="https://gitlab.freedesktop.org/mesa/mesa/-/archive/${GIT_COMMIT}/mesa-${GIT_COMMIT}.tar.gz -> ${MY_P}.tar.gz
+	https://distfiles.obentoo.org/${MY_P}.tar.gz"
+```
+
+The hosts are those of `autoupdate.vendor.hosts` and the upload is
+`autoupdate.vendor.upload_command`, as for a vendor tarball.
+
+| The host… | What happens |
+|-----------|--------------|
+| already serves the file | It is downloaded from there and is what the Manifest digests. Two packages built from one archive (`mesa`, `mesa_clc`) therefore agree, and only the first uploads. |
+| answers 404 | The archive comes from upstream. `--check` keeps it in the staged tree and says it is not mirrored yet; `--apply` uploads it, downloads it again, compares the SHA512 and only then publishes. Without an upload command the result is `Upload pending`. |
+| serves other bytes when `--apply` comes to upload | Nothing is overwritten and nothing is published. Run `--check --llm --force <cat/pkg>` again, which validates the served file. |
+| gives no answer when `--apply` comes to upload | Nothing is uploaded or published. |
+
+If upstream does not serve the archive and nobody uploaded it, the manifest
+step fails without asking for the copy, which would leave a 404 in the CDN's
+cache. An ebuild that does not list exactly one archive at both addresses is
+bumped as if the field were absent, with a WARN.
+
+When `--clean` removes the last ebuild that used a copy, its address is
+printed. bentoo never deletes it.
 
 #### A checkout behind its upstream
 

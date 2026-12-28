@@ -354,7 +354,10 @@ func checkResult(pkg, version string, local *ApplyResult, depth validate.DepthDe
 		DepthReason:    local.DepthReason,
 		Gates:          gates,
 	}
-	if local.Vendor.Generated {
+	switch {
+	case local.Vendor.Mirror:
+		res.Notes = append(res.Notes, MirrorPendingNote)
+	case local.Vendor.Generated:
 		res.Notes = append(res.Notes, VendorGeneratedNote)
 	}
 	if len(local.PublishedWith) > 0 {
@@ -376,6 +379,11 @@ func publishedWithNote(cpvs []string) string {
 const VendorGeneratedNote = "vendor tarball generated locally, not uploaded; " +
 	"--apply uploads it with autoupdate.vendor.upload_command before publishing, " +
 	"or asks for a manual upload when none is configured"
+
+// MirrorPendingNote marks a check of a mirror_distfile record whose archive is
+// not on this overlay's host yet: a check never uploads.
+const MirrorPendingNote = "the source archive is not mirrored yet; " +
+	"--apply uploads the copy these gates read, with autoupdate.vendor.upload_command, before publishing"
 
 // checkSkipped is the answer for a package no gate could be run for at all.
 //

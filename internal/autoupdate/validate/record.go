@@ -168,6 +168,10 @@ type StageRecord struct {
 	// Empty on a record written before the field existed, which is not promoted
 	// while VendorUnpublished is set.
 	VendorURI string `json:"vendor_uri,omitempty"`
+	// VendorMirror says VendorUnpublished is a copy of an upstream archive, not
+	// a generated tarball, so a different file already served under its name is
+	// never overwritten.
+	VendorMirror bool `json:"vendor_mirror,omitempty"`
 
 	// PublishedWith lists the category/package-version of every coupled
 	// candidate of the same run the gates ran without: it was not installed
@@ -223,6 +227,7 @@ type stageRecordWire struct {
 	CandidateDistfile  *string      `json:"candidate_distfile_digest,omitempty"`
 	VendorUnpublished  string       `json:"vendor_unpublished,omitempty"`
 	VendorURI          string       `json:"vendor_uri,omitempty"`
+	VendorMirror       bool         `json:"vendor_mirror,omitempty"`
 	PublishedWith      []string     `json:"published_with,omitempty"`
 	Repaired           string       `json:"repaired,omitempty"`
 	Backend            string       `json:"backend,omitempty"`
@@ -276,6 +281,7 @@ func WriteStageRecord(stagedRoot string, rec StageRecord) error {
 		CandidateDistfile:  rec.CandidateDistfileDigest,
 		VendorUnpublished:  rec.VendorUnpublished,
 		VendorURI:          rec.VendorURI,
+		VendorMirror:       rec.VendorMirror,
 		PublishedWith:      rec.PublishedWith,
 		Repaired:           rec.Repaired,
 		Backend:            rec.Backend,
@@ -362,6 +368,7 @@ func ReadStageRecord(stagedRoot string) (StageRecord, error) {
 		CandidateDistfileDigest: wire.CandidateDistfile,
 		VendorUnpublished:       wire.VendorUnpublished,
 		VendorURI:               wire.VendorURI,
+		VendorMirror:            wire.VendorMirror,
 		PublishedWith:           wire.PublishedWith,
 		Repaired:                wire.Repaired,
 		Backend:                 wire.Backend,
