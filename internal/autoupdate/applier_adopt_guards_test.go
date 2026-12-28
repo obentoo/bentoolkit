@@ -78,6 +78,7 @@ func TestApplyAdoptedTreeRefusesPackageFilesTheOverlayDoesNotCarry(t *testing.T)
 		{name: "published metadata.xml alone promotes", published: map[string]string{"metadata.xml": "<pkgmetadata/>\n"}},
 		{name: "patch only in the staged tree", staged: map[string]string{"files/sub/fix.patch": "new\n"}, want: "files/sub"},
 		{name: "patch edited in the staged tree", published: map[string]string{patch: "old\n"}, staged: map[string]string{patch: "new\n"}, want: patch},
+		{name: "patch edited while a published ebuild uses it", published: map[string]string{patch: "old\n", "gst-plugins-qt6-1.20.0.ebuild": `PATCHES=( "${FILESDIR}"/a.patch )`}, staged: map[string]string{patch: "new\n"}, want: "do not overwrite it"},
 		{name: "patch removed from the staged tree promotes", published: map[string]string{patch: "old\n"}},
 		{name: "patch removed while the candidate globs FILESDIR", published: map[string]string{patch: "old\n"}, line: `PATCHES=( "${FILESDIR}"/*.patch )`, want: patch},
 		// edk2 202611, 2026-11-26: the candidate dropped a patch only older

@@ -54,6 +54,12 @@ func runTests(m *testing.M) int {
 		fmt.Fprintf(os.Stderr, "TestMain: setting %s: %v\n", advisoryLookupEnv, err)
 		return 1
 	}
+	// portageq answers with this instead of the host's own scratch directory,
+	// where the operator's runs work.
+	if err := os.Setenv("PORTAGE_TMPDIR", state); err != nil {
+		fmt.Fprintf(os.Stderr, "TestMain: setting PORTAGE_TMPDIR: %v\n", err)
+		return 1
+	}
 	if err := os.Setenv(testStateIsolatedEnv, "1"); err != nil {
 		fmt.Fprintf(os.Stderr, "TestMain: setting %s: %v\n", testStateIsolatedEnv, err)
 		return 1

@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"sort"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate/ebuilds"
 	"github.com/obentoo/bentoolkit/internal/common/distfiles"
 	"github.com/obentoo/bentoolkit/internal/common/procgroup"
+	"github.com/obentoo/bentoolkit/internal/common/scratch"
 	"github.com/obentoo/bentoolkit/internal/common/tui"
 )
 
@@ -55,7 +55,7 @@ func (s *sweeper) runStagedManifestIn(ctx context.Context, suppliedDistdir, stag
 		// which is what os.MkdirTemp already means by an empty root.
 		sandboxRoot := fixSandboxRoot(ctx)
 		var err error
-		distdir, err = os.MkdirTemp(sandboxRoot, "bentoo-staged-distfiles-")
+		distdir, err = scratch.Make(sandboxRoot, scratchStagedDistfiles, s.log)
 		if err != nil {
 			return "", fmt.Errorf("%w: creating a private distdir for %s-%s under %q: %w",
 				ErrManifestFailed, pkg, version, sandboxRoot, err)

@@ -9,6 +9,16 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Fixed
+
+- `--repair` no longer offers to copy a changed file over one that another published
+  ebuild uses. It says which ebuild uses it and asks for the file to be renamed;
+  before, a yes gave the older version a patch made for the new one.
+- Distfile and source directories that a run could not delete, because the machine
+  crashed or the process was killed, are deleted by a later run once they are a day
+  old. A directory whose run is still alive is never touched. A host crash had left
+  twelve of them in `/var/tmp`.
+
 ## [0.69.0] - 2026-12-27
 
 ### Changed

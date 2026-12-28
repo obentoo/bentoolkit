@@ -3,9 +3,9 @@ package autoupdate
 import (
 	"cmp"
 	"context"
-	"os"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate/llm"
+	"github.com/obentoo/bentoolkit/internal/common/scratch"
 )
 
 // failedSources is the unpacked source tree of a failed build, held for as long
@@ -52,14 +52,14 @@ func (a *Applier) fetchEnvironmentSources(ctx context.Context, pkg, version stri
 	if env == nil || into.dir != "" {
 		return
 	}
-	dir, err := os.MkdirTemp(cmp.Or(fixSandboxRoot(ctx), "/var/tmp"), "bentoo-sources-*")
+	dir, err := scratch.Make(cmp.Or(fixSandboxRoot(ctx), "/var/tmp"), scratchSources, a.logger())
 	if err != nil {
 		a.logger().Warn("build gates: no directory for the failed build's sources; the build fixer works without them",
 			"package", pkg, "version", version, "err", err)
 		return
 	}
 	discard := func() {
-		if err := os.RemoveAll(dir); err != nil {
+		if err := scratch.Remove(dir); err != nil {
 			a.logger().Warn("build gates: the copied sources could not be deleted", "path", dir, "err", err)
 		}
 	}

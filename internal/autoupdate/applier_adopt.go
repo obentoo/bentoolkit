@@ -70,11 +70,15 @@ func (r *applyRun) adoptCandidate(root string) error {
 		return fmt.Errorf("adopting the staged tree %s for %s-%s: comparing its package files with the published overlay: %w", root, r.pkg, r.newVersion, err)
 	}
 	if len(diffs) > 0 {
+		shared, err := publishedUsers(published.pkgDir, diffs)
+		if err != nil {
+			return fmt.Errorf("adopting the staged tree %s for %s-%s: looking for the published ebuilds that use its changed files: %w", root, r.pkg, r.newVersion, err)
+		}
 		return fmt.Errorf("adopting the staged tree %s for %s-%s: %s from the published package directory %s, "+
 			"and promotion publishes only the ebuild and its Manifest, so the gates would pass on files the overlay "+
 			"does not carry; copy the change into the published package directory by hand (%s), then repair again",
 			root, r.pkg, r.newVersion, describeDifferences(diffs), published.pkgDir,
-			copyInstructions(cand.pkgDir, published.pkgDir, diffs))
+			copyInstructions(planFileCopies(cand.pkgDir, published.pkgDir, diffs, shared)))
 	}
 	return nil
 }
@@ -89,11 +93,9 @@ func describeDifferences(diffs []string) string {
 	return fmt.Sprintf("%d paths differ (%s)", len(diffs), strings.Join(diffs, ", "))
 }
 
-// copyInstructions spells out, per differing path, what the operator runs: a
-// cp for a regular file the staged tree carries, a note for anything else (a
-// directory, a published-only file a FILESDIR path of the candidate reaches).
-func copyInstructions(stagedPkgDir, publishedPkgDir string, diffs []string) string {
-	plan := planFileCopies(stagedPkgDir, publishedPkgDir, diffs)
+// copyInstructions spells out what the operator runs for each path of plan: a
+// cp or a mkdir -p, or the note of a path that is left to them.
+func copyInstructions(plan []StagedFileCopy) string {
 	steps := make([]string, 0, len(plan))
 	for _, c := range plan {
 		switch c.Action {
