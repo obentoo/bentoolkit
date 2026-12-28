@@ -9,6 +9,8 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-12-28
+
 ### Added
 
 - `mirror_distfile`: when GitLab serves a wrong archive for a commit (a zip under a
@@ -4060,7 +4062,8 @@ below for why that is a measurement rather than a hope.
   existing fixer messages are byte for byte what they were, because a review
   told "claude fixer aborted" would be told about an operation it never ran.
 
-[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.71.0...HEAD
+[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.72.0...HEAD
+[0.72.0]: https://github.com/obentoo/bentoolkit/compare/v0.71.0...v0.72.0
 [0.71.0]: https://github.com/obentoo/bentoolkit/compare/v0.70.0...v0.71.0
 [0.70.0]: https://github.com/obentoo/bentoolkit/compare/v0.69.0...v0.70.0
 [0.69.0]: https://github.com/obentoo/bentoolkit/compare/v0.68.0...v0.69.0
