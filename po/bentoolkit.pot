@@ -3840,6 +3840,10 @@ msgstr ""
 msgid "LLM fixer repaired %s-%s using %s: %s"
 msgstr ""
 
+#: internal/autoupdate/applier_crates_refresh.go
+msgid "%s-%s: CRATES rewritten from Cargo.lock (%d added, %d removed)"
+msgstr ""
+
 #: internal/autoupdate/applier_gates.go
 msgid "the %s gate failed for %s-%s; invoking the LLM build fixer to repair the staged ebuild"
 msgstr ""

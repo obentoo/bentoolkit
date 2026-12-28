@@ -58,6 +58,7 @@ const (
 	scratchFixDistfiles    = "bentoo-fix-distfiles-"
 	scratchReviewDistfiles = "bentoo-review-distfiles-"
 	scratchSources         = "bentoo-sources-"
+	scratchCargoLock       = "bentoo-cargo-lock-"
 )
 
 // qaCheckTimeout bounds the advisory `pkgcheck scan` run after an LLM fix. It is
@@ -211,6 +212,10 @@ type ApplyResult struct {
 	// for `bentoo overlay add --autoupdate`, which will then not stage them.
 	// The bump itself is published either way. Empty when they were recorded.
 	RecordWarning string
+	// CratesNote says what the manifest step did about a CRATES list that did
+	// not cover the release's Cargo.lock: rewrote it, or why it did not. Empty
+	// when the list was current or could not be compared.
+	CratesNote string
 	// Remirrored is set when the bump is a re-mirror: ::gentoo's ebuild with
 	// our python3_15 change re-applied, in place of a mirror ::gentoo overtook.
 	Remirrored bool
@@ -1873,7 +1878,7 @@ func (r *applyRun) gateAndPromote(ctx context.Context) (*ApplyResult, error) {
 	// the slot: a gate added ABOVE that line instead of below it would silently
 	// undo the move below, and the state's meaning — "passed the static gates" —
 	// would quietly go back to "the manifest ran".
-	r.gates = a.runStaticGates(ctx, r.cand, pkg, r.newVersion)
+	r.gates = withCratesNote(a.runStaticGates(ctx, r.cand, pkg, r.newVersion), result)
 
 	// Update status to validated.
 	//
@@ -2934,6 +2939,8 @@ func literalReplacement(value string) string {
 func (a *Applier) runManifestWithFix(ctx context.Context, cand candidatePaths, pkg, version string, result *ApplyResult) (string, error) {
 	distdir, err := a.runManifestAndFix(ctx, cand, pkg, version, result)
 	if err == nil {
+		// Before the digest checks, so they read the Manifest that is kept.
+		a.refreshCrates(ctx, cand, pkg, version, distdir, result)
 		// After the fixer, never before it: a digest that disagrees with
 		// ::gentoo is not a broken ebuild for an agent to edit around.
 		err = a.crossCheckGentooDigests(cand.pkgDir, pkg)

@@ -1390,9 +1390,39 @@ is SKIPPED with a WARN and the bump goes on: mesa names crates and ships no
 lock. It does not check `-vendor` tarballs or pins kept in other variables,
 such as a git submodule's commit.
 
-To refresh a list, run `pycargoebuild -i <ebuild> <extracted source dir>`,
-except for an ebuild with a `-crates` tarball: there, change the pins and add
-the missing crates by hand, or build a new tarball.
+##### Stale CRATES are rewritten
+
+With `app-portage/pycargoebuild` installed, a stale `CRATES` is rewritten in the
+staged copy right after the manifest step: the tool gets the release's
+`Cargo.lock`, downloads the new crates, checks each against the lock's checksum
+and updates `CRATES` and the crates' `LICENSE+=`. The package is then manifested
+again and the gate compares the result. Its reason says what changed
+(`CRATES was rewritten from …/Cargo.lock by pycargoebuild: 51 added, 51
+removed`), and such a bump needs no review of its own.
+
+The list stays as it was, and the gate fails with the reason, when:
+
+- a git dependency moved too: `GIT_CRATES` is changed by hand;
+- the ebuild fetches a `-crates` tarball, which has to be built again;
+- the ebuild lacks the line `# Dependent crate licenses` above the crates'
+  `LICENSE+=`, so their licences could not be updated;
+- the ebuild lists crates of a second `Cargo.lock` of the release;
+- `pycargoebuild` is not installed or fails (10 minutes at most), or the new
+  Manifest cannot be made.
+
+A tree kept for `--repair` is never rewritten. To do it by hand, run
+`pycargoebuild -i <ebuild> <extracted source dir>`.
+
+##### The minimum Rust
+
+A list that covers the lock is also compared with `RUST_MIN_VER`, or with
+`cargo.eclass`'s default when the ebuild sets none. The gate fails when a crate
+declares a newer `rust-version`: Portage would accept a compiler that cargo then
+refuses. The finding names the crate and the value to write
+(`faster-hex-2.1.0 needs Rust 1.95.0: set RUST_MIN_VER="1.95.0"`). Set it in the
+published ebuild and run the check again: a bump copies it. Crates that only
+build on another platform (`windows-*`, `winapi`, `wasip*`…) do not count, and
+crates inside a `-crates` tarball are not read.
 
 #### What the option gate reads
 

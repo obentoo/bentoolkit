@@ -4514,6 +4514,10 @@ msgstr "повторная проверка манифеста для %s-%s пр
 msgid "LLM fixer repaired %s-%s using %s: %s"
 msgstr "LLM-фиксер исправил %s-%s с помощью %s: %s"
 
+#: internal/autoupdate/applier_crates_refresh.go
+msgid "%s-%s: CRATES rewritten from Cargo.lock (%d added, %d removed)"
+msgstr "%s-%s: CRATES переписан по Cargo.lock (добавлено: %d, удалено: %d)"
+
 #: internal/autoupdate/applier_gates.go
 msgid "the %s gate failed for %s-%s; invoking the LLM build fixer to repair the staged ebuild"
 msgstr "шлюз %s не прошел для %s-%s; вызывается инструмент исправления сборки LLM для восстановления подготовленного ebuild"

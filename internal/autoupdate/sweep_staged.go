@@ -153,11 +153,7 @@ func (s *sweeper) runStagedManifestIn(ctx context.Context, suppliedDistdir, stag
 	// already done, so the ordinary path's argv stays exactly what it was.
 	// An adopted repair tree is the other complete Manifest: forced too, or
 	// pkgdev fetches nothing and the gates read no archive of the candidate.
-	args := []string{"manifest"}
-	if supplied || s.forceManifest {
-		args = append(args, "--force")
-	}
-	args = append(args, "--distdir", distdir)
+	args := s.stagedManifestArgs(supplied, distdir)
 
 	// pkgdev discovers the ebuild from its own working directory, so cmd.Dir is
 	// what decides WHICH package is manifested. Anything but the staged directory
@@ -217,6 +213,15 @@ func (s *sweeper) runStagedManifestIn(ctx context.Context, suppliedDistdir, stag
 		return distdir, fmt.Errorf("%w: staged manifest for %s-%s: %w", ErrManifestFailed, pkg, version, err)
 	}
 	return distdir, nil
+}
+
+// stagedManifestArgs is the pkgdev argv of the staged manifest step.
+func (s *sweeper) stagedManifestArgs(supplied bool, distdir string) []string {
+	args := []string{"manifest"}
+	if (supplied || s.forceManifest) && !s.completeManifest {
+		args = append(args, "--force")
+	}
+	return append(args, "--distdir", distdir)
 }
 
 // seedStagedDistdir puts the expected distfiles src holds into the private

@@ -4298,6 +4298,10 @@ msgstr "%s-%s 的清单重新检查已通过，无需编辑 ebuild"
 msgid "LLM fixer repaired %s-%s using %s: %s"
 msgstr "LLM 修复工具使用 %s 修复了 %s-%s：%s"
 
+#: internal/autoupdate/applier_crates_refresh.go
+msgid "%s-%s: CRATES rewritten from Cargo.lock (%d added, %d removed)"
+msgstr "%s-%s：已根据 Cargo.lock 重写 CRATES（新增 %d 个，移除 %d 个）"
+
 #: internal/autoupdate/applier_gates.go
 msgid "the %s gate failed for %s-%s; invoking the LLM build fixer to repair the staged ebuild"
 msgstr "%s 关卡对 %s-%s 失败；正在调用 LLM 构建修复工具来修复已暂存的 ebuild"

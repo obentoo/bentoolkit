@@ -4409,6 +4409,10 @@ msgstr "a nova verificação do manifesto foi aprovada para %s-%s sem uma ediç�
 msgid "LLM fixer repaired %s-%s using %s: %s"
 msgstr "O reparador LLM corrigiu %s-%s usando %s: %s"
 
+#: internal/autoupdate/applier_crates_refresh.go
+msgid "%s-%s: CRATES rewritten from Cargo.lock (%d added, %d removed)"
+msgstr "%s-%s: CRATES reescrito a partir do Cargo.lock (%d adicionados, %d removidos)"
+
 #: internal/autoupdate/applier_gates.go
 msgid "the %s gate failed for %s-%s; invoking the LLM build fixer to repair the staged ebuild"
 msgstr "o gate %s falhou para %s-%s; invocando o reparador de compilação LLM para corrigir o ebuild de staging"
