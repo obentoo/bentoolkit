@@ -9,6 +9,8 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+## [0.73.0] - 2026-12-29
+
 ### Added
 
 - `--apply` publishes the files under `files/` that a proven bump uses and the overlay
