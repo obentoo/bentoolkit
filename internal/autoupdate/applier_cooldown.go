@@ -366,6 +366,10 @@ func (a *Applier) retireSuperseded(ctx context.Context, key, newVersion string, 
 		return
 	}
 	result.CooldownRetired = append(result.CooldownRetired, gone...)
+	// A coupled one's --clean ran before its batch was done and listed them.
+	for _, v := range gone {
+		delete(result.CleanKept, v)
+	}
 	for _, v := range gone {
 		a.logger().Info("cooldown: superseded candidate retired", "package", atom, "version", v, "by", newVersion)
 	}

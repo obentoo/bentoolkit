@@ -1343,10 +1343,13 @@ there too, although its proof holds: see
 tree it adopts the same way and publishes nothing either. `--revive` proves the revived bump first, the way the check does, and then
 publishes it, unless an LLM repaired it.
 
-An apply publishes the ebuild and its Manifest, never `files/`. So it refuses a
-proven ebuild that uses a file whose staged copy is not the published one, and
-names the `cp` that publishes it. When a published ebuild may use the current
-copy too, it says to publish the change under a new name instead.
+An apply publishes the ebuild, its Manifest and the files under `files/` that the
+ebuild uses and only the staged tree has. Such a file is published with the bytes
+the gates read, or not at all: the proof holds its digest. It never overwrites a
+file. So it refuses a proven ebuild that uses a file whose staged copy differs
+from the published one, and names the `cp` that publishes it. When a published
+ebuild may use the current copy too, it says to publish the change under a new
+name instead.
 
 A bump that requires another bump of the same batch (`requires`) is proved
 only once that one is published: the first check reports it as WAIT, the
@@ -2249,6 +2252,18 @@ the repair first, use `--repair <cat/pkg>`: a bump that passes after your own
 session needs no second review. Running `--check --llm` again discards the
 repaired tree and starts over.
 
+The fixer can only read and edit files, so bentoo completes its repair before the
+gates run again:
+
+- When the fixer edited a file under `files/` that a published ebuild uses too,
+  bentoo saves the edit under a name with the new version
+  (`netdata-2.13.0-system-libs.patch` becomes `netdata-2.13.2-system-libs.patch`),
+  points the candidate at it and puts the original back. The repair's summary names
+  the file, and `--apply` publishes it. A name the ebuild builds from anything but
+  a literal, `${PN}` or `$PN` is left as the fixer wrote it.
+- When the fixer edited the ebuild, its Manifest is regenerated, since `SRC_URI` may
+  name other archives now.
+
 The fixer reads the sources of the failed build, rejected hunks included. When
 the build ran in a VM or container they are copied to this host for as long as
 the fixer runs: regular files only, up to 4 GiB. A larger tree, or a copy that
@@ -2332,7 +2347,11 @@ and changes nothing. On `y`, `claude` runs in the foreground in the staged
 package directory, seeded with the bundle. When the bundle names the build
 fixer's session, that session is resumed as a fork (`--resume <id>
 --fork-session`), so the conversation starts from what the fixer already read
-and tried, and the fixer's own record is left as it was:
+and tried, and the fixer's own record is left as it was. With
+`autoupdate.llm.kyomei` that session is recorded in the directory kyomei serves,
+so the repair session runs with that `CLAUDE_CONFIG_DIR`, account and settings. A
+session that is no longer recorded, or whose account kyomei cannot deliver, is not
+resumed: the repair session starts from the bundle, in your own directory:
 
 - permission mode `default`: every command, fetch and edit is asked for;
   `--dangerously-skip-permissions`, `bypassPermissions`, `acceptEdits` and
@@ -2358,7 +2377,7 @@ tree as the session left it and mark the bundle, exit 1: bentoo received
 SIGTERM or SIGHUP during the session (run `--repair` again), or the run was
 interrupted before it.
 
-`--apply` publishes only the ebuild and its Manifest. A repair that changes
+A `--repair` session is stricter than an LLM repair. One that changes
 or adds a file under `files/`, or changes `metadata.xml`, in the staged tree
 cannot be adopted until the published package directory carries the same
 bytes. So once the session has ended, and before the re-validation, `--repair`

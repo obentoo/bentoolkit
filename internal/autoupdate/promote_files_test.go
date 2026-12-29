@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -24,13 +25,15 @@ func writePackageFiles(t *testing.T, dir string, files map[string]string) {
 	}
 }
 
-func TestRefuseUnpublishedFiles(t *testing.T) {
+func TestPackageFilesToPublish(t *testing.T) {
 	const uses = `PATCHES=( "${FILESDIR}"/fix.patch )`
 	for _, tc := range []struct {
 		name              string
 		staged, published map[string]string
 		// want are the parts of the refusal; none means the bump may go out.
 		want []string
+		// publishes are the new files that go out with it.
+		publishes []string
 	}{
 		{name: "the same bytes",
 			staged:    map[string]string{"files/fix.patch": "a"},
@@ -50,7 +53,7 @@ func TestRefuseUnpublishedFiles(t *testing.T) {
 		{name: "a patch only the staged tree has",
 			staged:    map[string]string{"files/fix.patch": "new"},
 			published: map[string]string{"foo-1.ebuild": "EAPI=8"},
-			want:      []string{"files/fix.patch differs", "cp "}},
+			publishes: []string{"files/fix.patch"}},
 		{name: "a file the candidate does not use",
 			staged:    map[string]string{"files/fix.patch": "a", "files/other.patch": "x", "metadata.xml": "old"},
 			published: map[string]string{"files/fix.patch": "a", "files/later.patch": "y", "metadata.xml": "new"}},
@@ -60,11 +63,18 @@ func TestRefuseUnpublishedFiles(t *testing.T) {
 			writePackageFiles(t, staged, tc.staged)
 			writePackageFiles(t, published, tc.published)
 
-			err := refuseUnpublishedFiles(staged, published, []byte(uses), "app-misc/foo", "2")
+			plan, err := packageFilesToPublish(staged, published, []byte(uses), "app-misc/foo", "2")
 
 			if len(tc.want) == 0 {
 				if err != nil {
 					t.Fatalf("refused: %v", err)
+				}
+				var got []string
+				for _, c := range plan {
+					got = append(got, c.Rel)
+				}
+				if !slices.Equal(got, tc.publishes) {
+					t.Fatalf("publishes %v, want %v", got, tc.publishes)
 				}
 				return
 			}
