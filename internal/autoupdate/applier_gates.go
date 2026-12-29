@@ -1038,6 +1038,12 @@ func (a *Applier) repairBuildGatesAndRerun(ctx context.Context, cand candidatePa
 	a.reporter.Log("info", fixLine)
 
 	a.fetchEnvironmentSources(ctx, pkg, version, &first.sources)
+	// Read to tell whether the fixer touched the ebuild; an unreadable one only
+	// costs a Manifest run that changes nothing.
+	ebuildBefore, beforeErr := os.ReadFile(cand.ebuildPath)
+	if beforeErr != nil {
+		a.logger().Debug("build fix: the staged ebuild could not be read before the repair", "package", pkg, "version", version, "err", beforeErr)
+	}
 	progress, progressDone := a.agentProgress(pkg)
 	fixRes, fixErr := withSlot(ctx, a.slots.llm, func() (fixer.BuildFixResult, error) {
 		return a.buildFixer.FixBuild(ctx, fixer.BuildFixRequest{
@@ -1082,6 +1088,14 @@ func (a *Applier) repairBuildGatesAndRerun(ctx context.Context, cand candidatePa
 	// The authoritative re-run: bentoo's own build of the same gates, never
 	// the agent's account of what it did.
 	a.substage(result, pkg, "re-check")
+	summary = strings.Join(append([]string{summary}, a.separateSharedFiles(cand, pkg, version)...), "; ")
+	releaseDistdir, manifestErr := a.remanifestRepaired(ctx, &cand, pkg, version, ebuildBefore, result)
+	defer releaseDistdir()
+	if manifestErr != nil {
+		return nil, fmt.Errorf("%w (the build fixer edited the staged ebuild and its Manifest could not be regenerated, so the %s gate was not re-run: %v)",
+			first.err, gate, manifestErr) //nolint:errorlint // secondary error is context; the build failure is the cause
+	}
+	req.Distdir = a.staticGateDistdir(cand)
 	// The verdict pass, in a fresh environment with the fixer's edit shipped in.
 	if env := a.environment(); env != nil {
 		missing, err := a.prepareEnvironment(ctx, env, cand, pkg, version)

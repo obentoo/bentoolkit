@@ -461,6 +461,10 @@ func (a *Applier) reusableStagedTree(pkg, newVersion string, inputs stagedInputs
 		return stagedReuse{root: root, reason: review, repaired: record.Repaired, needsReview: true}
 	}
 
+	// Never nil: nil would say the gates ran in this apply.
+	cand.provenFiles = map[string]string{}
+	maps.Copy(cand.provenFiles, record.PackageFiles)
+
 	return stagedReuse{
 		root:     root,
 		cand:     cand,
@@ -582,6 +586,10 @@ func (a *Applier) recordStagedProof(ctx context.Context, root, pkg, version stri
 	// evidence on the next run: the whole reuse saving switched off with nothing
 	// in the output saying why. The named constant rather than a literal is that
 	// spelling being fixed in one place.
+	var newFiles map[string]string
+	if validatedEbuild != "" {
+		newFiles = a.newPackageFiles(root, pkg, version)
+	}
 	err := validate.WriteStageRecord(root, validate.StageRecord{
 		Package:                 pkg,
 		Version:                 version,
@@ -590,6 +598,7 @@ func (a *Applier) recordStagedProof(ctx context.Context, root, pkg, version stri
 		Gates:                   gates,
 		EbuildDigest:            inputs.ebuild,
 		ValidatedDigest:         a.validatedDigest(validatedEbuild, pkg, version),
+		PackageFiles:            newFiles,
 		SubstitutionDigest:      inputs.substitutions,
 		DistfileDigest:          inputs.distfile,
 		CandidateDistfileDigest: a.recordedCandidateDistfile(root, pkg, version, inputs),

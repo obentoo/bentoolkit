@@ -131,6 +131,11 @@ type StageRecord struct {
 	// ebuild edited after its proof no longer matches and is validated again.
 	ValidatedDigest string `json:"validated_digest,omitempty"`
 
+	// PackageFiles is the digest, as the gates read it, of each file under
+	// files/ the candidate uses and the published package lacks, by path. The
+	// promotion publishes those files, and only with these bytes.
+	PackageFiles map[string]string `json:"package_files,omitempty"`
+
 	// SubstitutionDigest covers the per-package rewrites the applier applies to
 	// the staged candidate after staging it (a tracked commit hash, an auxiliary
 	// variable). It is empty when the bump declares none, which is the ordinary
@@ -215,26 +220,27 @@ type StageRecord struct {
 const BackendHost = "host"
 
 type stageRecordWire struct {
-	Package            string       `json:"package,omitempty"`
-	Version            string       `json:"version,omitempty"`
-	ProducedBy         string       `json:"produced_by,omitempty"`
-	Depth              string       `json:"depth"`
-	Gates              []GateResult `json:"gates"`
-	EbuildDigest       string       `json:"ebuild_digest"`
-	ValidatedDigest    string       `json:"validated_digest,omitempty"`
-	SubstitutionDigest string       `json:"substitution_digest,omitempty"`
-	DistfileDigest     string       `json:"distfile_digest,omitempty"`
-	CandidateDistfile  *string      `json:"candidate_distfile_digest,omitempty"`
-	VendorUnpublished  string       `json:"vendor_unpublished,omitempty"`
-	VendorURI          string       `json:"vendor_uri,omitempty"`
-	VendorMirror       bool         `json:"vendor_mirror,omitempty"`
-	PublishedWith      []string     `json:"published_with,omitempty"`
-	Repaired           string       `json:"repaired,omitempty"`
-	Backend            string       `json:"backend,omitempty"`
-	Environment        string       `json:"environment,omitempty"`
-	RecordedAt         time.Time    `json:"recorded_at,omitzero"`
-	State              string       `json:"state,omitempty"`
-	FreshEnvironment   bool         `json:"fresh_environment"`
+	Package            string            `json:"package,omitempty"`
+	Version            string            `json:"version,omitempty"`
+	ProducedBy         string            `json:"produced_by,omitempty"`
+	Depth              string            `json:"depth"`
+	Gates              []GateResult      `json:"gates"`
+	EbuildDigest       string            `json:"ebuild_digest"`
+	ValidatedDigest    string            `json:"validated_digest,omitempty"`
+	PackageFiles       map[string]string `json:"package_files,omitempty"`
+	SubstitutionDigest string            `json:"substitution_digest,omitempty"`
+	DistfileDigest     string            `json:"distfile_digest,omitempty"`
+	CandidateDistfile  *string           `json:"candidate_distfile_digest,omitempty"`
+	VendorUnpublished  string            `json:"vendor_unpublished,omitempty"`
+	VendorURI          string            `json:"vendor_uri,omitempty"`
+	VendorMirror       bool              `json:"vendor_mirror,omitempty"`
+	PublishedWith      []string          `json:"published_with,omitempty"`
+	Repaired           string            `json:"repaired,omitempty"`
+	Backend            string            `json:"backend,omitempty"`
+	Environment        string            `json:"environment,omitempty"`
+	RecordedAt         time.Time         `json:"recorded_at,omitzero"`
+	State              string            `json:"state,omitempty"`
+	FreshEnvironment   bool              `json:"fresh_environment"`
 }
 
 // StageRecordPath names the record of one staged tree. It is exported so an
@@ -276,6 +282,7 @@ func WriteStageRecord(stagedRoot string, rec StageRecord) error {
 		Gates:              rec.Gates,
 		EbuildDigest:       rec.EbuildDigest,
 		ValidatedDigest:    rec.ValidatedDigest,
+		PackageFiles:       rec.PackageFiles,
 		SubstitutionDigest: rec.SubstitutionDigest,
 		DistfileDigest:     rec.DistfileDigest,
 		CandidateDistfile:  rec.CandidateDistfileDigest,
@@ -363,6 +370,7 @@ func ReadStageRecord(stagedRoot string) (StageRecord, error) {
 		Gates:                   wire.Gates,
 		EbuildDigest:            wire.EbuildDigest,
 		ValidatedDigest:         wire.ValidatedDigest,
+		PackageFiles:            wire.PackageFiles,
 		SubstitutionDigest:      wire.SubstitutionDigest,
 		DistfileDigest:          wire.DistfileDigest,
 		CandidateDistfileDigest: wire.CandidateDistfile,

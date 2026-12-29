@@ -9,6 +9,25 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Added
+
+- `--apply` publishes the files under `files/` that a proven bump uses and the overlay
+  does not have yet, with the bytes the gates read. It still never overwrites one.
+
+### Fixed
+
+- An LLM repair of a patch another published ebuild uses is saved under a name of its
+  own, and the original is put back. The fixer cannot create files, so it edited the
+  shared patch in place, and the finished bump could not be published.
+- An LLM repair that changes the ebuild gets a new Manifest before the build runs
+  again. netdata 2.13.2 (2026-12-29) was repaired correctly and still failed, on an
+  archive its old Manifest did not name.
+- `--repair` resumes the fixer's session in the Claude directory that holds it. With
+  `autoupdate.llm.kyomei` it looked in the operator's own and ended at once with "No
+  conversation found". A session that is gone no longer stops the repair.
+- The apply report no longer lists as kept the older versions of a `cooldown_with`
+  group that the same run removed.
+
 ## [0.72.0] - 2026-12-28
 
 ### Added

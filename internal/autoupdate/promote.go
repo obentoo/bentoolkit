@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/obentoo/bentoolkit/internal/autoupdate/ebuilds"
 	"github.com/obentoo/bentoolkit/internal/common/distfiles"
@@ -73,6 +74,10 @@ type candidatePaths struct {
 	// runStaticGates call sites, so the directory rides with the bump it belongs
 	// to and the concurrency justification stays intact.
 	fetchedDistdir string
+	// provenFiles is set on a candidate promoted from an earlier run's proof:
+	// the digest of each new file under files/ that proof names, by path. Nil
+	// means the gates ran in this run.
+	provenFiles map[string]string
 }
 
 // candidateIn names the candidate's paths inside one repository root. It is the
@@ -114,17 +119,16 @@ func stagedCandidate(stagedRoot, pkg, version string) (candidatePaths, error) {
 // that takes them back again.
 //
 // It exists so the candidate is never in the published overlay while it is
-// unvalidated: copyEbuild used to write it there BEFORE the manifest step and
-// every gate, rolling it back afterwards. This overlay auto-commits and pushes,
-// and "we roll it back afterwards" is not "it was never there".
+// unvalidated: this overlay auto-commits and pushes, and "we roll it back
+// afterwards" is not "it was never there".
 //
 // The ebuild is written first, the Manifest second, and their rollbacks differ:
 //   - The ebuild did not exist before, so removing it restores the state — and
 //     MUST happen, since an ebuild no Manifest covers is one `--clean` deletes.
 //   - The Manifest DID exist, so removing it would destroy a file; its bytes are
-//     captured before the overwrite and put back if any later step fails. The
-//     capture is unconditional and doubles as a precondition: a Manifest that
-//     is not a regular file is refused before anything is overwritten.
+//     captured before the overwrite and put back if any later step fails.
+//   - A file under files/ that only the staged tree has goes before both and is
+//     removed again (packageFilesToPublish).
 //
 // The registry pin is NOT written here but by Apply after this returns, so an
 // incomplete promotion can never leave a pin aiming `--clean` at the only
@@ -166,7 +170,8 @@ func (a *Applier) promote(ctx context.Context, cand candidatePaths, pkg, version
 		return nil, err
 	}
 
-	if err := refuseUnpublishedFiles(cand.pkgDir, dst.pkgDir, body, pkg, version); err != nil {
+	newFiles, err := packageFilesToPublish(cand.pkgDir, dst.pkgDir, body, pkg, version)
+	if err != nil {
 		return nil, err
 	}
 
@@ -178,13 +183,20 @@ func (a *Applier) promote(ctx context.Context, cand candidatePaths, pkg, version
 		manifestPath: filepath.Join(dst.pkgDir, "Manifest"),
 	}
 
+	// The files the ebuild needs go first, so it is never there without them.
+	if err := promoted.publishPackageFiles(newFiles, dst.pkgDir, cand.provenFiles); err != nil {
+		promoted.undo(err)
+		return nil, err
+	}
+
 	// Published with no-clobber (fileutil.PublishNewFile links a synced
 	// temporary file to the name): an ebuild that appeared after the check
 	// above — or a dangling symlink the check could not see — is refused and
 	// left byte-identical, never replaced. The link is the only step that
-	// publishes anything, so a failure leaves the package directory exactly as
-	// it was, with no temporary file.
+	// publishes it, so a failure leaves no temporary file, and undo takes back
+	// the files published above.
 	if err := fileutil.PublishNewFile(dst.ebuildPath, body, publishedFileMode); err != nil {
+		promoted.undo(err)
 		if errors.Is(err, fs.ErrExist) {
 			return nil, fmt.Errorf("%w: %s (refusing to overwrite it with the validated %s-%s)", ErrEbuildExists, dst.ebuildPath, pkg, version)
 		}
@@ -269,6 +281,9 @@ type promotion struct {
 	// package directory returned. Before that there is nothing to remove.
 	ebuildPublished bool
 
+	// added holds the files and directories created under files/, in order.
+	added []string
+
 	// manifestExisted, manifestBefore and manifestMode are the captured previous
 	// state. manifestExisted false means the package directory had no Manifest, in
 	// which case undoing a published one is a removal rather than a restore.
@@ -323,6 +338,14 @@ func (p *promotion) undo(cause error) {
 			log.Warn("failed to remove the published ebuild after a promotion that did not complete "+
 				"(original error preserved); an ebuild no Manifest entry covers is an unclaimed ebuild that `--clean` deletes",
 				"path", p.ebuildPath, "package", p.pkg, "version", p.version, "err", err, "cause", cause)
+		}
+	}
+
+	// Newest first: a file before the directory made for it.
+	for _, path := range slices.Backward(p.added) {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			log.Warn("failed to remove a package file the promotion added after it did not complete (original error preserved)",
+				"path", path, "package", p.pkg, "version", p.version, "err", err, "cause", cause)
 		}
 	}
 

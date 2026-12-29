@@ -109,8 +109,9 @@ func (ar *autoupdateRun) runRepairFor(ctx context.Context, pkg, overlayPath, con
 	}
 
 	environ := os.Environ()
-	err = ar.runRepairSession(ctx, claudePath, repair.SessionEnv(environ, repairSecretEnvNames(environ, auCfg)), repair.SessionSpec{
-		Bundle:      b,
+	resumed, env := ar.resumeFixerSession(ctx, b, repair.SessionEnv(environ, repairSecretEnvNames(environ, auCfg)), kyomeiConfigToLLM(auCfg.LLM.Kyomei))
+	err = ar.runRepairSession(ctx, claudePath, env, repair.SessionSpec{
+		Bundle:      resumed,
 		PkgDir:      pkgDir,
 		OverlayPath: overlayPath,
 		Secrets:     secrets.Paths(),
