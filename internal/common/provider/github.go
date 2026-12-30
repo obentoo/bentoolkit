@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/obentoo/bentoolkit/internal/common/fileutil"
+	"github.com/obentoo/bentoolkit/internal/common/github"
 	"github.com/obentoo/bentoolkit/internal/common/httpx"
 )
 
@@ -23,6 +24,8 @@ type GitHubProvider struct {
 	Repository string // e.g., "gentoo/gentoo"
 	UserAgent  string
 	Token      string
+	// Tokens, when set, is used instead of Token.
+	Tokens     *github.Tokens
 	HTTPClient *http.Client
 	CacheDir   string
 	CacheTTL   time.Duration
@@ -54,6 +57,7 @@ func NewGitHubProvider(repoInfo *RepositoryInfo) (*GitHubProvider, error) {
 		Repository: repository,
 		UserAgent:  "bentoolkit/1.0",
 		Token:      repoInfo.Token,
+		Tokens:     repoInfo.GitHubTokens,
 		HTTPClient: &http.Client{
 			Timeout:   30 * time.Second,
 			Transport: httpx.BuildTransport(),
@@ -160,11 +164,7 @@ func (p *GitHubProvider) fetchPackageVersions(ctx context.Context, category, pkg
 	req.Header.Set("User-Agent", p.UserAgent)
 	req.Header.Set("Accept", "application/vnd.github.v3+json")
 
-	if p.Token != "" {
-		req.Header.Set("Authorization", "Bearer "+p.Token)
-	}
-
-	resp, err := p.HTTPClient.Do(req)
+	resp, err := p.do(req)
 	if err != nil {
 		return nil, fmt.Errorf("GitHub lookup %s/%s: %w", category, pkg, err)
 	}
@@ -300,6 +300,24 @@ func (p *GitHubProvider) saveToCache(category, pkg string, versions []string) {
 	_ = os.WriteFile(cacheFile, data, fileutil.CacheFileMode)
 }
 
+// do sends req with the provider's token, and again with the next one of Tokens
+// while GitHub refuses it.
+func (p *GitHubProvider) do(req *http.Request) (*http.Response, error) {
+	switch {
+	case p.Tokens != nil:
+		p.Tokens.Authorize(req)
+	case p.Token != "":
+		req.Header.Set("Authorization", "Bearer "+p.Token)
+	}
+	for {
+		resp, err := p.HTTPClient.Do(req)
+		if err != nil || !p.Tokens.Retry(req, resp.StatusCode) {
+			return resp, err
+		}
+		_ = resp.Body.Close()
+	}
+}
+
 // GetRateLimitInfo returns current rate limit status. The request is bound to
 // ctx: cancelling it aborts the lookup in flight, and the returned error wraps
 // ctx.Err().
@@ -313,11 +331,7 @@ func (p *GitHubProvider) GetRateLimitInfo(ctx context.Context) (remaining int, r
 
 	req.Header.Set("User-Agent", p.UserAgent)
 
-	if p.Token != "" {
-		req.Header.Set("Authorization", "Bearer "+p.Token)
-	}
-
-	resp, err := p.HTTPClient.Do(req)
+	resp, err := p.do(req)
 	if err != nil {
 		return 0, time.Time{}, fmt.Errorf("GitHub rate_limit request: %w", err)
 	}

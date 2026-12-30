@@ -136,6 +136,13 @@ BENTOO_SMTP_PASSWORD=your-smtp-password
 | ntfy auth token | `BENTOO_NTFY_TOKEN` |
 | SMTP password | `BENTOO_SMTP_PASSWORD` — enables PLAIN auth together with `[notify.email.smtp] user`; unresolvable means the mail is sent unauthenticated |
 
+`overlay autoupdate` and `overlay compare` try the next global GitHub token when GitHub
+refuses one (HTTP 401), in the order above, and continue without a token once all were
+refused. A `--token` or per-repository token is never replaced. Each refusal
+is a warning that names where the token came from. Avoid
+`export GITHUB_TOKEN="$(gh auth token)"` in a shell profile: `gh` renews its token, and
+the exported copy goes stale while it still hides the one in the secrets file.
+
 For `overlay compare` the GitHub token precedence is **`--token` flag >
 per-repo `BENTOO_REPO_<NAME>_TOKEN` > global `GITHUB_TOKEN`/`GH_TOKEN`**.
 

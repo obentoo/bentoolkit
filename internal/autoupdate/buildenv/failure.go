@@ -7,6 +7,14 @@ import (
 	"strings"
 )
 
+// useChangeHeading is what emerge prints when a dependency needs a USE setting
+// the environment's image does not have.
+const useChangeHeading = "The following USE changes are necessary to proceed:"
+
+// useChangeHint is what to do about it: the image's USE is fixed, and a refusal
+// for it says nothing about the candidate.
+const useChangeHint = "the image of this build environment has another USE for the package above; if this host has it as asked, prove the bump here with --build-backend host"
+
 // maxFailureLines bounds what an error message quotes of emerge's output.
 const maxFailureLines = 12
 
@@ -96,6 +104,9 @@ func (s *Session) emergeFailure(atom string, out []byte) string {
 	detail := tail(out)
 	if lines := failureLines(out); len(lines) > 0 {
 		detail = "\n" + strings.Join(lines, "\n")
+	}
+	if strings.Contains(string(out), useChangeHeading) {
+		detail += "\n" + useChangeHint
 	}
 	if s.logDir == "" || len(out) == 0 {
 		return detail

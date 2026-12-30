@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -224,12 +225,7 @@ func runCompare(cmd *cobra.Command, args []string, d *deps) error {
 		return err
 	}
 
-	// Token precedence lives in resolveRepoToken. An unreadable secrets file
-	// warns (once per run, through sw) and degrades to anonymous access rather
-	// than aborting the comparison.
-	resolvedToken, err := resolveRepoToken(compareToken, repoInfo.Token)
-	sw.note(err)
-	repoInfo.Token = resolvedToken
+	setCompareToken(log, sw, repoInfo)
 
 	// Create provider
 	prov, err := provider.NewProvider(repoInfo, compareClone)
@@ -332,11 +328,9 @@ func runCompare(cmd *cobra.Command, args []string, d *deps) error {
 		ProgressCallback:   printCompareProgress,
 	}
 	// A failure's text is recorded on the result and exported, and a transport
-	// error can echo the request, so the token this run resolved is scrubbed
+	// error can echo the request, so every token this run may send is scrubbed
 	// from it before anything reads it.
-	if resolvedToken != "" {
-		opts.Redact = []string{resolvedToken}
-	}
+	opts.Redact = compareRedactions(repoInfo)
 
 	report, err := overlay.CompareWithProvider(ctx, scanResult.Packages, prov, opts)
 	if err != nil {
@@ -816,6 +810,39 @@ func resolveRepoToken(flagToken, repoToken string) (string, error) {
 		return repoToken, nil
 	}
 	return github.ResolveToken()
+}
+
+// setCompareToken gives repoInfo the token of this run. The precedence lives in
+// resolveRepoToken. An unreadable secrets file warns (once per run, through sw)
+// and degrades to anonymous access rather than aborting the comparison.
+func setCompareToken(log *slog.Logger, sw *secretsWarning, repoInfo *provider.RepositoryInfo) {
+	useGlobalToken := compareToken == "" && repoInfo.Token == ""
+	resolvedToken, err := resolveRepoToken(compareToken, repoInfo.Token)
+	sw.note(err)
+	repoInfo.Token = resolvedToken
+	if useGlobalToken && err == nil {
+		repoInfo.GitHubTokens = globalGitHubTokens(log)
+	}
+}
+
+// compareRedactions is every token a comparison against repoInfo may send.
+func compareRedactions(repoInfo *provider.RepositoryInfo) []string {
+	tokens := repoInfo.GitHubTokens.Values()
+	if repoInfo.Token != "" && !slices.Contains(tokens, repoInfo.Token) {
+		tokens = append(tokens, repoInfo.Token)
+	}
+	return tokens
+}
+
+// globalGitHubTokens lists the global GitHub tokens, the one resolveRepoToken
+// chose first, so that a refused one gives way to the next. A token chosen for
+// this run or this repository has no substitute. It returns nil without any.
+func globalGitHubTokens(log *slog.Logger) *github.Tokens {
+	tokens, err := github.ResolveTokens()
+	if err != nil || len(tokens) == 0 {
+		return nil // resolveRepoToken reported the same error
+	}
+	return github.NewTokens(log, tokens...)
 }
 
 // registryInterruptedMsg is the one line an interrupted repository registry

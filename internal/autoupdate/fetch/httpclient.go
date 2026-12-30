@@ -18,8 +18,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/obentoo/bentoolkit/internal/common/github"
 	"github.com/obentoo/bentoolkit/internal/common/httpx"
 	"github.com/obentoo/bentoolkit/internal/common/logging"
+	"github.com/obentoo/bentoolkit/internal/common/secrets"
 	"github.com/obentoo/bentoolkit/internal/common/version"
 	"github.com/sony/gobreaker"
 )
@@ -193,8 +195,8 @@ type RetryableHTTPClient struct {
 	recordedDelays []time.Duration
 	// defaultHeaders are headers applied to all requests
 	defaultHeaders map[string]string
-	// githubToken is the GitHub API token for authentication
-	githubToken string
+	// tokens are the GitHub API tokens for authentication; nil for none.
+	tokens *github.Tokens
 	// h1Client performs the HTTP/1.1 fallback retry (nil disables the fallback)
 	h1Client *http.Client
 	// log receives the client's diagnostics. It is never nil: a client built
@@ -468,12 +470,30 @@ func (c *RetryableHTTPClient) Do(req *http.Request) (*http.Response, error) {
 // builds its own request (the advisory lookup) would otherwise set a token and
 // still spend the 60 req/h anonymous quota. A request that already carries an
 // Authorization header keeps it.
+//
+// GitHub answers 401 to a stale token even for public data. When the refused
+// token is one of the client's own, the request goes again with the next one,
+// and without any once all were refused.
 func (c *RetryableHTTPClient) DoWithContext(ctx context.Context, req *http.Request) (*http.Response, error) {
-	if c.githubToken != "" && isGitHubAPIURL(req.URL.String()) && req.Header.Get("Authorization") == "" {
+	onGitHubAPI := isGitHubAPIURL(req.URL.String())
+	if onGitHubAPI {
 		req = req.Clone(ctx) // the caller's request is left as it was given
-		req.Header.Set("Authorization", "Bearer "+c.githubToken)
+		if req.Header.Get("Authorization") == "" {
+			c.tokens.Authorize(req)
+		}
 	}
 
+	for {
+		resp, err := c.doWithRetries(ctx, req)
+		if err != nil || !onGitHubAPI || !c.tokens.Retry(req, resp.StatusCode) {
+			return resp, err
+		}
+		_ = resp.Body.Close()
+	}
+}
+
+// doWithRetries is DoWithContext for one set of credentials.
+func (c *RetryableHTTPClient) doWithRetries(ctx context.Context, req *http.Request) (*http.Response, error) {
 	var lastErr error
 	var lastResp *http.Response
 
@@ -872,12 +892,19 @@ func (c *RetryableHTTPClient) Config() RetryConfig {
 // SetGitHubToken sets the GitHub API token for authentication.
 // When set, requests to GitHub API will include the Authorization header.
 func (c *RetryableHTTPClient) SetGitHubToken(token string) {
-	c.githubToken = token
+	c.SetGitHubTokens(secrets.Candidate{Value: token, Source: "the configured token"})
 }
 
-// GetGitHubToken returns the configured GitHub token.
+// SetGitHubTokens sets the GitHub API tokens, best first: the first one GitHub
+// accepts is used. A refusal is reported to the logger set before this call.
+func (c *RetryableHTTPClient) SetGitHubTokens(tokens ...secrets.Candidate) {
+	c.tokens = github.NewTokens(c.logger(), tokens...)
+}
+
+// GetGitHubToken returns the GitHub token in use, or "" when there is none or
+// GitHub refused them all.
 func (c *RetryableHTTPClient) GetGitHubToken() string {
-	return c.githubToken
+	return c.tokens.Current()
 }
 
 // SetDefaultHeaders sets default headers that will be applied to all requests.
@@ -984,8 +1011,8 @@ func (c *RetryableHTTPClient) applyHeaders(req *http.Request, url string, custom
 	}
 
 	// Apply GitHub token for GitHub API requests
-	if c.githubToken != "" && isGitHubAPIURL(url) {
-		req.Header.Set("Authorization", "Bearer "+c.githubToken)
+	if isGitHubAPIURL(url) && c.tokens.Current() != "" {
+		c.tokens.Authorize(req)
 	}
 
 	// Apply custom headers (can override defaults and GitHub token)

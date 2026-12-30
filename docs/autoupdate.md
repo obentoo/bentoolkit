@@ -342,6 +342,8 @@ package, not just for the maintainer's sweep.
   decision, and logs the reason it reverses. A revive that fails puts the
   package directory and `packages.toml` back as they were; one that succeeds
   keeps the new version only, not the ::gentoo ebuild it was bumped from.
+  A scan with failed lookups ends with "The scan is incomplete" and how many
+  packages it says nothing about, never with "Nothing to revive".
 - **`min_age_days` is a minimum release age, not a hold.** The record is still
   fetched and compared; a candidate younger than `min_age_days` is reported
   `held` with its publication and eligibility times, and nothing is queued. It
@@ -1648,6 +1650,11 @@ dependency this host lacks, and the build gates are declined (WAIT) naming it.
   media-plugins/gst-plugins-zbar@stable-1.28.10 (introspection? ( gtk ))`.
   Changing that package's USE in `/etc/portage/package.use` lets this host
   build the bump.
+- **A USE change asked for in a VM or container is about its image.** When the
+  dependency install there stops at `The following USE changes are necessary to
+  proceed`, the reason quotes the change and says to prove the bump with
+  `--build-backend host` if this host already has that USE. `sys-process/parallel`
+  needs `dev-lang/perl[perl_features_ithreads]`, which the image's perl lacks.
 - **A dependency no ebuild satisfies is the candidate's defect.** When the
   resolve stops at `there are no ebuilds to satisfy "<atom>"` and the package
   requiring `<atom>` is the candidate itself, no repository this host has

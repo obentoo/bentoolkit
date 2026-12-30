@@ -74,10 +74,10 @@ func TestDisplayReviveCandidates(t *testing.T) {
 	displayReviveCandidates([]autoupdate.ReviveCandidate{
 		{Package: "dev-test/foo", GentooVersion: "1.2.3", UpstreamVersion: "1.3.0"},
 		{Package: "net-misc/bar", GentooVersion: "0.9.0", UpstreamVersion: "1.0.0"},
-	})
+	}, 0)
 
 	// Empty: the "nothing to revive" branch.
-	displayReviveCandidates(nil)
+	displayReviveCandidates(nil, 0)
 }
 
 // TestDisplayReviveSummary pins the revive summary byte for byte (U3): the

@@ -9,6 +9,18 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Fixed
+
+- A GitHub token that GitHub refuses (HTTP 401) no longer fails every lookup: the next
+  one of the secrets chain is used, then none. A shell that exported `gh auth token`
+  kept a copy that `gh` had since renewed, and it hid the valid token of the secrets
+  file on 2026-12-30. `overlay compare` and the revive scan do the same when ::gentoo
+  is read through the GitHub API.
+- `--revive-list`, `--revive all` and `--check --revivable` no longer say "Nothing to
+  revive" when lookups failed: they say how many packages were not looked up.
+- A bump whose dependencies need a USE setting the build VM or container lacks says so,
+  and that `--build-backend host` can prove it.
+
 ## [0.73.0] - 2026-12-29
 
 ### Added

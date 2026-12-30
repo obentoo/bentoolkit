@@ -1229,6 +1229,12 @@ msgid "%s-%s.ebuild — kept by rule (live ebuild, or the last release standing)
 msgstr "%s-%s.ebuild — conservado por regla (ebuild «live» o la última versión restante)"
 
 #: cmd/bentoo/overlay_autoupdate.go
+msgid "The scan is incomplete: %d package(s) could not be looked up and may have something to revive (see the warnings above)"
+msgid_plural "The scan is incomplete: %d package(s) could not be looked up and may have something to revive (see the warnings above)"
+msgstr[0] "El análisis está incompleto: no se pudo consultar %d paquete, que puede tener algo que reactivar (vea las advertencias de arriba)"
+msgstr[1] "El análisis está incompleto: no se pudieron consultar %d paquetes, que pueden tener algo que reactivar (vea las advertencias de arriba)"
+
+#: cmd/bentoo/overlay_autoupdate.go
 msgid "Nothing to revive — no orphaned or retired package has an upstream newer than ::gentoo"
 msgstr "Nada que recuperar: ningún paquete huérfano o retirado tiene un upstream más reciente que ::gentoo"
 
