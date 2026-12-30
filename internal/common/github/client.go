@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -354,4 +355,30 @@ func ResolveToken() (string, error) {
 		}
 	}
 	return "", nil
+}
+
+// ResolveTokens returns every GitHub token the secrets chain holds, best first:
+// ResolveToken's choice, then the ones it hides. A token of the environment can
+// outlive its own validity (a shell exports `gh auth token` once and gh renews
+// it later) while a valid one sits in the secrets file.
+//
+// An unreadable secrets file is an error only when no token was found before
+// it: a token in hand means nothing degrades to anonymous access.
+func ResolveTokens() ([]secrets.Candidate, error) {
+	var tokens []secrets.Candidate
+	for _, name := range []string{"GITHUB_TOKEN", "GH_TOKEN"} {
+		found, err := secrets.Candidates(name)
+		for _, c := range found {
+			if !slices.ContainsFunc(tokens, func(t secrets.Candidate) bool { return t.Value == c.Value }) {
+				tokens = append(tokens, c)
+			}
+		}
+		if err != nil {
+			if len(tokens) > 0 {
+				return tokens, nil
+			}
+			return nil, err
+		}
+	}
+	return tokens, nil
 }

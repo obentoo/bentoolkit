@@ -43,12 +43,10 @@ func newAdvisoryFinder(log *slog.Logger, timeout time.Duration) autoupdate.Advis
 	client := fetch.NewRetryableHTTPClient()
 	client.SetLogger(log)
 	client.SetRequestTimeout(timeout)
-	token, err := github.ResolveToken()
+	tokens, err := github.ResolveTokens()
 	if err != nil {
 		log.Debug("advisory lookup: GitHub token not resolved; GitHub requests go unauthenticated", "err", err)
 	}
-	if token != "" {
-		client.SetGitHubToken(token)
-	}
+	client.SetGitHubTokens(tokens...)
 	return advisory.New(client)
 }

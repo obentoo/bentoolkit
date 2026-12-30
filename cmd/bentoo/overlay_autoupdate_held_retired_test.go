@@ -37,7 +37,7 @@ func TestDisplayReviveCandidates_SplitsRetirements(t *testing.T) {
 			{Package: "dev-libs/legacy", GentooVersion: "1.0", UpstreamVersion: "1.1", Retired: true,
 				Fixes: []string{"CVE-2026-1", "GHSA-x"}, Unfixed: []string{"CVE-2026-2"}},
 			{Package: "dev-libs/unasked", GentooVersion: "1.0", UpstreamVersion: "1.1", Retired: true, NoAdvisorySource: true},
-		})
+		}, 0)
 	})
 	for _, want := range []string{
 		"Revivable Orphans",

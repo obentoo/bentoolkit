@@ -1245,6 +1245,13 @@ msgid "%s-%s.ebuild — kept by rule (live ebuild, or the last release standing)
 msgstr "%s-%s.ebuild — сохранён по правилу (live-ebuild или последняя оставшаяся версия)"
 
 #: cmd/bentoo/overlay_autoupdate.go
+msgid "The scan is incomplete: %d package(s) could not be looked up and may have something to revive (see the warnings above)"
+msgid_plural "The scan is incomplete: %d package(s) could not be looked up and may have something to revive (see the warnings above)"
+msgstr[0] "Проверка неполная: %d пакет проверить не удалось, и в нём может быть что восстановить (см. предупреждения выше)"
+msgstr[1] "Проверка неполная: %d пакета проверить не удалось, и в них может быть что восстановить (см. предупреждения выше)"
+msgstr[2] "Проверка неполная: %d пакетов проверить не удалось, и в них может быть что восстановить (см. предупреждения выше)"
+
+#: cmd/bentoo/overlay_autoupdate.go
 msgid "Nothing to revive — no orphaned or retired package has an upstream newer than ::gentoo"
 msgstr "Нечего восстанавливать — ни у одного бесхозного или выведенного из обращения пакета нет upstream новее, чем в ::gentoo"
 

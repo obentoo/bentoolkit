@@ -142,6 +142,22 @@ func TestSession_ADependencyFailureNamesItsCauseAndKeepsTheOutput(t *testing.T) 
 	}
 }
 
+// TestSession_AUseRefusalSaysHowToProveTheBump: parallel 20261222 waited on
+// 2026-12-30 because the image's perl has no ithreads, which this host's has.
+func TestSession_AUseRefusalSaysHowToProveTheBump(t *testing.T) {
+	root, _ := stagedFixture(t)
+	for out, want := range map[string]bool{useChange: true, slotConflict: false} {
+		s := NewSession(emergeFails{out})
+		_, err := s.Prepare(t.Context(), PrepareRequest{StagedRoot: root, RepoName: "r", Atom: "=app-misc/demo-2.0::r"})
+		if err == nil {
+			t.Fatal("err = nil, want the refusal")
+		}
+		if got := strings.Contains(err.Error(), "--build-backend host"); got != want {
+			t.Errorf("names the host backend = %v, want %v:\n%v", got, want, err)
+		}
+	}
+}
+
 func TestSession_AnOutputThatCannotBeKeptStillReportsTheCause(t *testing.T) {
 	root, _ := stagedFixture(t)
 	file := filepath.Join(t.TempDir(), "file")

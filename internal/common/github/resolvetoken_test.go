@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/obentoo/bentoolkit/internal/common/secrets"
@@ -98,6 +99,58 @@ func TestResolveToken(t *testing.T) {
 		}
 		if !errors.Is(err, secrets.ErrUnreadable) {
 			t.Fatalf("ResolveToken() err = %v, want wrapping secrets.ErrUnreadable", err)
+		}
+	})
+}
+
+// TestResolveTokens: the values an environment variable hides from ResolveToken
+// are listed after it, each once and with a source that does not hold the value.
+func TestResolveTokens(t *testing.T) {
+	writeSecrets := func(t *testing.T, home, body string, mode os.FileMode) string {
+		t.Helper()
+		path := filepath.Join(home, ".config", "bentoo", "secrets")
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), mode); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+
+	t.Run("environment first, then the file, without repeats", func(t *testing.T) {
+		path := writeSecrets(t, isolateSecretsEnv(t), "GITHUB_TOKEN=from-file\nGH_TOKEN=from-env\n", 0o600)
+		t.Setenv("GITHUB_TOKEN", "from-env")
+		t.Setenv("GH_TOKEN", "")
+		got, err := ResolveTokens()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []secrets.Candidate{
+			{Value: "from-env", Source: "GITHUB_TOKEN (environment)"},
+			{Value: "from-file", Source: "GITHUB_TOKEN (" + path + ")"},
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("ResolveTokens() = %v, want %v", got, want)
+		}
+		if !slices.Contains(secrets.Resolved(), "from-file") {
+			t.Error("the value from the file is not scrubbed from the logs")
+		}
+	})
+
+	t.Run("an unreadable file is an error only without a token", func(t *testing.T) {
+		writeSecrets(t, isolateSecretsEnv(t), "GITHUB_TOKEN=x\n", 0o000)
+		if os.Geteuid() == 0 {
+			t.Skip("root reads every file")
+		}
+		t.Setenv("GH_TOKEN", "")
+		t.Setenv("GITHUB_TOKEN", "from-env")
+		if got, err := ResolveTokens(); err != nil || len(got) != 1 {
+			t.Errorf("with a token = %v, %v; want it and no error", got, err)
+		}
+		t.Setenv("GITHUB_TOKEN", "")
+		if got, err := ResolveTokens(); !errors.Is(err, secrets.ErrUnreadable) || got != nil {
+			t.Errorf("without a token = %v, %v; want ErrUnreadable", got, err)
 		}
 	})
 }

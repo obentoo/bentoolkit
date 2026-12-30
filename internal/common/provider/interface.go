@@ -3,6 +3,8 @@ package provider
 import (
 	"context"
 	"errors"
+
+	"github.com/obentoo/bentoolkit/internal/common/github"
 )
 
 var (
@@ -67,6 +69,9 @@ type RepositoryInfo struct {
 	Path     string // On-disk tree for provider "local" (read in place, no clone)
 	Token    string // Optional auth token
 	Branch   string // Branch to use (default: master/main)
+	// GitHubTokens, when set, is the list Token came from: the GitHub provider
+	// tries the next one when GitHub refuses it.
+	GitHubTokens *github.Tokens
 }
 
 // Clone returns a copy of the RepositoryInfo
@@ -78,5 +83,7 @@ func (r *RepositoryInfo) Clone() *RepositoryInfo {
 		Path:     r.Path,
 		Token:    r.Token,
 		Branch:   r.Branch,
+
+		GitHubTokens: r.GitHubTokens,
 	}
 }

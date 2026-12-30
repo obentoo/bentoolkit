@@ -775,12 +775,12 @@ func (c *Checker) resolveGitHubToken() {
 	// Authenticate api.github.com requests. Anonymous GitHub API access is capped
 	// at 60 req/h per IP, which the batch checker exhausts quickly; the server
 	// then answers HTTP 403. The token is resolved from GITHUB_TOKEN/GH_TOKEN via
-	// the secrets chain (github.ResolveToken, the single source of truth); a
+	// the secrets chain (github.ResolveTokens: a refused one is replaced by the next); a
 	// resolution error warns (or goes to the sink WithGitHubTokenErrorSink set)
 	// and continues with unauthenticated access. An injected client that already
 	// carries a token is left untouched.
 	if c.httpClient.GetGitHubToken() == "" {
-		token, err := github.ResolveToken()
+		tokens, err := github.ResolveTokens()
 		if err != nil {
 			if c.tokenErrSink != nil {
 				c.tokenErrSink(err)
@@ -788,9 +788,7 @@ func (c *Checker) resolveGitHubToken() {
 				c.log.Warn("resolving GitHub token: failed; continuing with unauthenticated GitHub API access", "err", err)
 			}
 		}
-		if token != "" {
-			c.httpClient.SetGitHubToken(token)
-		}
+		c.httpClient.SetGitHubTokens(tokens...)
 	}
 }
 

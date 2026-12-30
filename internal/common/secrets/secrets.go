@@ -150,7 +150,48 @@ func Lookup(name string) (value string, found bool, err error) {
 	return "", false, nil
 }
 
-// resolved is the set of every value Lookup has returned in this process. A
+// Candidate is one value of a secret and where it was found.
+type Candidate struct {
+	// Value is the secret itself: never log it.
+	Value string
+	// Source names the place without the value: "GITHUB_TOKEN (environment)"
+	// or "GITHUB_TOKEN (/home/me/.config/bentoo/secrets)".
+	Source string
+}
+
+// Candidates returns every distinct value of name in the chain Lookup walks, in
+// its order, so a caller whose first value is refused can try the next one. An
+// environment variable hides the files from Lookup even when it is stale.
+//
+// A file that cannot be read ends the search; its error is returned beside the
+// values found before it.
+func Candidates(name string) ([]Candidate, error) {
+	var found []Candidate
+	add := func(value, place string) {
+		for _, c := range found {
+			if c.Value == value {
+				return
+			}
+		}
+		record(value)
+		found = append(found, Candidate{Value: value, Source: name + " (" + place + ")"})
+	}
+	if v := strings.TrimSpace(os.Getenv(name)); v != "" {
+		add(v, "environment")
+	}
+	for _, p := range pathsFn() {
+		v, hit, err := lookupInFile(p.name, name, p.user)
+		if err != nil {
+			return found, err
+		}
+		if hit {
+			add(v, p.name)
+		}
+	}
+	return found, nil
+}
+
+// resolved is the set of every value Lookup or Candidates has returned in this process. A
 // log handler reads it through Resolved to scrub those values from each
 // diagnostic, so a call site never has to remember to.
 var resolved = struct {
@@ -170,7 +211,7 @@ func record(v string) {
 	resolved.Unlock()
 }
 
-// Resolved returns a copy of every non-empty value Lookup has returned in this
+// Resolved returns a copy of every non-empty value Lookup or Candidates has returned in this
 // process, each once, longest first (ties in lexical order), so that a scrubber
 // replacing them in order redacts a value whole before any shorter value it
 // contains. It is safe to call while Lookup runs on other goroutines.

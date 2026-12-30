@@ -1530,7 +1530,7 @@ func (ar *autoupdateRun) reportRevivableOrphans(ctx context.Context, checker *au
 		ar.warnReviveSoftErrors(ferr)
 	}
 	checker.MarkReviveFixes(ctx, ar.advisoryFinder(), candidates)
-	displayReviveCandidates(candidates)
+	displayReviveCandidates(candidates, reviveLookupsFailed(ferr))
 }
 
 // runList handles the --list flag
@@ -2596,6 +2596,7 @@ func resolveGentooProvider(ctx context.Context, log *slog.Logger, cfg *config.Co
 	sw.note(err)
 	if token != "" && repoInfo.Token == "" {
 		repoInfo.Token = token
+		repoInfo.GitHubTokens = globalGitHubTokens(log)
 	}
 
 	// forceClone=false: honour the resolved provider type so a configured local
@@ -2637,7 +2638,7 @@ func (ar *autoupdateRun) runReviveList(ctx context.Context, overlayPath, configD
 	}
 	checker.MarkReviveFixes(ctx, ar.advisoryFinder(), candidates)
 
-	displayReviveCandidates(candidates)
+	displayReviveCandidates(candidates, reviveLookupsFailed(err))
 	return nil
 }
 
@@ -2654,14 +2655,43 @@ func (ar *autoupdateRun) warnReviveSoftErrors(err error) {
 	}
 }
 
+// reviveLookupsFailed is how many packages a scan that returned err says nothing
+// about.
+func reviveLookupsFailed(err error) int {
+	var soft *autoupdate.ReviveSoftErrors
+	switch {
+	case err == nil:
+		return 0
+	case errors.As(err, &soft):
+		return len(soft.Failures)
+	default:
+		return 1
+	}
+}
+
+// printReviveIncomplete says that a scan left packages out, after whatever it
+// did find: "nothing to revive" over failed lookups would be a guess (31 of
+// them failed on 2026-12-30, for a stale GitHub token).
+func printReviveIncomplete(failed int) {
+	if failed == 0 {
+		return
+	}
+	output.Warning.Printf(i18n.TCount("The scan is incomplete: %d package(s) could not be looked up and may have something to revive (see the warnings above)", failed)+"\n", failed)
+}
+
 // displayReviveCandidates renders the revive report as fixed-width
 // PACKAGE | GENTOO | UPSTREAM tables, reusing truncatePkgName for column
 // alignment (as `overlay compare` does): the orphans first, then the
 // retirements, each of those with the reason a revive would reverse. An empty
-// set prints a "nothing to revive" note instead of an empty table.
-func displayReviveCandidates(candidates []autoupdate.ReviveCandidate) {
+// set prints a "nothing to revive" note instead of an empty table, unless
+// failed lookups leave that open.
+func displayReviveCandidates(candidates []autoupdate.ReviveCandidate, failed int) {
+	defer printReviveIncomplete(failed)
 	orphans, retired := splitRetired(candidates)
 	if len(orphans)+len(retired) == 0 {
+		if failed > 0 {
+			return
+		}
 		output.Success.Println(i18n.T("Nothing to revive — no orphaned or retired package has an upstream newer than ::gentoo"))
 		return
 	}
@@ -2816,8 +2846,9 @@ func (ar *autoupdateRun) runRevive(ctx context.Context, overlayPath, configDir, 
 	// naming the package is what reverses it, so each one left is printed with
 	// the command that would.
 	var (
-		targets []string
-		retired []autoupdate.ReviveCandidate
+		targets       []string
+		retired       []autoupdate.ReviveCandidate
+		lookupsFailed int
 	)
 	if target == "all" {
 		candidates, ferr := checker.FindRevivable(ctx, prov)
@@ -2830,9 +2861,13 @@ func (ar *autoupdateRun) runRevive(ctx context.Context, overlayPath, configDir, 
 		checker.MarkReviveFixes(ctx, ar.advisoryFinder(), candidates)
 		var orphans []autoupdate.ReviveCandidate
 		orphans, retired = splitRetired(candidates)
+		lookupsFailed = reviveLookupsFailed(ferr)
 		if len(orphans) == 0 {
-			output.Success.Println(i18n.T("Nothing to revive — no orphaned package has an upstream newer than ::gentoo"))
+			if lookupsFailed == 0 {
+				output.Success.Println(i18n.T("Nothing to revive — no orphaned package has an upstream newer than ::gentoo"))
+			}
 			printRetiredCommands(retired)
+			printReviveIncomplete(lookupsFailed)
 			return nil
 		}
 		for _, c := range orphans {
@@ -2883,6 +2918,7 @@ func (ar *autoupdateRun) runRevive(ctx context.Context, overlayPath, configDir, 
 
 	failures := displayReviveSummary(outcomes)
 	printRetiredCommands(retired)
+	printReviveIncomplete(lookupsFailed)
 	if failures > 0 {
 		return exitWith(1)
 	}

@@ -1053,6 +1053,12 @@ msgid "%s-%s.ebuild — kept by rule (live ebuild, or the last release standing)
 msgstr ""
 
 #: cmd/bentoo/overlay_autoupdate.go
+msgid "The scan is incomplete: %d package(s) could not be looked up and may have something to revive (see the warnings above)"
+msgid_plural "The scan is incomplete: %d package(s) could not be looked up and may have something to revive (see the warnings above)"
+msgstr[0] ""
+msgstr[1] ""
+
+#: cmd/bentoo/overlay_autoupdate.go
 msgid "Nothing to revive — no orphaned or retired package has an upstream newer than ::gentoo"
 msgstr ""
 
