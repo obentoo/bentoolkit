@@ -74,6 +74,13 @@ type RepositoryInfo struct {
 	GitHubTokens *github.Tokens
 }
 
+// TakesGlobalGitHubToken reports whether the token of GITHUB_TOKEN/GH_TOKEN may
+// be used for this repository. A GitLab repository is on another server, which
+// must not see it.
+func (r *RepositoryInfo) TakesGlobalGitHubToken() bool {
+	return r.Provider == "github" && r.Token == ""
+}
+
 // Clone returns a copy of the RepositoryInfo
 func (r *RepositoryInfo) Clone() *RepositoryInfo {
 	return &RepositoryInfo{

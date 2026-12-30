@@ -9,6 +9,12 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Security
+
+- `overlay compare` and the revive scan no longer send `GITHUB_TOKEN`/`GH_TOKEN` to a
+  GitLab server when a `provider: gitlab` repository has no token of its own. If you
+  configured such a repository, replace that GitHub token.
+
 ### Fixed
 
 - A GitHub token that GitHub refuses (HTTP 401) no longer fails every lookup: the next
