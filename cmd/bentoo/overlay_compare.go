@@ -814,9 +814,13 @@ func resolveRepoToken(flagToken, repoToken string) (string, error) {
 
 // setCompareToken gives repoInfo the token of this run. The precedence lives in
 // resolveRepoToken. An unreadable secrets file warns (once per run, through sw)
-// and degrades to anonymous access rather than aborting the comparison.
+// and degrades to anonymous access rather than aborting the comparison. The
+// global token is GitHub's, so only a GitHub repository gets it.
 func setCompareToken(log *slog.Logger, sw *secretsWarning, repoInfo *provider.RepositoryInfo) {
-	useGlobalToken := compareToken == "" && repoInfo.Token == ""
+	useGlobalToken := compareToken == "" && repoInfo.TakesGlobalGitHubToken()
+	if compareToken == "" && repoInfo.Token == "" && !useGlobalToken {
+		return
+	}
 	resolvedToken, err := resolveRepoToken(compareToken, repoInfo.Token)
 	sw.note(err)
 	repoInfo.Token = resolvedToken

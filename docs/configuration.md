@@ -144,7 +144,9 @@ is a warning that names where the token came from. Avoid
 the exported copy goes stale while it still hides the one in the secrets file.
 
 For `overlay compare` the GitHub token precedence is **`--token` flag >
-per-repo `BENTOO_REPO_<NAME>_TOKEN` > global `GITHUB_TOKEN`/`GH_TOKEN`**.
+per-repo `BENTOO_REPO_<NAME>_TOKEN` > global `GITHUB_TOKEN`/`GH_TOKEN`**. The global
+one is sent to GitHub only: a `provider: gitlab` repository needs a token of its own, or
+is read without one.
 
 > **One deliberate exception:** `${VAR}` expansion in `packages.toml` request
 > `headers` reads the **process environment only** (never the secrets file) —

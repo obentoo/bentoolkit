@@ -2591,10 +2591,11 @@ func resolveGentooProvider(ctx context.Context, log *slog.Logger, cfg *config.Co
 	// (github.ResolveToken); a resolution error is reported to sw and the run
 	// continues with unauthenticated access. Only fill an empty repo token so a
 	// per-repo one (BENTOO_REPO_<NAME>_TOKEN, resolved by convertConfigRepos)
-	// still wins.
+	// still wins, and only for GitHub: a configured gitlab.gentoo.org is another
+	// server.
 	token, err := github.ResolveToken()
 	sw.note(err)
-	if token != "" && repoInfo.Token == "" {
+	if token != "" && repoInfo.TakesGlobalGitHubToken() {
 		repoInfo.Token = token
 		repoInfo.GitHubTokens = globalGitHubTokens(log)
 	}
