@@ -9,6 +9,8 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+## [0.73.1] - 2026-12-30
+
 ### Security
 
 - `overlay compare` and the revive scan no longer send `GITHUB_TOKEN`/`GH_TOKEN` to a
@@ -4101,7 +4103,8 @@ below for why that is a measurement rather than a hope.
   existing fixer messages are byte for byte what they were, because a review
   told "claude fixer aborted" would be told about an operation it never ran.
 
-[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.73.0...HEAD
+[Unreleased]: https://github.com/obentoo/bentoolkit/compare/v0.73.1...HEAD
+[0.73.1]: https://github.com/obentoo/bentoolkit/compare/v0.73.0...v0.73.1
 [0.73.0]: https://github.com/obentoo/bentoolkit/compare/v0.72.0...v0.73.0
 [0.72.0]: https://github.com/obentoo/bentoolkit/compare/v0.71.0...v0.72.0
 [0.71.0]: https://github.com/obentoo/bentoolkit/compare/v0.70.0...v0.71.0
