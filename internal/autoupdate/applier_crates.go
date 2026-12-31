@@ -46,6 +46,11 @@ func (a *Applier) cratesGate(ctx context.Context, cand candidatePaths, pkg, vers
 
 	read, err := a.compareCrates(ctx, cand, ebuild, names, namesErr, bundles, pn, version)
 	diff, member := read.diff, read.member
+	if errors.Is(err, errNoCargoLock) {
+		if res, ok := a.wrapCratesGate(ctx, read.archive, ebuild, pkg, version); ok {
+			return res, true
+		}
+	}
 	var partial *partialCratesError
 	if err != nil && (!errors.As(err, &partial) || diff.Empty()) {
 		level := slog.LevelWarn
@@ -103,6 +108,41 @@ type cratesRead struct {
 	others []cargocrates.Lock
 	// distdir is where the archive was found.
 	distdir string
+	// archive is set only when it holds no lock (errNoCargoLock).
+	archive string
+}
+
+// wrapCratesGate answers for a release that ships no Cargo.lock but builds its
+// crates with Meson, as mesa does: each subprojects/*-rs.wrap names the crate
+// version the build looks for, and an ebuild that fetches another one fails
+// offline. ok is false when the wraps cannot answer: none was read, or none is
+// a crate the ebuild lists.
+func (a *Applier) wrapCratesGate(ctx context.Context, archive string, ebuild cargocrates.Ebuild, pkg, version string) (validate.GateResult, bool) {
+	body, err := validate.CrateWraps(ctx, archive)
+	if err != nil {
+		a.logger().Warn("the crate wraps were not read", "package", pkg, "version", version, "archive", archive, "err", err)
+		return validate.GateResult{}, false
+	}
+	moved, matched := cargocrates.CompareWraps(cargocrates.ParseWraps(body), ebuild)
+	switch {
+	case len(moved) > 0:
+		findings := crateFindings(cargocrates.Diff{MissingCrates: moved})
+		return validate.GateResult{
+			Gate:    validate.GateCrates,
+			Outcome: validate.OutcomeFailed,
+			Reason: fmt.Sprintf("%s-%s does not fetch what its subprojects/*-rs.wrap require, so meson would fail offline: %d missing in CRATES (%s)",
+				pkg, version, len(moved), findings[0].Detail),
+			Findings: findings,
+			Declined: validate.DeclineCandidate,
+		}, true
+	case matched == 0 || matched < len(ebuild.Crates) || len(ebuild.Unresolved) > 0:
+		return validate.GateResult{}, false
+	}
+	return validate.GateResult{
+		Gate:    validate.GateCrates,
+		Outcome: validate.OutcomePass,
+		Reason:  fmt.Sprintf("the %d crates of %s-%s are at the versions its subprojects/*-rs.wrap name", matched, pkg, version),
+	}, true
 }
 
 // compareCrates finds the candidate's archive, picks the Cargo.lock the ebuild
@@ -126,7 +166,7 @@ func (a *Applier) compareCrates(ctx context.Context, cand candidatePaths, ebuild
 		return none, err
 	}
 	if len(found) == 0 {
-		return none, fmt.Errorf("%s %w", filepath.Base(archive), errNoCargoLock)
+		return cratesRead{archive: archive}, fmt.Errorf("%s %w", filepath.Base(archive), errNoCargoLock)
 	}
 
 	var partial error

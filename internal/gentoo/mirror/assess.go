@@ -22,7 +22,7 @@ const (
 	StateCurrent State = iota
 	// StateOvertaken means ::gentoo carries a higher version or revision in
 	// the same SLOT without python3_15: Portage picks it, and a python3_15
-	// profile loses the package.
+	// profile loses the package, unless the guard masks it (Assessment.Guarded).
 	StateOvertaken
 	// StateRedundant means ::gentoo already lists python3_15 at our version
 	// or above and our ebuild carries nothing else of its own: the mirror can
@@ -82,6 +82,9 @@ type Assessment struct {
 	// text calls it a ::gentoo mirror.
 	Declared bool
 	State    State
+	// Guarded is, for StateOvertaken, whether the overlay's mirror guard masks
+	// ::gentoo's version, so Portage stays on ours until it is re-derived.
+	Guarded bool
 	// Kept is, for StateKept, what our copy carries that ::gentoo's does not,
 	// in one English phrase.
 	Kept string
@@ -106,6 +109,10 @@ type Assessment struct {
 func (a Assessment) Detail() string {
 	switch a.State {
 	case StateOvertaken:
+		if a.Guarded {
+			return fmt.Sprintf("overtaken by ::gentoo: %s-%s (SLOT %s) has no %s and is above our mirror %s; the mirror guard masks it, so users stay on ours and miss ::gentoo's changes, security fixes included, until the mirror is redone",
+				a.Package, a.Gentoo, a.Slot, Target, a.Ours)
+		}
 		return fmt.Sprintf("overtaken by ::gentoo: %s-%s (SLOT %s) has no %s and is above our mirror %s, so Portage picks it and a %s profile loses the package",
 			a.Package, a.Gentoo, a.Slot, Target, a.Ours, Target)
 	case StateRedundant:
@@ -244,6 +251,9 @@ func Assess(overlay, gentoo, category, pn, patched string) ([]Assessment, error)
 		switch {
 		case cmp > 0 && !a.GentooLists:
 			a.State = StateOvertaken
+			if a.Guarded, err = guardMasks(overlay, atom, slot, g.pvr); err != nil {
+				return nil, err
+			}
 		case cmp >= 0 && a.GentooLists && a.Declared:
 			k, err := kept(overlay, gentoo, category, pn, top, theirs)
 			if err != nil {

@@ -451,6 +451,37 @@ func TestFilesNeeded(t *testing.T) {
 	}
 }
 
+// An overtaken mirror the guard covers is not what Portage leaves behind: the
+// report must say users stay on ours, not that Portage picks ::gentoo's.
+func TestAssess_OvertakenBehindTheGuard(t *testing.T) {
+	overlay, gentoo := t.TempDir(), t.TempDir()
+	tree(t, overlay, "dev-debug/gdb", map[string]string{"18.1-r2": oursGdb})
+	tree(t, gentoo, "dev-debug/gdb", map[string]string{"18.1-r3": gentooGdb("x")})
+	mask := filepath.Join(overlay, "profiles", "package.mask")
+	for _, tt := range []struct {
+		name, mask string
+		guarded    bool
+	}{
+		{"covered", GuardBegin + "\n>dev-debug/gdb-18.1-r2:0::gentoo\n" + GuardEnd + "\n", true},
+		{"bound at ::gentoo's version", GuardBegin + "\n>dev-debug/gdb-18.1-r3:0::gentoo\n" + GuardEnd + "\n", false},
+		{"another slot", GuardBegin + "\n>dev-debug/gdb-18.1-r2:1::gentoo\n" + GuardEnd + "\n", false},
+		{"another package", GuardBegin + "\n>dev-debug/rr-1:0::gentoo\n" + GuardEnd + "\n", false},
+		{"outside the block", GuardBegin + "\n" + GuardEnd + "\n>dev-debug/gdb-18.1-r2:0::gentoo\n", false},
+		{"no guard", "# nothing\n", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			writeFile(t, mask, tt.mask)
+			got, err := Assess(overlay, gentoo, "dev-debug", "gdb", "")
+			if err != nil || len(got) != 1 || got[0].State != StateOvertaken || got[0].Guarded != tt.guarded {
+				t.Fatalf("Assess = %+v, %v, want overtaken with Guarded %v", got, err, tt.guarded)
+			}
+			if picks := strings.Contains(got[0].Detail(), "Portage picks it"); picks == tt.guarded {
+				t.Errorf("Detail() = %q", got[0].Detail())
+			}
+		})
+	}
+}
+
 func TestStaleGuard(t *testing.T) {
 	overlay := t.TempDir()
 	tree(t, overlay, "dev-debug/gdb", map[string]string{"18.1-r2": oursGdb})

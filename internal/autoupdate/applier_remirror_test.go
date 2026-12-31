@@ -292,6 +292,9 @@ func TestRemirror_HeldRevisionOvertakeIsRemirrored(t *testing.T) {
 	if !res.Remirror || !ok || !entry.Remirror || entry.NewVersion != "18.1-r3" {
 		t.Fatalf("check = %+v, pending = %+v, %v: want the revision re-mirror queued despite the hold", res, entry, ok)
 	}
+	if res.Hold || !res.HasUpdate {
+		t.Errorf("check = %+v: a queued re-mirror still reads as on hold, so the plan drops it unproven", res)
+	}
 	sweep, err := SweepMirrors(w.overlay, w.gentoo, &registry.PackagesConfig{Packages: map[string]registry.PackageConfig{gdbPkg: w.record(held)}})
 	if err != nil || len(sweep.Overtaken) != 1 || sweep.Overtaken[0].Refused != "" {
 		t.Errorf("sweep = %+v, %v: want the overtaken mirror not refused", sweep, err)

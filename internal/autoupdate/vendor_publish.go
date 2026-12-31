@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -44,6 +45,34 @@ var (
 	ErrVendorUploadPending = errors.New("vendor tarball upload pending")
 )
 
+// uploadLocks holds one lock per distfile address. Packages that share an
+// archive are promoted at the same time, and on 2026-12-31 media-libs/mesa and
+// dev-util/mesa_clc both found the address empty and both uploaded the same
+// file. The second one now waits, and finds it served.
+type uploadLocks struct {
+	mu    sync.Mutex
+	byURI map[string]*sync.Mutex
+}
+
+// lock waits for uri and returns its release. A nil receiver locks nothing.
+func (u *uploadLocks) lock(uri string) func() {
+	if u == nil {
+		return func() {}
+	}
+	u.mu.Lock()
+	if u.byURI == nil {
+		u.byURI = make(map[string]*sync.Mutex)
+	}
+	l := u.byURI[uri]
+	if l == nil {
+		l = &sync.Mutex{}
+		u.byURI[uri] = l
+	}
+	u.mu.Unlock()
+	l.Lock()
+	return l.Unlock
+}
+
 // publishVendorDistfile runs right before a staged candidate is promoted. When
 // the vendor step generated a tarball in this run, the candidate may only be
 // published once that tarball is served: it is uploaded with the configured
@@ -63,6 +92,7 @@ func (a *Applier) publishVendorDistfile(ctx context.Context, cand candidatePaths
 		return a.failVendor(pkg, result, vendorUploadError(pkg, version, out.URI,
 			"generated tarball changed or vanished before publication", err))
 	}
+	defer a.uploads.lock(out.URI)()
 	if out.Mirror {
 		served, err := a.mirrorServed(ctx, pkg, version, out)
 		if err != nil {

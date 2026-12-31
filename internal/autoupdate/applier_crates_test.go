@@ -78,6 +78,20 @@ func cratesFixture(t *testing.T, ebuild string, dists []string, archives map[str
 		candidatePaths{staged: true, repoRoot: staged, pkgDir: dir, ebuildPath: path}
 }
 
+// cratesWraps is mesa's layout: no Cargo.lock, one Meson wrap per crate.
+func cratesWraps(src string, crates ...string) map[string]map[string]string {
+	files := map[string]string{
+		"foo-1.1/subprojects/zlib.wrap":            "[wrap-file]\nsource_url = https://example.org/zlib.tar.gz\n",
+		"foo-1.1/subprojects/packagefiles/a.build": "source_url = https://static.crates.io/crates/a/9.9.9/download\n",
+	}
+	for _, c := range crates {
+		name, version, _ := strings.Cut(c, "@")
+		files["foo-1.1/subprojects/"+name+"-1-rs.wrap"] = "[wrap-file]\ndirectory = " + name + "-" + version +
+			"\nsource_url = https://static.crates.io/crates/" + name + "/" + version + "/download\n"
+	}
+	return map[string]map[string]string{src: files}
+}
+
 func cratesPin(commit string) string {
 	return "declare -A GIT_CRATES=(\n\t[rmcp]='https://example.org/sdk;" + commit + ";sdk-%commit%'\n)"
 }
@@ -111,6 +125,12 @@ func TestCratesGate(t *testing.T) {
 		{"new git crate", `CRATES="a@1.0.0 b@1.0.0"`, []string{src}, lock("a@1.0.0", "b@1.0.0", "net@0.1.0#"+cratesNewPin),
 			validate.OutcomeFailed, "1 missing in GIT_CRATES", "GIT_CRATES lacks net at " + cratesNewPin},
 		{"no lock in the archive", `CRATES="a@1.0.0"`, []string{src}, map[string]map[string]string{src: {"foo-1.1/Cargo.toml": ""}},
+			validate.OutcomeSkipped, "holds no Cargo.lock", ""},
+		{"meson wraps at the ebuild's versions", `CRATES="a@1.0.0 b-c@2.0.1"`, []string{src}, cratesWraps(src, "a@1.0.0", "b-c@2.0.1", "unused@3.0.0"),
+			validate.OutcomePass, "the 2 crates of", ""},
+		{"meson wrap moved on", `CRATES="a@1.0.0 b-c@2.0.1"`, []string{src}, cratesWraps(src, "a@1.0.0", "b-c@2.0.2", "unused@3.0.0"),
+			validate.OutcomeFailed, "1 missing in CRATES", "CRATES lacks b-c-2.0.2"},
+		{"meson wraps leave a crate out", `CRATES="a@1.0.0 b-c@2.0.1"`, []string{src}, cratesWraps(src, "a@1.0.0"),
 			validate.OutcomeSkipped, "holds no Cargo.lock", ""},
 		{"no archive", `CRATES="a@1.0.0"`, []string{src}, nil, validate.OutcomeSkipped, "not checked", ""},
 		{"another component's lock", `CRATES="a@1.0.0"`, []string{src}, lock("x@1.0.0", "y@1.0.0"), validate.OutcomeSkipped, "resembles", ""},

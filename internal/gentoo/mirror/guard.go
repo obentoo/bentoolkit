@@ -90,6 +90,36 @@ func StaleGuard(overlay string) ([]GuardIssue, error) {
 	return issues, nil
 }
 
+// guardMasks reports whether the guard block of overlay's
+// profiles/package.mask masks ::gentoo's pvr of pkg in slot. An overlay without
+// the block masks nothing.
+func guardMasks(overlay, pkg, slot, pvr string) (bool, error) {
+	path := filepath.Join(overlay, "profiles", "package.mask")
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: a fixed name under the configured overlay
+	if err != nil {
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("reading %s: %w", path, err)
+	}
+	inside := false
+	for line := range strings.Lines(string(raw)) {
+		switch t := strings.TrimSpace(line); {
+		case t == GuardBegin:
+			inside = true
+		case t == GuardEnd:
+			return false, nil
+		case inside:
+			m := guardAtomRe.FindStringSubmatch(t)
+			if m != nil && m[1] == pkg && m[3] == slot && m[4] == "::gentoo" &&
+				ebuild.IsValidVersion(m[2]) && ebuild.CompareVersions(pvr, m[2]) > 0 {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
 // staleEntry is why one guard line is stale, "" when it still guards a mirror,
 // and whether that reason is only a bound below our mirror.
 func staleEntry(overlay, line string) (string, bool) {
