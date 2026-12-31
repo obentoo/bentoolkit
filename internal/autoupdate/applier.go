@@ -424,6 +424,9 @@ type Applier struct {
 	// spillSweep runs sweepChildRunSpills once per Applier, on its first Apply.
 	// It is a pointer so the copies withoutAgents makes share it.
 	spillSweep *sync.Once
+	// uploads serializes the publication of one distfile address, held by
+	// pointer so the copies withoutAgents makes share it.
+	uploads *uploadLocks
 	// siblings is the run's siblings repository (StageRunSiblings), held by
 	// pointer so the copies withoutAgents makes share it.
 	siblings *siblingsState
@@ -1112,6 +1115,7 @@ func NewApplier(overlayPath, configDir string, opts ...ApplierOption) (*Applier,
 		sameVersion:      &sameVersionMemo{},
 		validateUnproven: testsValidateUnproven,
 		spillSweep:       &sync.Once{},
+		uploads:          &uploadLocks{},
 		siblings:         &siblingsState{},
 		overlayPath:      overlayPath,
 		logsDir:          logsDir,

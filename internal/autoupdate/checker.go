@@ -892,6 +892,9 @@ func (c *Checker) CheckPackage(ctx context.Context, pkg string, force bool) (*Ch
 	}
 	result.CurrentVersion = currentVersion
 	c.dropStalePending(pkg, currentVersion)
+	if result.Hold {
+		c.dropHeldPending(pkg)
+	}
 
 	// Classify the package (bin vs source) for reporting and filtering. This is
 	// metadata only and never blocks the check, so it runs after the version is
@@ -941,6 +944,29 @@ func (c *Checker) dropStalePending(pkg, currentVersion string) {
 	}
 	c.logger().Info("pending: dropped an entry the tree already holds",
 		"package", pkg, "target", entry.NewVersion, "current", currentVersion)
+}
+
+// dropHeldPending removes the pending entry of a record that carries
+// hold = true, unless it is the re-mirror a hold allows (holdAllowsUpdate). The
+// check of a held record queues nothing, so such an entry predates the hold and
+// no run would ever clear it: sys-apps/coreutils 9.13, queued on 2026-12-26,
+// was still reported by every --apply all five days later. Lifting the hold
+// lets the next check queue the bump afresh.
+func (c *Checker) dropHeldPending(pkg string) {
+	if c.pending == nil {
+		return
+	}
+	entry, ok := c.pending.Get(pkg)
+	if !ok || holdAllowsUpdate(*entry) {
+		return
+	}
+	if err := c.pending.Delete(pkg); err != nil {
+		c.logger().Warn("pending: could not drop the entry of a held package",
+			"package", pkg, "target", entry.NewVersion, "err", err)
+		return
+	}
+	c.logger().Info("pending: dropped the entry of a held package",
+		"package", pkg, "target", entry.NewVersion, "status", string(entry.Status))
 }
 
 // dropDisabledPending removes the pending entry of every package whose record

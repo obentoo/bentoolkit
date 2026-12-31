@@ -69,6 +69,10 @@ func (c *Checker) considerRemirror(pkg string, cfg *registry.PackageConfig, res 
 		return res, res.Error
 	}
 	res.HasUpdate, res.NotComparable, res.Remirror = true, false, true
+	// Hold means "reported, never queued" to every reader of the result, and
+	// this one IS queued. Left set, the plan dropped sys-libs/glibc 2.44-r9 on
+	// 2026-12-31, so no check ever proved it and every --apply asked for one.
+	res.Hold = false
 	res.UpstreamVersion, res.HeldBy, res.ManualPromotion = res.Mirror.Gentoo, "", ""
 	c.logger().Warn("mirror: overtaken by ::gentoo without python3_15, re-mirror queued", "package", pkg,
 		"ours", res.CurrentVersion, "gentoo", res.Mirror.Gentoo, "slot", res.Mirror.Slot, "gentoo_ebuild", res.Mirror.GentooEbuild)

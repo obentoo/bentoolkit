@@ -9,6 +9,30 @@ Releases 0.1.0 to 0.29.1 are in the [changelog archive](docs/changelog/0.1.0-0.2
 
 ## [Unreleased]
 
+### Added
+
+- The `crates` gate checks a release that ships no `Cargo.lock` but builds its crates
+  with Meson (mesa): the ebuild's crates must be at the versions the release's
+  `subprojects/*-rs.wrap` name. It used to be skipped on every bump.
+
+### Changed
+
+- `--check` drops the pending entry of a record with `hold = true`, unless it is the
+  revision-only re-mirror a hold allows. Such an entry predates the hold and used to be
+  reported by every `--apply all`.
+- An overtaken mirror that the mirror guard covers is reported as such: users stay on our
+  copy and miss ::gentoo's changes until it is redone. The report used to say that Portage
+  picks ::gentoo's version.
+
+### Fixed
+
+- A held mirror that ::gentoo overtook by a revision only is validated by
+  `--check --llm`. It was queued but left out of the plan, so `--apply` refused it as
+  unproven every time and asked for the same check again (sys-libs/glibc 2.44-r9, a
+  security update, 2026-12-31).
+- Two packages that share a distfile upload it once. Applied together, media-libs/mesa
+  and dev-util/mesa_clc both sent the same file.
+
 ## [0.73.1] - 2026-12-30
 
 ### Security

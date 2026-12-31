@@ -74,6 +74,40 @@ func TestCheckPackage_HeldIsFetchedReportedNotQueued(t *testing.T) {
 	}
 }
 
+// TestCheckPackage_HeldDropsAnEntryOlderThanTheHold: a bump queued before the
+// hold was set leaves pending at the next check, and the re-mirror a hold
+// allows stays.
+func TestCheckPackage_HeldDropsAnEntryOlderThanTheHold(t *testing.T) {
+	srv, _ := heldServer(t, "9.13", http.StatusOK)
+	overlayDir, configDir := t.TempDir(), t.TempDir()
+	pkg := "sys-apps/held-pkg"
+	createTestEbuild(t, overlayDir, pkg, "9.12")
+	c := holdChecker(t, overlayDir, configDir, pkg, heldRecord(srv.URL))
+
+	for _, tt := range []struct {
+		name  string
+		entry PendingUpdate
+		kept  bool
+	}{
+		{"upstream bump", PendingUpdate{Package: pkg, CurrentVersion: "9.12", NewVersion: "9.13", Status: StatusPending}, false},
+		{"failed upstream bump", PendingUpdate{Package: pkg, CurrentVersion: "9.12", NewVersion: "9.13", Status: StatusFailed}, false},
+		{"re-mirror at a new version", PendingUpdate{Package: pkg, CurrentVersion: "9.12", NewVersion: "9.13", Remirror: true}, false},
+		{"re-mirror at a new revision", PendingUpdate{Package: pkg, CurrentVersion: "9.12", NewVersion: "9.12-r1", Remirror: true}, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := c.pending.Add(tt.entry); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := c.CheckPackage(t.Context(), pkg, true); err != nil {
+				t.Fatalf("CheckPackage: %v", err)
+			}
+			if _, ok := c.pending.Get(pkg); ok != tt.kept {
+				t.Errorf("entry kept = %v, want %v", ok, tt.kept)
+			}
+		})
+	}
+}
+
 // TestCheckPackage_HeldUpToDate: upstream equal to the held record's version
 // is up to date, like any other record.
 func TestCheckPackage_HeldUpToDate(t *testing.T) {

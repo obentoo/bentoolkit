@@ -313,8 +313,8 @@ package, not just for the maintainer's sweep.
   compared like any other, **report-only**. When upstream is ahead, the row
   reads `on hold` with `hold = true: bump by hand`, and a note under the table
   counts them; nothing is queued, so no validation or build runs and
-  `--apply` never sees it. An entry queued before the hold was set stays in
-  `pending.json`, but the check's plan ignores it and `--apply` refuses it
+  `--apply` never sees it. An entry queued before the hold was set is dropped
+  from `pending.json` by the next check; until then `--apply` refuses it
   (`Held:`). Upstream equal to the current version is plain up to date. A
   failed fetch is a check failure like any other, and the check never writes
   the record: a held package whose ebuild is gone is reported orphaned but not
@@ -1403,8 +1403,15 @@ An archive can hold several `Cargo.lock` files (examples, bundled components).
 The one compared is the one whose crate names resemble the ebuild's most, not
 the largest or the topmost. When there is no archive, no readable lock, none
 that resembles the ebuild, or a `-crates` tarball that cannot be read, the gate
-is SKIPPED with a WARN and the bump goes on: mesa names crates and ships no
-lock. It does not check `-vendor` tarballs or pins kept in other variables,
+is SKIPPED with a WARN and the bump goes on.
+
+A release without a `Cargo.lock` that builds its crates with Meson, as mesa
+does, is read from its `subprojects/*-rs.wrap` instead: the gate fails when a
+crate the ebuild lists is there at another version. A wrap crate the ebuild does
+not list is not reported, because a release also carries wraps for drivers the
+ebuild never builds; a crate mesa starts to need is still found by the build.
+
+The gate does not check `-vendor` tarballs or pins kept in other variables,
 such as a git submodule's commit.
 
 ##### Stale CRATES are rewritten

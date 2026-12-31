@@ -2,6 +2,7 @@ package validate
 
 import (
 	"context"
+	"fmt"
 	"path"
 	"slices"
 	"strings"
@@ -44,6 +45,24 @@ func CargoLocks(ctx context.Context, archive string) ([]CargoLock, error) {
 		locks = append(locks, CargoLock{Member: member, Body: body})
 	}
 	return locks, nil
+}
+
+// CrateWraps returns the text of archive's Meson crate wraps
+// (subprojects/*-rs.wrap) joined together, read in one pass. An archive
+// holding none is an empty answer, not an error.
+func CrateWraps(ctx context.Context, archive string) ([]byte, error) {
+	members, err := listMembers(ctx, archive, crateListTimeout, func(name string) bool {
+		return path.Base(path.Dir(name)) == "subprojects" && strings.HasSuffix(name, "-rs.wrap")
+	})
+	if err != nil || len(members) == 0 {
+		return nil, err
+	}
+	for _, member := range members {
+		if err := validMemberName(member); err != nil {
+			return nil, fmt.Errorf("refusing to extract from %s: %w", archive, err)
+		}
+	}
+	return extractArchiveMembers(ctx, archive, "extracting the crate wraps", members)
 }
 
 // VisitArchiveNames hands visit every member name of archive, in its order, from
